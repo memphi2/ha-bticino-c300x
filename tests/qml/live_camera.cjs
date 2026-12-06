@@ -69,7 +69,7 @@ function station() {
         dashboardLoading: false, dashboardOnline: false, dashboardRefreshAgain: false, interactionActive: false,
         listScrolling: false, controlInFlight: false, pendingSettling: [], armedCommand: "", watchFailed: false,
         dashboardPages: [], items: [], currentPageIndex: 0, controlFeedback: [], feedbackExpiry: null,
-        preventReturnToHomepage: true, backButton: BUTTON, ScreenState: SCREEN,
+        preventReturnToHomepage: true, backButton: BUTTON, ScreenState: SCREEN, width: 800, height: 480,
         global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
     page.page = page;
     vm.runInContext(pageMethods, page);

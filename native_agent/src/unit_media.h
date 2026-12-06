@@ -10,9 +10,10 @@
  * frames (4 audio and video, 2 audio only) and accept a SIP view with video
  * only for mode 4. The agent keeps what it learned, per unit id, in the file
  * "outdoor-units-media" next to "outdoor-units-seen": one "<id> <0|1>" line
- * per unit. A unit without a line is unknown (-1). A ring INVITE without
- * video tells "no camera" for the unit its call names (http_calls.c). */
+ * per unit. A unit without a line is unknown (-1). */
 #define C300X_UNIT_MEDIA_FILE "outdoor-units-media"
+
+int c300x_view_targets_station(const char *own, const char *target, size_t length);
 
 /* 1 for a frame that tells a unit's media, with its where and *video:
  * a ring's caller frame *8*9#1#<4|2>*<where>##, and mode 2 in a view frame
@@ -27,6 +28,9 @@ int c300x_unit_media_get(const char *path, const char *unit);
 /* Keeps video (0 or 1) for the unit; 1 when that changed the file. Safe from
  * any thread: the file is the only state. */
 int c300x_unit_media_learn(const char *path, const char *unit, int video);
+/* A confirmed caller's audio-only SIP leg can fill an unknown capability,
+ * but cannot overrule an addressed frame or an answer to a fixed-unit view. */
+int c300x_unit_media_learn_ring_audio(const char *path, const char *unit);
 /* Sets every unit's video from the file. */
 void c300x_unit_media_apply(struct c300x_outdoor_units *units, const char *path);
 const char *c300x_unit_media_json(int video);

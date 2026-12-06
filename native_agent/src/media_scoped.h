@@ -26,10 +26,11 @@ int c300x_scoped_resolve(const struct c300x_config *config, const char *path, ch
 /* The client that starts an outdoor unit's view also talks: the station path's backchannel track. */
 #define C300X_SCOPED_TALK_SDP C300X_SCOPED_SDP \
     "m=audio 0 RTP/AVP 8 0\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=2\r\na=sendonly\r\n"
-/* A unit without a camera: its door audio and the backchannel, as the station talks with it. */
-#define C300X_SCOPED_AUDIO_TALK_SDP \
+/* A listener of an audio-only dialog receives just its door audio. */
+#define C300X_SCOPED_AUDIO_SDP \
     "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=Outdoor audio\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n" \
-    "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n" \
+    "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"
+#define C300X_SCOPED_AUDIO_TALK_SDP C300X_SCOPED_AUDIO_SDP \
     "m=audio 0 RTP/AVP 8 0\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=2\r\na=sendonly\r\n"
 /* An outdoor unit's path. The station drops the audio of a TVCC view and a camera has no speaker. */
 int c300x_scoped_talk_path(const char *path);

@@ -13,7 +13,7 @@ from homeassistant.components.stream.const import CONF_RTSP_TRANSPORT
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .agent_contracts import OutdoorUnit
+from .agent_contracts import Call, OutdoorUnit
 from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
 from .camera_media.ha_compat import (
@@ -206,24 +206,33 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
             attributes["ring_preview_call_id"] = call.call_id
         return attributes
 
+    def _confirmed_ringing_call(self) -> Call | None:
+        registry = self._calls
+        call = registry.current_call if registry is not None else None
+        if (registry is None or registry.unit(self.unit_id) is None or call is None
+                or call.unit != self.unit_id or call.kind != "ring"
+                or call.state != "ringing" or call.attribution != "caller_frame"):
+            return None
+        return call
+
     def _ring_preview_source(self, call_id: str) -> str | None:
         if (self._source_removed or not source_runtime_online(self._entry, self._runtime)
                 or self._runtime.capabilities.get("ring_preview_scoped") is not True):
             return None
-        registry = self._calls
-        call = registry.current_call if registry is not None else None
-        if (registry is None or registry.unit(self.unit_id) is None or call is None
-                or call.call_id != call_id or call.unit != self.unit_id
-                or call.kind != "ring" or call.state != "ringing" or call.attribution != "caller_frame"
-                or call.press_seq != 1):
+        call = self._confirmed_ringing_call()
+        if call is None or call.call_id != call_id or call.press_seq != 1 or self._video() is False:
             return None
         return station_source_url(self._entry, f"/ring-preview/{call_id}/{self.unit_id}")
 
     def _plain_source(self) -> str | None:
         """While this unit rings, the ring preview: the agent refuses the unit's live view then."""
-        call = self._calls.current_call if self._calls is not None else None
-        preview = self._ring_preview_source(call.call_id) if call is not None else None
-        return preview or self._live_source()
+        if (call := self._confirmed_ringing_call()) is not None:
+            if self._video() is False:
+                # No door audio until answer, and no video to preview.
+                return None
+            if preview := self._ring_preview_source(call.call_id):
+                return preview
+        return self._live_source()
 
     async def async_ring_preview_offer(
         self, call_id: str, offer: str, session_id: str, send_message: WebRTCSendMessage,

@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from typing import TYPE_CHECKING, Any, cast
 
+import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 
 from . import config_flow_auth
+from .agent_update import (
+    UPDATE_STATE_UP_TO_DATE,
+    compare_agent_bundle,
+    load_packaged_bundle_metadata,
+)
 from .api import (
     C300XAgentApiAuthError,
     C300XAgentApiError,
@@ -101,6 +108,7 @@ from .config_flow_forms import (
 from .config_flow_forms import (
     async_display_patch_status_text as _async_display_patch_status_text,
 )
+from .config_flow_ha_dashboard import HaDashboardPageSteps
 from .config_flow_identity import (
     async_existing_manual_discovery as _async_existing_manual_discovery,
 )
@@ -197,7 +205,12 @@ from .device_installer import (
     async_install_device_agent,
 )
 from .device_profile import station_model_data
-from .discovery_move import async_follow_proven_move
+from .discovery import discovery_matches_entry
+from .discovery_move import (
+    async_follow_proven_move,
+    async_identity_proven,
+    async_ipv4_addresses,
+)
 from .display_patch_sync import async_mark_display_setting
 from .display_support import (
     DISPLAY_SUPPORTED,
@@ -209,6 +222,7 @@ from .display_support import (
 )
 from .entry_types import BticinoC300XConfigEntry
 from .factory_login import install_login, login_model
+from .install_identity import CONF_STATION_WLAN_ID
 from .model_names import ModelTextConfigFlow, ModelTextOptionsFlow
 from .mqtt_migration import async_migrate_legacy_mqtt_for_connection
 from .station_identity import names_a_station
@@ -259,7 +273,7 @@ class BticinoC300XConfigFlow(
         self._setup_bootstrapped = False
         # The existing entry at this address whose station lost its agent:
         # this setup installs the agent for it (see the duplicate check).
-        self._setup_reinstall_entry = None
+        self._setup_install_lock = asyncio.Lock()
         self._setup_pending_features: dict[str, Any] | None = None
         self._setup_feature_data: dict[str, Any] = {}
         self._setup_dashboard_input: dict[str, Any] = {}
@@ -288,7 +302,7 @@ class BticinoC300XConfigFlow(
                 return self.async_show_form(
                     step_id="user",
                     data_schema=_setup_connection_schema(
-                        user_input.get(CONF_NAME, DEFAULT_NAME),
+                        user_input.get(CONF_NAME, self._proposed_name or DEFAULT_NAME),
                         user_input.get(CONF_AGENT_HOST, ""),
                         int(user_input.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)),
                         str(user_input.get(CONF_CALLBACK_BASE_URL, "")),
@@ -296,7 +310,8 @@ class BticinoC300XConfigFlow(
                     errors=errors,
                 )
 
-            self._setup_reinstall_entry = None
+            self._setup_expected = None
+            self._setup_handoff = None
             await self._async_abort_if_manual_setup_duplicate(reinstall_if_agent_missing=True)
             if self._setup_reinstall_entry is not None:
                 return await self.async_step_agent_missing()
@@ -309,7 +324,7 @@ class BticinoC300XConfigFlow(
         return self.async_show_form(
             step_id="user",
             data_schema=_setup_connection_schema(
-                DEFAULT_NAME,
+                self._propose_name(DEFAULT_NAME),
                 "",
                 DEFAULT_AGENT_PORT,
             ),
@@ -367,88 +382,116 @@ class BticinoC300XConfigFlow(
         if not self._setup_connection:
             return await self.async_step_user()
 
-        errors: dict[str, str] = {}
-        # The factory login is tried first; the form asks only once it was refused.
-        if user_input is not None or not self._factory_login_tried:
-            self._factory_login_tried = True
-            await self._async_abort_if_manual_setup_duplicate()
-            api_token, maintenance_token = self._setup_install_keys()
-            request = C300XDeviceInstallRequest(
-                host=self._setup_connection[CONF_AGENT_HOST],
-                **install_login(user_input, self._setup_login_model()),
-                agent_port=int(
-                    self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
-                ),
-                apply_gui_patch=False,
-                **self._setup_install_scope(),
-            )
-            try:
-                await async_ensure_installer_dependencies(self.hass)
-                install_result = await async_install_device_agent(
-                    request,
-                    api_token=api_token,
-                    maintenance_token=maintenance_token,
-                )
-            except C300XDeviceInstallError as err:
-                if self._c100x_install_refused(err):
-                    return await self._async_ask_c100x_opt_in("install", user_input)
-                errors["base"] = err.reason
-                await self._async_keep_written_keys(err, api_token, maintenance_token)
-                if done := self._setup_reinstall_refused(err):
-                    return done
-            else:
-                if getattr(install_result, "display_pending", False):
-                    # The core display step failed on the Qt 5 display: the
-                    # new entry records it for the core Repair.
-                    self._setup_connection[CONF_DISPLAY_FOLLOWUP_PENDING] = False
-                else:
-                    # A later install in this flow did what an earlier one owed.
-                    self._setup_connection.pop(CONF_DISPLAY_FOLLOWUP_PENDING, None)
-                if done := await self._async_hand_keys_to_reinstalled_entry(
-                    api_token, maintenance_token,
-                    display_pending=bool(getattr(install_result, "display_pending", False)),
-                    display_kind=str(getattr(install_result, "display_kind", "") or ""),
-                ):
-                    return done
-                self._setup_connection[CONF_AGENT_TOKEN] = api_token
-                self._setup_connection[CONF_MAINTENANCE_TOKEN] = maintenance_token
-                self._setup_bootstrapped = True
-                probe = await _async_probe_agent(
-                    self.hass,
-                    self._setup_connection,
-                    api_token=api_token,
-                )
-                if probe != "reachable":
-                    errors["base"] = "device_install_verify_failed"
-                else:
-                    await self._async_adopt_agent_unique_id(api_token=api_token)
-                    if done := await self._async_hand_keys_to_station_entry(install_result):
-                        return done
-                    self._note_installed_station(install_result)
-                    try:
-                        # Legacy MQTT is migrated on a C300X only.
-                        if login_model(self._setup_agent_info) == "C300X":
-                            await async_migrate_legacy_mqtt_for_connection(
-                                self.hass,
-                                self._setup_connection,
-                                api_token=api_token,
-                                maintenance_token=maintenance_token,
-                            )
-                    except C300XAgentApiError:
-                        errors["base"] = "device_install_verify_failed"
-                        return self.async_show_form(
-                            step_id="bootstrap_install",
-                            data_schema=_bootstrap_install_schema(),
-                            errors=errors,
-                        )
-                    self._setup_agent_needs_token = False
-                    return await self.async_step_user_features()
+        async with self._setup_install_lock:
+            done = self._setup_handoff
+            if done is None or done.result is None:
+                try:
+                    if self._setup_install_task is not None:
+                        # Rejoin a submit whose request was cancelled during SSH.
+                        await self._async_wait_for_install()
+                    elif user_input is not None or not self._factory_login_tried:
+                        self._factory_login_tried = True
+                        await self._async_ssh_setup_install(user_input)
+                    else:
+                        return self.async_show_form(step_id="bootstrap_install", data_schema=_bootstrap_install_schema())
+                except C300XDeviceInstallError as err:
+                    if not err.keys_written:
+                        if self._c100x_install_refused(err):
+                            return await self._async_ask_c100x_opt_in("install", user_input)
+                        if refused := self._setup_reinstall_refused(err):
+                            return refused
+                    return self.async_show_form(
+                        step_id="bootstrap_install", data_schema=_bootstrap_install_schema(), errors={"base": err.reason},
+                    )
+            return await self.async_step_bootstrap_verify({})
 
-        return self.async_show_form(
-            step_id="bootstrap_install",
-            data_schema=_bootstrap_install_schema(),
-            errors=errors,
+    async def _async_ssh_setup_install(self, user_input: dict[str, Any] | None) -> None:
+        self._setup_reinstall_target()
+        prior = self._setup_handoff
+        if prior is not None:
+            prior.require_current(self.hass)
+        intent, owners = self._setup_owners()
+        host, port = self._setup_install_endpoint()
+        await self._async_abort_if_manual_setup_duplicate()
+        addresses = await async_ipv4_addresses(host)
+        if len(addresses) != 1:
+            raise C300XDeviceInstallError("invalid_device_host")
+        endpoint = (addresses[0], port)
+        await async_ensure_installer_dependencies(self.hass)
+        if ((host, port) != self._setup_install_endpoint() or (prior is not None and prior.endpoint != endpoint)
+                or self._setup_owners()[0] != intent):
+            raise AbortFlow("reinstall_entry_removed")
+        for owner in owners.values():
+            owner.require_current(self.hass)
+        self._setup_connection[CONF_AGENT_HOST] = endpoint[0]
+        request = C300XDeviceInstallRequest(
+            host=endpoint[0], agent_port=port, **install_login(user_input, self._setup_login_model()),
+            apply_gui_patch=False, identity=intent, c100x_confirmed=self._c100x_confirmed or self._setup_expected is not None,
         )
+        keys = self._setup_install_keys()
+        await self._async_wait_for_install(self._async_install_and_record(
+            lambda: async_install_device_agent(request, api_token=keys[0], maintenance_token=keys[1]),
+            owners, endpoint, keys,
+        ))
+
+    def _setup_install_endpoint(self) -> tuple[str, int]:
+        return self._setup_connection[CONF_AGENT_HOST], int(self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
+
+    def _show_bootstrap_verify_error(self, reason: str) -> FlowResult:
+        return self.async_show_form(step_id="bootstrap_verify", data_schema=vol.Schema({}), errors={"base": reason})
+
+    async def async_step_bootstrap_verify(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Retry only HTTP after SSH completed. No SSH credentials or generated replacement keys."""
+        done = self._setup_handoff
+        if done is None or done.result is None or done.endpoint != self._setup_install_endpoint():
+            return self.async_abort(reason="reinstall_entry_removed")
+        done.require_current(self.hass)
+        if user_input is None:
+            return self.async_show_form(step_id="bootstrap_verify", data_schema=vol.Schema({}))
+        if done.binding.reuse_existing:
+            return await self._async_finish_reattach(done)
+
+        host, port = done.endpoint
+        api_token, maintenance_token = done.keys
+        if not await async_identity_proven(self.hass, host, port, done.binding.station_id, api_token):
+            return self._show_bootstrap_verify_error("device_install_verify_failed")
+        done.require_current(self.hass)
+        connection = {**self._setup_connection, CONF_AGENT_HOST: host, CONF_AGENT_PORT: port,
+                      CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
+        try:
+            setup = await _async_agent_ready_for_setup(self.hass, connection, api_token=api_token)
+        except C300XAgentApiError:
+            return self._show_bootstrap_verify_error("device_install_verify_failed")
+        done.require_current(self.hass)
+        unique_id = _stable_unique_id_from_setup_data(setup)
+        if not discovery_matches_entry(unique_id, done.binding.station_id):
+            return self.async_abort(reason="unique_id_mismatch")
+        bundle = await asyncio.to_thread(load_packaged_bundle_metadata)
+        done.require_current(self.hass)
+        if compare_agent_bundle(setup, bundle).state != UPDATE_STATE_UP_TO_DATE:
+            return self._show_bootstrap_verify_error("device_install_verify_failed")
+        if done.owner is not None:
+            return await self._async_finish_written_owner(done)
+
+        if done.binding.wlan_id is not None:
+            connection[CONF_STATION_WLAN_ID] = done.binding.wlan_id
+        if done.result.display_pending:
+            connection[CONF_DISPLAY_FOLLOWUP_PENDING] = False
+        self._setup_connection = connection
+        self._setup_agent_info = setup
+        self._setup_unique_id = unique_id
+        self._setup_bootstrapped = True
+        self._async_abort_duplicate_setup_flows(cast(str, unique_id))
+        self._note_installed_station(done.result)
+        try:
+            if login_model(self._setup_agent_info) == "C300X":
+                await async_migrate_legacy_mqtt_for_connection(
+                    self.hass, connection, api_token=api_token, maintenance_token=maintenance_token,
+                )
+        except C300XAgentApiError:
+            return self._show_bootstrap_verify_error("device_install_verify_failed")
+        self._setup_agent_needs_token = False
+        return await self.async_step_user_features()
 
     async def _async_abort_if_manual_setup_duplicate(
         self, *, reinstall_if_agent_missing: bool = False,
@@ -467,15 +510,13 @@ class BticinoC300XConfigFlow(
         await self.async_set_unique_id(unique_id)
         duplicate = None
         for entry in self._async_current_entries():
-            # The entry a failed install of this setup handed its keys to is no duplicate.
-            handed = self._setup_keys_entry is not None and entry.entry_id == self._setup_keys_entry
-            if not handed and (entry.unique_id == unique_id or _entry_connection_matches_discovery(
+            if entry.unique_id == unique_id or _entry_connection_matches_discovery(
                 entry, self._setup_connection,
-            )):
+            ):
                 duplicate = entry
                 break
         if duplicate is not None:
-            if self._setup_reinstall_entry is not None and duplicate.entry_id == self._setup_reinstall_entry:
+            if self._setup_reinstall_target() is duplicate:
                 return
             if (
                 reinstall_if_agent_missing
@@ -484,27 +525,15 @@ class BticinoC300XConfigFlow(
                 # (none, an address, the agent's fallback) has nothing to
                 # prove it by.
                 and names_a_station(duplicate.unique_id)
-                and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):
-                self._setup_reinstall_entry = duplicate.entry_id
-                return
+                self._setup_expect_entry(duplicate)
+                if await _async_probe_agent(self.hass, self._setup_connection) == "missing":
+                    self._setup_reinstall_target()
+                    return
+                self._setup_expected = None
         self._abort_if_unique_id_configured()
         if duplicate is not None:
             raise AbortFlow("already_configured")
-
-    async def _async_adopt_agent_unique_id(self, *, api_token: str = "") -> None:
-        """Use the agent's mDNS identity before creating the config entry."""
-
-        unique_id = await _async_agent_stable_unique_id(
-            self.hass,
-            self._setup_connection,
-            api_token=api_token,
-            setup_data_target=self._setup_agent_info,
-        )
-        if unique_id is None:
-            return
-        self._setup_unique_id = unique_id
-        self._async_abort_duplicate_setup_flows(unique_id)
 
     async def async_step_zeroconf(
         self, discovery_info: Any
@@ -514,7 +543,6 @@ class BticinoC300XConfigFlow(
         from .discovery import (
             discovery_connection_updates,
             discovery_display_name,
-            discovery_matches_entry,
             discovery_model,
             discovery_model_conflicts,
             discovery_unique_id,
@@ -559,10 +587,10 @@ class BticinoC300XConfigFlow(
         ))
         if existing_entry_abort is not None:
             return existing_entry_abort
-        display_name = discovery_display_name(
+        display_name = self._discovery_name(discovery_display_name(
             properties,
             getattr(discovery_info, "name", DEFAULT_NAME),
-        )
+        ), model)
         self.context["title_placeholders"] = {
             "name": display_name,
         }
@@ -1304,7 +1332,7 @@ class BticinoC300XConfigFlow(
             data_updates[CONF_SHARED_SECRET] = secrets.token_urlsafe(32)
             data_updates[CONF_EVENT_WEBHOOK_TOKEN] = secrets.token_urlsafe(32)
 
-        return self._async_update_reconfigured_entry(entry, data_updates, _RECONFIGURED_OPTION_KEYS)
+        return await self._async_update_reconfigured_entry(entry, data_updates, _RECONFIGURED_OPTION_KEYS)
 
     @staticmethod
     @callback
@@ -1318,7 +1346,8 @@ class BticinoC300XConfigFlow(
 
 class BticinoC300XOptionsFlow(
     ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, AudioCodecOptionsStep,
-    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, OptionsMenuSteps, DevicesSteps,
+    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, HaDashboardPageSteps, OptionsMenuSteps,
+    DevicesSteps,
     config_entries.OptionsFlow,
 ):
     """Handle C300X options.
@@ -1698,26 +1727,3 @@ async def _async_probe_agent(
     except C300XAgentApiError:
         return "missing"
     return "reachable"
-
-
-async def _async_agent_stable_unique_id(
-    hass: Any,
-    connection: dict[str, Any],
-    *,
-    api_token: str = "",
-    setup_data_target: dict[str, Any] | None = None,
-) -> str | None:
-    """Return the stable agent ID that mDNS advertises for this device."""
-
-    try:
-        setup_data = await _async_agent_setup_data(
-            hass,
-            connection,
-            api_token=api_token,
-        )
-    except C300XAgentApiError:
-        return None
-    if setup_data_target is not None:
-        setup_data_target.clear()
-        setup_data_target.update(setup_data)
-    return _stable_unique_id_from_setup_data(setup_data)

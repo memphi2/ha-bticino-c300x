@@ -8,6 +8,8 @@
 
 #include "json_util.h"
 #include "string_util.h"
+#include "unit_media.h"
+#include "video_rtsp.h"
 
 #define FRAME_LEN 64
 
@@ -141,10 +143,12 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
     }
     /* An accepted second press may be a different entrance on the same call. */
     call->unit[0] = '\0';
+    call->caller_where[0] = '\0';
     call->attribution = "pending";
     call->press_ms = now;
     ++call->press_seq;
     call->latest_press_identified = 0;
+    call->media_unit_confirmed = 0;
     if (call->state == C300X_CALL_RINGING) {
         call->updated_ms = now;
     }
@@ -162,6 +166,32 @@ static void note_shown(struct c300x_call *call, const char *unit)
     }
 }
 
+static int media_matches(const struct c300x_call_sink *sink, const char *where, const char *id)
+{
+    int index = c300x_outdoor_units_unique_caller(sink->units, where);
+    return index >= 0 && strcmp(sink->units->items[index].id, id) == 0;
+}
+
+/* A change of proof alone is not another caller identification or view start. */
+static void set_media_match(struct c300x_call *call, const struct c300x_call_sink *sink, int confirmed)
+{
+    char data[160];
+    if (call->media_unit_confirmed == confirmed) return;
+    call->media_unit_confirmed = confirmed;
+    snprintf(data, sizeof(data), "{\"call_id\":\"%s\",\"press_seq\":%u,\"unit\":\"%s\",\"media_unit_confirmed\":%s}",
+             call->id, call->press_seq, call->unit, confirmed ? "true" : "false");
+    emit(sink, C300X_VIEW_CHANGED_EVENT, data);
+}
+
+void c300x_calls_recheck_media(struct c300x_calls *calls, const struct c300x_call_sink *sink)
+{
+    for (int i = 0; i < C300X_MAX_CALLS; i++) {
+        struct c300x_call *call = &calls->items[i];
+        if (live(call) && call->media_unit_confirmed && !media_matches(sink, call->caller_where, call->unit))
+            set_media_match(call, sink, 0);
+    }
+}
+
 static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sink,
                       const struct c300x_outdoor_unit *unit, const char *attribution, const char *raw)
 {
@@ -169,7 +199,9 @@ static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sin
     char raw_json[C300X_JSON_QUOTED_LEN(FRAME_LEN)];
     size_t used = 0;
 
+    int confirmed = raw != NULL && media_matches(sink, call->caller_where, unit->id);
     if (strcmp(call->unit, unit->id) == 0 && strcmp(call->attribution, attribution) == 0) {
+        set_media_match(call, sink, confirmed);
         return;
     }
     if (strcmp(attribution, "caller_frame") == 0) {
@@ -179,11 +211,12 @@ static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sin
     }
     c300x_copy_string(call->unit, sizeof(call->unit), unit->id);
     call->attribution = attribution;
+    call->media_unit_confirmed = confirmed;
     if (c300x_appendf(data, sizeof(data), &used,
             "{\"call_id\":\"%s\",\"unit\":\"%s\",\"where\":\"%s\",\"action_where\":\"%s\","
-            "\"attribution\":\"%s\",\"raw\":%s,\"press_seq\":%u}",
+            "\"attribution\":\"%s\",\"raw\":%s,\"press_seq\":%u,\"media_unit_confirmed\":%s}",
             call->id, unit->id, unit->where, unit->action_where, attribution,
-            c300x_json_string_or_null(raw, raw_json, sizeof(raw_json)), call->press_seq)) {
+            c300x_json_string_or_null(raw, raw_json, sizeof(raw_json)), call->press_seq, confirmed ? "true" : "false")) {
         emit(sink, "call.caller_identified", data);
     }
 }
@@ -195,7 +228,7 @@ static void units_changed(const struct c300x_call_sink *sink)
     emit(sink, "outdoor_units.changed", data);
 }
 
-static const struct c300x_outdoor_unit *resolve(const struct c300x_call_sink *sink, const char *where)
+static struct c300x_outdoor_unit *resolve(struct c300x_calls *calls, const struct c300x_call_sink *sink, const char *where)
 {
     int changed = 0;
     int index;
@@ -203,7 +236,9 @@ static const struct c300x_outdoor_unit *resolve(const struct c300x_call_sink *si
     if (sink == NULL || sink->units == NULL) {
         return NULL;
     }
+    int omitted = sink->units->omitted_count;
     index = c300x_outdoor_units_note_caller(sink->units, where, &changed);
+    if (changed || omitted != sink->units->omitted_count) c300x_calls_recheck_media(calls, sink);
     if (changed) {
         units_changed(sink);
     }
@@ -212,36 +247,42 @@ static const struct c300x_outdoor_unit *resolve(const struct c300x_call_sink *si
 
 /* The caller frame names the unit of the ring session's call, ringing or
  * answered, also after the default unit stood in for it. */
-static void caller(struct c300x_calls *calls, const struct c300x_call_sink *sink, const char *where,
-                   const char *raw)
+static struct c300x_outdoor_unit *caller(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                         const char *where, const char *raw)
 {
     struct c300x_call *call = ring_call(calls);
-    const struct c300x_outdoor_unit *unit = call != NULL ? resolve(sink, where) : NULL;
+    struct c300x_outdoor_unit *unit = call != NULL ? resolve(calls, sink, where) : NULL;
 
     if (call != NULL) call->latest_press_identified = unit != NULL;
     if (unit == NULL) {
+        if (call != NULL) set_media_match(call, sink, 0);
         calls->caller_frames_ignored++;
-        return;
+        return NULL;
     }
+    c300x_copy_string(call->caller_where, sizeof(call->caller_where), where);
     name_unit(call, sink, unit, "caller_frame", raw);
+    return unit;
 }
 
-static void view_started(struct c300x_calls *calls, const struct c300x_call_sink *sink, const char *where,
-                         long long now)
+static struct c300x_outdoor_unit *view_started(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                               const char *where, int local, long long now)
 {
-    const struct c300x_outdoor_unit *unit = resolve(sink, where);
+    struct c300x_outdoor_unit *unit = resolve(calls, sink, where);
     struct c300x_call *call;
     char data[160];
 
     if (unit == NULL) {
-        return;
+        return NULL;
     }
     calls->view_shows = C300X_VIEW_SHOWS_UNIT;
     c300x_copy_string(calls->view_unit, sizeof(calls->view_unit), unit->id);
+    int confirmed = local && media_matches(sink, where, unit->id);
     call = live_view(calls, unit->id);
     if (call != NULL) {
         call->updated_ms = now;
-        return;
+        c300x_copy_string(call->caller_where, sizeof(call->caller_where), where);
+        set_media_match(call, sink, confirmed);
+        return unit;
     }
     /* The station shows one view at a time. */
     while ((call = live_view(calls, NULL)) != NULL) {
@@ -249,14 +290,18 @@ static void view_started(struct c300x_calls *calls, const struct c300x_call_sink
     }
     call = open_call(calls, sink, 1, now);
     c300x_copy_string(call->unit, sizeof(call->unit), unit->id);
+    c300x_copy_string(call->caller_where, sizeof(call->caller_where), where);
     call->attribution = "caller_frame";
-    snprintf(data, sizeof(data), "{\"call_id\":\"%s\",\"unit\":\"%s\"}", call->id, unit->id);
+    call->media_unit_confirmed = confirmed;
+    snprintf(data, sizeof(data), "{\"call_id\":\"%s\",\"unit\":\"%s\",\"media_unit_confirmed\":%s}",
+             call->id, unit->id, confirmed ? "true" : "false");
     emit(sink, "call.view_started", data);
+    return unit;
 }
 
 /* *8*<what>#<kind>#<mode>[#<where>]*<where>## */
-static void calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                        const char *frame, long long now)
+static struct c300x_outdoor_unit *calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                              const char *frame, const char *own, long long now)
 {
     int what, kind, mode, consumed = 0;
     char head_where[C300X_UNIT_WHERE_LEN] = "";
@@ -267,18 +312,18 @@ static void calls_frame(struct c300x_calls *calls, const struct c300x_call_sink 
     calls->view_shows = C300X_VIEW_SHOWS_NONE;
     if (frame == NULL || strlen(frame) >= FRAME_LEN
         || sscanf(frame, "*8*%d#%d#%d%n", &what, &kind, &mode, &consumed) != 3 || consumed == 0) {
-        return;
+        return NULL;
     }
     star = strchr(frame + consumed, '*');
     length = strlen(frame);
     if (star == NULL || length < 2 || strcmp(frame + length - 2, "##") != 0) {
-        return;
+        return NULL;
     }
     if (frame[consumed] == '#' && (size_t)(star - frame - consumed - 1) < sizeof(head_where)) {
         memcpy(head_where, frame + consumed + 1, (size_t)(star - frame - consumed - 1));
         head_where[star - frame - consumed - 1] = '\0';
     } else if (star != frame + consumed) {
-        return;
+        return NULL;
     }
     if ((size_t)(frame + length - 2 - star - 1) < sizeof(tail_where)) {
         memcpy(tail_where, star + 1, (size_t)(frame + length - 2 - star - 1));
@@ -287,14 +332,15 @@ static void calls_frame(struct c300x_calls *calls, const struct c300x_call_sink 
     /* Only the caller and the view frame name a unit. Start, answer and end
      * come from the agent's ring and media events. */
     if (what == 9 && kind == 1 && head_where[0] == '\0') {
-        caller(calls, sink, tail_where, frame);
+        return caller(calls, sink, tail_where, frame);
     } else if (what == 1 && kind == 5 && head_where[0] != '\0') {
         if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) {
             calls->view_shows = C300X_VIEW_SHOWS_CAMERA;
-            return;
+            return NULL;
         }
-        view_started(calls, sink, head_where, now);
+        return view_started(calls, sink, head_where, c300x_view_targets_station(own, tail_where, strlen(tail_where)), now);
     }
+    return NULL;
 }
 
 /* A view frame shows the display's content to every call that is not over:
@@ -310,14 +356,17 @@ static void display_shown(struct c300x_calls *calls, const char *unit)
     }
 }
 
-void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                       const char *frame, long long now)
+struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                             const char *frame, const char *own, long long now)
 {
-    calls_frame(calls, sink, frame, now);
+    struct c300x_outdoor_unit *unit = calls_frame(calls, sink, frame, own, now);
     /* Every view frame counts, also one this table cannot read. */
     if (frame != NULL && strncmp(frame, "*8*1#5#", 7) == 0) {
+        struct c300x_call *view = live_view(calls, NULL);
+        if (!unit && view) set_media_match(view, sink, 0);
         display_shown(calls, calls->view_shows == C300X_VIEW_SHOWS_UNIT ? calls->view_unit : NULL);
     }
+    return unit;
 }
 
 /* Whether a view frame since the call started showed anything but its unit. */
@@ -708,7 +757,7 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
         if (!c300x_appendf(out, out_len, &used,
                 "%s{\"call_id\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"unit\":%s,\"attribution\":\"%s\","
                 "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s,\"press_seq\":%u,"
-                "\"display_other\":%s}",
+                "\"display_other\":%s,\"media_unit_confirmed\":%s}",
                 index > 0 ? "," : "", call->id, call->view ? "view" : "ring", state_name(call->state),
                 unit_json(call, unit, sizeof(unit)), call->attribution,
                 call->answered_by ? "\"" : "null", call->answered_by ? call->answered_by : "",
@@ -716,7 +765,7 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
                 call->end_reason ? "\"" : "null", call->end_reason ? call->end_reason : "",
                 call->end_reason ? "\"" : "", now - call->started_ms,
                 c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false", call->press_seq,
-                shows_other(call) ? "true" : "false")) {
+                shows_other(call) ? "true" : "false", call->media_unit_confirmed ? "true" : "false")) {
             return 0;
         }
     }

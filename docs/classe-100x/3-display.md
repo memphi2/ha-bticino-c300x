@@ -44,8 +44,8 @@ settings, **Ringer volume**, **Ringer mute** and **Touch tone**.
 
 If the new display does not start, the agent restarts the station once more
 when it is idle, the station comes back with its original display, and
-Repairs shows **C100X display pages were rolled
-back** ([what to do](4-troubleshooting.md)).
+Repairs shows **Display pages were rolled back**
+([what to do](4-troubleshooting.md)).
 
 ## Set Up Pages and Tiles
 

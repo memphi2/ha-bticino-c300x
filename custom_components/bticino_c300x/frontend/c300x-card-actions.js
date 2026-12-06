@@ -1,4 +1,4 @@
-import { handleEquipmentAction, handleUnitAction } from "./c300x-source-view.js?v=be6d68743eceb74f";
+import { handleEquipmentAction, handleUnitAction } from "./c300x-source-view.js?v=76993ac84eb08fd6";
 
 export class C300XCardActions {
   constructor(card) {
@@ -133,6 +133,7 @@ export class C300XCardActions {
           if (answered.call_id !== current.call_id || answered.device_id !== current.device_id) return;
           lifecycle.doorbellAnswered = true;
           card._rememberAnsweredRing?.();
+          if (lifecycle.previewStarting && !lifecycle.ringPreviewActive) card._retireDoorbellPreview();
           if (lifecycle.ringPreviewActive && card._webrtc.pc) {
             await card._startAnsweredDoorbellStream();
           } else {

@@ -11,6 +11,7 @@ import contextlib
 import socket
 import struct
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 SPS = bytes.fromhex("6742c01e") + b"\x11" * 8
@@ -21,9 +22,10 @@ START = b"\0\0\0\1"
 
 
 def rtp(sequence: int, payload: bytes, *, payload_type: int = 96, padding: int = 0,
-        extension: bytes = b"") -> bytes:
+        extension: bytes = b"", marker: bool = False) -> bytes:
     first = 0x80 | (0x20 if padding else 0) | (0x10 if extension else 0)
-    header = struct.pack("!BBHII", first, payload_type, sequence & 0xFFFF, 1234, 0x1020)
+    second = payload_type | (0x80 if marker else 0)
+    header = struct.pack("!BBHII", first, second, sequence & 0xFFFF, 1234, 0x1020)
     if extension:
         header += struct.pack("!HH", 0xBEDE, len(extension) // 4) + extension
     tail = b"\0" * (padding - 1) + bytes([padding]) if padding else b""
@@ -80,6 +82,8 @@ class Camera:
         interleaved(0, packet) for packet in picture_packets()])
     # Sent again and again while the client stays, for a view that runs.
     repeat: bytes = b""
+    # Or a new picture every 50 ms, made when it is sent: frame(index).
+    frame: Callable[[int], bytes] | None = None
     requests: list[str] = field(default_factory=list)
     connections: int = 0
     closed: threading.Event = field(default_factory=threading.Event)
@@ -155,7 +159,7 @@ class Camera:
                         if part is None:
                             return
                         client.sendall(part)
-                    if self.repeat:
+                    if self.repeat or self.frame is not None:
                         threading.Thread(target=self._repeat, args=(client,), daemon=True).start()
                 else:
                     self._reply(client, request, "200 OK", ["Public: DESCRIBE, SETUP, PLAY, TEARDOWN"])
@@ -166,8 +170,10 @@ class Camera:
             client.close()
 
     def _repeat(self, client: socket.socket) -> None:
+        index = 0
         try:
             while not self._stop.wait(0.05):
-                client.sendall(self.repeat)
+                client.sendall(self.repeat if self.frame is None else self.frame(index))
+                index += 1
         except OSError:
             return

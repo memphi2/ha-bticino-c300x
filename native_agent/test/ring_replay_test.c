@@ -700,10 +700,11 @@ static void *agent_loop(void *arg) {
     return NULL;
 }
 
-static void bus(const char *frame) {
+/* A frame on one channel of the station's multicast: OPEN, or aswm. */
+static void bus_on(const char *channel, const char *frame) {
     unsigned char payload[256] = {0};
     size_t length = 8 + 5 + 12;
-    memcpy(payload + 8, "OPEN", 4);
+    memcpy(payload + 8, channel, 4);
     memcpy(payload + length, frame, strlen(frame));
     length += strlen(frame) + 1;
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -713,6 +714,8 @@ static void bus(const char *frame) {
     close(fd);
     usleep(30000);
 }
+
+static void bus(const char *frame) { bus_on("OPEN", frame); }
 
 /* ---- RTSP consumer (HA's go2rtc) ---- */
 
@@ -989,6 +992,10 @@ static void two_units(bool scoped_preview) {
     assert(strstr(data, "\"press_seq\":1"));
     assert(strstr(data, "\"unit\":\"21\"") && strstr(data, "\"attribution\":\"caller_frame\""));
     sscanf(strstr(data, "\"call_id\":\"") + 11, "%31[^\"]", id);
+    /* No intercom call from Home Assistant during a ring. */
+    char refusal[1024];
+    assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"18\"}", refusal, sizeof(refusal)) == 409);
+    assert(strstr(refusal, "{\"ok\":false,\"error\":\"station_busy\"}"));
     if (scoped_preview) {
         snprintf(path, sizeof(path), "/ring-preview/%s/22", id);
         int wrong = rtsp_open();
@@ -2671,6 +2678,35 @@ static void audio_unit_frames(void) {
     assert(count_events("doorbell.view_requested") == 3 && count_events("doorbell.media.closed") == 2);
 }
 
+static void ignored_caller_units(void) {
+    char data[4096];
+    bus("*8*9#1#2*25##");
+    bus("*8*9#1#4*26#2##");
+    bus("*8*9#1#4*20##"); /* Even the known default gets no capability from an ignored caller. */
+    bus("*#8**35*1*0*0##");
+    wait_event("station.call_state", 1, NULL, 0);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"caller_frames_ignored\":3") && strstr(data, "\"current_call_id\":null"));
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"25\"") && !strstr(data, "\"id\":\"26_2\""));
+    assert(strstr(data, "\"default\":true,\"video\":null"));
+    assert(count_events("outdoor_units.changed") == 0 && count_events("call.caller_identified") == 0);
+    assert(access("outdoor-units-seen", F_OK) != 0 && access("outdoor-units-media", F_OK) != 0);
+    assert(calls_api("POST", "/api/v1/outdoor-units/26_2/actions/unlock", "{}", data, sizeof(data)) == 404);
+    assert(strstr(data, "\"error\":\"unknown_unit\""));
+
+    bus("*8*1#1#2#21*11##");
+    wait_event("doorbell.pressed", 1, NULL, 0);
+    bus("*8*9#1#2*26#2##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"26_2\",\"where\":\"26#2\""));
+    wait_event("outdoor_units.changed", 2, NULL, 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"26_2\"");
+    assert(unit && strstr(unit, "\"source\":\"seen\"") && strstr(unit, "\"video\":false"));
+    assert(access("outdoor-units-seen", F_OK) == 0 && access("outdoor-units-media", F_OK) == 0);
+}
+
 /* Door contact frames of bt_vct (*8*66 opened, *8*65 closed) on the
  * multicast: per unit, repeats change nothing; the first frame of a unit
  * gives it a contact (outdoor_units.changed). A frame with the qualified
@@ -2698,6 +2734,93 @@ static void door_contacts(void) {
     const char *side = strstr(data, "\"id\":\"21\",\"where\":\"21\"");
     assert(side != NULL && strstr(side, "\"source\":\"seen\",\"unit_stream_supported\":true,\"on_demand_supported\":true,\"default\":false,\"video\":null,\"door\":{\"state\":\"open\""));
     assert(count_events("door.closed") == 1 && count_events("call.caller_identified") == 0);
+}
+
+/* Intercom calls of a station at where 11: an incoming call of unit 12 and
+ * an outgoing one the display starts (its frame on the aswm channel). They
+ * are reported as intercom.call and are no door call: no ring, no call in
+ * the table, no media. The frames that go with every app call, the home
+ * call and every other aswm frame start nothing. */
+static void intercom_calls(void) {
+    char data[4096], boot[16] = "", expected[256];
+    struct c300x_video_status video;
+
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"calls\":[],\"intercom\":null}"));
+    const char *at = strstr(data, "\"boot_id\":\"");
+    assert(at && sscanf(at + strlen("\"boot_id\":\""), "%15[0-9a-f]", boot) == 1 && strlen(boot) == 8);
+    bus("*8*80#6#2*11##");
+    bus("*8*3#6#2*411##");
+    bus("*8*1#15#2*11##");
+    bus("*8*2#15#2*11##");
+    bus("*8*3#15#2*411##");
+    bus_on("aswm", "*8*1#1#4#21*11##");
+    bus_on("aswm", "*8*9#1#4*20##");
+    bus_on("aswm", "*8*19*20##");
+    bus_on("aswm", "*8*66*20##");
+    bus_on("aswm", "*#8**35*2*0*0##");
+    bus_on("aswm", "*8*1#6#2#125*11##");
+    bus("*8*1#6#2#125*12##"); /* same bus, other station */
+    bus("*8*1#7#2#13*11##");  /* not the incoming placeholder */
+    assert(count_events("intercom.call") == 0 && count_events("station.call_state") == 0);
+
+    bus("*8*1#6#2#125*11##");
+    wait_event("intercom.call", 1, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1"));
+    bus("*#8**35*1*0*0##");
+    bus("*#8**35*2*0*0##");
+    bus("*8*9#6#2*12##");
+    wait_event("intercom.call", 2, data, sizeof(data));
+    snprintf(expected, sizeof(expected), "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\","
+             "\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"intercom_call_id\":\"%s-1\",\"answered\":false,\"update\":true", boot);
+    assert(strstr(data, expected));
+    /* No call from Home Assistant while one rings, before any bus command. */
+    assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"12\"}", data, sizeof(data)) == 409);
+    assert(strstr(data, "{\"ok\":false,\"error\":\"station_busy\"}"));
+    bus("*#8**35*6*0*0##");
+    bus("*8*2#6#2*11##");
+    wait_event("intercom.call", 3, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\""));
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"state\":\"conversation\""));
+    snprintf(expected, sizeof(expected), "\"calls\":[],\"intercom\":{\"phase\":\"answered\",\"direction\":\"incoming\","
+             "\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"intercom_call_id\":\"%s-1\","
+             "\"answered\":true,\"reason\":null,\"age_ms\":", boot);
+    assert(strstr(data, expected));
+    bus("*8*3#6#2*411##");
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 4, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"incoming\"") && strstr(data, "\"reason\":\"end_frame\""));
+
+    bus_on("aswm", "*8*1#6#2#11*12##");
+    wait_event("intercom.call", 5, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2"));
+    bus("*#8**35*5*0*0##");
+    wait_event("station.call_state", 5, data, sizeof(data));
+    assert(strstr(data, "\"code\":5,\"state\":\"calling\""));
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 6, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2")
+           && strstr(data, "\"reason\":\"station_idle\""));
+    bus("*8*3#6#2*411##");
+    /* The display's frame was not seen: the call state alone. */
+    bus("*#8**35*5*0*0##");
+    wait_event("intercom.call", 7, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":3"));
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 8, NULL, 0);
+
+    assert(count_events("intercom.call") == 8);
+    assert(count_events("doorbell.pressed") == 0 && count_events("doorbell.view_requested") == 0
+           && count_events("doorbell.media.closed") == 0 && count_events("video.view_changed") == 0);
+    assert(count_events("call.caller_identified") == 0 && count_events("call.answered") == 0
+           && count_events("call.view_started") == 0 && count_events("call.ended") == 0);
+    assert(count_events("door_unlock.started") == 0 && count_events("door.opened") == 0
+           && count_events("outdoor_units.changed") == 0);
+    status(&video);
+    assert(!video.ring_call_active && !video.call_active && !video.bridge_media_active && !video.media_starting);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"calls\":[],\"intercom\":{\"phase\":\"ended\""));
 }
 
 /* The station never answers the first ring REGISTER, as on a loaded host
@@ -3281,12 +3404,24 @@ static void ring_audio_unit(void) {
     close(station);
 }
 
-/* A unit without a camera rings and no caller frame names it: 23 is this
- * station's default unit. Its ring INVITE has no m=video, which alone tells
- * that 23 has no camera: the agent keeps it as soon as the call names 23,
- * while it still rings, and tells Home Assistant (outdoor_units.changed). */
-static void ring_audio_invite(void) {
-    char data[4096], offer[1024], media[64] = "";
+static void expect_unit_video(const char *id, const char *video) {
+    char data[4096], key[64], expected[32];
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    snprintf(key, sizeof(key), "\"id\":\"%s\",", id);
+    snprintf(expected, sizeof(expected), "\"video\":%s,", video);
+    const char *row = strstr(data, key);
+    const char *field = row ? strstr(row, "\"video\":") : NULL;
+    const char *end = row ? strchr(row, '}') : NULL;
+    if (!field || !end || field >= end || strncmp(field, expected, strlen(expected))) {
+        fprintf(stderr, "expected unit %s %s got %s\n", id, expected, field ? field : "no unit");
+        abort();
+    }
+}
+
+/* One audio-only SIP dialog. Mode 3 identifies an entrance but, unlike mode
+ * 2/4, gives it no media capability independently of the dialog. */
+static void ring_audio_invite(const char *scenario) {
+    char data[4096], offer[1024], id[32], next[32];
     struct c300x_video_status current;
     struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     int station = socket(AF_INET, SOCK_DGRAM, 0);
@@ -3296,24 +3431,84 @@ static void ring_audio_invite(void) {
              "m=audio %u RTP/SAVP 96 97 98 0 8 101 99 100\r\na=rtpmap:96 speex/8000\r\n"
              "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n", bound_port(station));
     bus("*8*1#1#2#23*11##");
+    wait_event("doorbell.pressed", 1, data, sizeof(data));
+    call_id_of(data, id);
+    if (!strcmp(scenario, "_conflict")) {
+        bus("*8*9#1#3*20##");
+        bus("*8*9#1#3*21##");
+        wait_event("call.caller_identified", 2, data, sizeof(data));
+        assert(display_other_in_calls(id));
+    }
     station_send("INVITE", 1, offer);
     wait_ring_code(183, 1);
-    wait_event("call.caller_identified", 1, data, sizeof(data));
-    assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
-    wait_event("outdoor_units.changed", 1, NULL, 0);
+    bus("*#8**35*1*0*0##");
+    wait_event("station.call_state", 1, NULL, 0);
     status(&current);
-    assert(current.ring_call_active && !current.ring_answer_requested
+    assert(current.ring_call_active && current.ring_audio_only && !current.ring_answer_requested
            && !current.ring_answered && ring_code_seen(200) == 0);
-    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
-    const char *unit = strstr(data, "\"id\":\"23\"");
-    assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
-    FILE *file = fopen("outdoor-units-media", "r");
-    assert(file && fgets(media, sizeof(media), file) && !strcmp(media, "23 0\n"));
-    fclose(file);
+    if (!*scenario) {
+        wait_event("call.caller_identified", 1, data, sizeof(data));
+        assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
+        bus("*#8**35*2*0*0##");
+        wait_event("station.call_state", 2, NULL, 0);
+        expect_unit_video("23", "null");
+        assert(!count_events("outdoor_units.changed") && access("outdoor-units-media", F_OK) != 0);
+        bus("*8*9#1#3*21##"); /* The first press now has exactly one caller. */
+        wait_event("outdoor_units.changed", 1, NULL, 0);
+        expect_unit_video("23", "null");
+        expect_unit_video("21", "false");
+        assert(count_events("outdoor_units.changed") == 1);
+    } else if (!strcmp(scenario, "_plain") || !strcmp(scenario, "_qualified")) {
+        bool qualified = !strcmp(scenario, "_qualified");
+        bus(qualified ? "*8*9#1#3*21#3##" : "*8*9#1#3*21##");
+        wait_event("call.caller_identified", 1, data, sizeof(data));
+        assert(strstr(data, qualified ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
+        bus("*#8**35*2*0*0##");
+        wait_event("station.call_state", 2, NULL, 0);
+        expect_unit_video("21_2", "null");
+        expect_unit_video("21_3", qualified ? "false" : "null");
+        assert(count_events("outdoor_units.changed") == (qualified ? 1 : 0));
+        if (!qualified) {
+            /* The old action target stays 21_2. Only media proof changes. */
+            for (int exact = 1; exact >= 0; exact--) {
+                bus(exact ? "*8*9#1#3*21#2##" : "*8*9#1#3*21##");
+                wait_event("video.view_changed", 2 - exact, data, sizeof(data));
+                assert(strstr(data, id) && strstr(data, "\"unit\":\"21_2\"") && strstr(data, "\"view\":null"));
+                assert(strstr(data, exact ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
+                assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+                assert(strstr(data, exact ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
+            }
+            assert(count_events("call.caller_identified") == 1);
+        }
+    } else if (!strcmp(scenario, "_video_caller")) {
+        bus("*8*9#1#4*21##");
+        wait_event("call.caller_identified", 1, NULL, 0);
+        bus("*#8**35*2*0*0##");
+        wait_event("station.call_state", 2, NULL, 0);
+        expect_unit_video("21", "true");
+        assert(count_events("outdoor_units.changed") == 1);
+    } else {
+        if (strcmp(scenario, "_conflict")) {
+            bool retired = !strcmp(scenario, "_retired");
+            if (retired) {
+                bus("*#8**35*0*0*0##");
+                wait_event("station.call_state", 2, NULL, 0);
+            }
+            atomic_fetch_add(&clock_offset, 4 * C300X_CALLER_WAIT_MS);
+            if (retired) wait_event("call.ended", 1, NULL, 0);
+            bus("*8*1#1#2#21*11##");
+            wait_event("doorbell.pressed", 2, data, sizeof(data));
+            call_id_of(data, next);
+            assert((strcmp(id, next) != 0) == retired);
+            assert(strstr(data, retired ? "\"press_seq\":1" : "\"press_seq\":2"));
+            bus("*8*9#1#3*21##");
+        }
+        expect_unit_video("21", "null");
+        assert(access("outdoor-units-media", F_OK) != 0);
+    }
     station_send("CANCEL", 1, NULL);
     wait_ring_code(200, 1);
     wait_event("doorbell.media.closed", 1, NULL, 0);
-    assert(count_events("outdoor_units.changed") == 1);
     close(station);
 }
 
@@ -4396,6 +4591,7 @@ static void scoped_archive_evidence(const char *test) {
 
 #include "ring_replay_talk_pace.h"
 #include "ring_replay_preview_audio.h"
+#include "ring_replay_negotiation.h"
 
 int main(int argc, char **argv) {
     bool talk_pace = !strncmp(argv[1], "talk_pace_", 10);
@@ -4421,8 +4617,9 @@ int main(int argc, char **argv) {
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")
-        || !strcmp(argv[1], "audio_unit_other_indoor") || !strcmp(argv[1], "ring_audio_invite")
-        || !strcmp(argv[1], "ring_video_invite")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+        || !strcmp(argv[1], "audio_unit_other_indoor") || !strncmp(argv[1], "ring_audio_invite", 17)
+        || !strcmp(argv[1], "ring_video_invite") || !strcmp(argv[1], "ignored_caller_units"))
+        snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4511,6 +4708,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
+    else if (strcmp(argv[1], "ignored_caller_units") == 0) ignored_caller_units();
+    else if (strcmp(argv[1], "intercom_calls") == 0) intercom_calls();
     else if (strcmp(argv[1], "audio_unit_frames") == 0) audio_unit_frames();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();
     else if (strcmp(argv[1], "unviewable_unit_during_view") == 0) unviewable_unit_during_view();
@@ -4537,11 +4736,15 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "generic_unusable_answer") == 0) generic_unusable_answer();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
+    else if (!strncmp(argv[1], "scoped_neg_first_audio_", 23)) scoped_neg_first_audio(!strcmp(argv[1], "scoped_neg_first_audio_declined"));
+    else if (!strcmp(argv[1], "scoped_neg_late_listener")) scoped_neg_late_listener();
+    else if (!strcmp(argv[1], "scoped_neg_late_camera")) scoped_neg_late_camera();
+    else if (!strcmp(argv[1], "ring_preview_neg_audio")) ring_preview_neg_audio();
     else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
     else if (strcmp(argv[1], "scoped_audio_unit_camera") == 0) scoped_audio_unit_camera();
     else if (strcmp(argv[1], "audio_unit_other_indoor") == 0) audio_unit_other_indoor();
     else if (strcmp(argv[1], "ring_audio_unit") == 0) ring_audio_unit();
-    else if (strcmp(argv[1], "ring_audio_invite") == 0) ring_audio_invite();
+    else if (!strncmp(argv[1], "ring_audio_invite", 17)) ring_audio_invite(argv[1] + 17);
     else if (strcmp(argv[1], "ring_video_invite") == 0) ring_video_invite();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();

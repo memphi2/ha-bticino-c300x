@@ -22,7 +22,7 @@ from .entry_types import BticinoC300XConfigEntry
 
 
 class C300XStationCallStateSensor(C300XEntity, SensorEntity):
-    """idle, setup, ringing, viewing, waiting, conversation, answering_machine, greeting or recording."""
+    """idle, setup, ringing, viewing, waiting, calling, conversation, answering_machine, greeting, recording or playback."""
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(STATION_CALL_STATES)

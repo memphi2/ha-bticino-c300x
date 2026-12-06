@@ -74,6 +74,8 @@ The Classe 100X needs `3.0.0` or newer.
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
 with new keys, after the same confirmation of the Classe 100X support.
+If Home Assistant recognises the configured monitor at a new address with
+both saved keys, it keeps the existing entry without reinstalling anything.
 
 ## Choose Options
 
@@ -113,7 +115,7 @@ offered fix.
 
 ## Add the Card
 
-In **Settings > Repairs**, open **Add the C100X Lovelace card**, select
+In **Settings > Repairs**, open **Add the Lovelace card**, select
 **Create or refresh card**, then choose a dashboard and view. With one
 entrance, confirm the station card. With several, leave **Include additional
 entrances, cameras and devices** checked to add missing cards, or

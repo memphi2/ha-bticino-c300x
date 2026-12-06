@@ -3,7 +3,7 @@
 The joint package serves the Classe 300X on firmware 1.7.19, 2.0.2 and 3.0.6
 and the Classe 100X. These tests hold the Classe 300X side to release 2.10.0:
 the display files the patch writes, the agent's routes and capability answers,
-and the Home Assistant entities. The texts have their own comparison in
+and the Home Assistant entities. The texts are checked in
 tests/test_model_texts.py.
 
 Every value below was produced by running the same code on release 2.10.0
@@ -560,6 +560,12 @@ ROUTES_ADDED = frozenset({
     # and the prefix of the display page's loopback routes for it.
     "/api/v1/display/live-cameras",
     "/ui/livecam/",
+    "/ui/dashboard-touch",
+    "/api/v1/display/dashboard-touch/check",
+    # 3.3.0: the station calls one of its internal or external intercom units and ends its intercom call.
+    "/api/v1/intercom/actions/call",
+    "/api/v1/intercom/actions/hangup",
+    "/api/v1/intercom/calls/",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -624,6 +630,11 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("unit_stream_talk") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
+        # 3.3.0: the station's intercom calls as intercom.call, a call to an internal or an external unit,
+        # the general call, the pager and its hang-up.
+        assert capabilities.pop("intercom_calls") == {"supported": True, "call": True, "call_external": True,
+                                                      "call_peer_kind": True, "call_general": True, "call_pager": True,
+                                                      "hangup": True, "hangup_instance": True}
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.
@@ -724,6 +735,16 @@ ADDED_IN_3_1_0 = {"event": [
 ], "sensor": [
     ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
 ]}
+# 3.3.0: the station's intercom calls as an event entity, its buttons that
+# call every indoor unit (general call, pager) and its button that hangs up
+# its intercom call.
+ADDED_IN_3_3_0 = {"event": [
+    ["C300XIntercomCallEventEntity", "entry_intercom_call", "intercom_call", None, "True", None],
+], "button": [
+    ["C300XIntercomEveryUnitButton", "entry_intercom_general_call", "intercom_general_call", None, "True", None],
+    ["C300XIntercomEveryUnitButton", "entry_intercom_pager_call", "intercom_pager_call", None, "True", None],
+    ["C300XIntercomHangupButton", "entry_intercom_hangup", "intercom_hangup", None, "True", None],
+]}
 # 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
 # the agent samples system metrics (not the last document).
 WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
@@ -771,7 +792,7 @@ def as_in_2_10_0(
     inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
     metrics: bool,
 ) -> dict[str, list]:
-    """The inventory with the declared 3.1.0 and 3.2.0 changes taken back."""
+    """The inventory with the declared 3.1.0, 3.2.0 and 3.3.0 changes taken back."""
 
     for rows in inventory.values():
         for row in rows:
@@ -780,9 +801,10 @@ def as_in_2_10_0(
                 assert row[0] == current, row
                 row[0] = historical
         rows.sort(key=json.dumps)
-    for platform, rows in ADDED_IN_3_1_0.items():
-        for row in rows:
-            inventory[platform].remove(row)
+    for added in (ADDED_IN_3_1_0, ADDED_IN_3_3_0):
+        for platform, rows in added.items():
+            for row in rows:
+                inventory[platform].remove(row)
     inventory["switch"].remove(WIFI_SWITCH)
     for row in WIFI_SENSORS:
         if metrics:

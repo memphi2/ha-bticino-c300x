@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=be6d68743eceb74f";
+} from "./c300x-translations.js?v=76993ac84eb08fd6";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -20,44 +20,44 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
+} from "./c300x-entity-resolver.js?v=76993ac84eb08fd6";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=be6d68743eceb74f";
-import { C300XCardActions } from "./c300x-card-actions.js?v=be6d68743eceb74f";
+} from "./c300x-card-editor.js?v=76993ac84eb08fd6";
+import { C300XCardActions } from "./c300x-card-actions.js?v=76993ac84eb08fd6";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=be6d68743eceb74f";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=be6d68743eceb74f";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=be6d68743eceb74f";
+} from "./c300x-card-lifecycle.js?v=76993ac84eb08fd6";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=76993ac84eb08fd6";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=76993ac84eb08fd6";
 import {
+  C300X_NOTICE_TIMEOUT_MS,
   c300xCardViewModel,
   c300xIsHomeCallActive,
   c300xMediaEntityAvailable,
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=be6d68743eceb74f";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=be6d68743eceb74f";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=be6d68743eceb74f";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=be6d68743eceb74f";
-import { C300XCardMedia } from "./c300x-card-media.js?v=be6d68743eceb74f";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=be6d68743eceb74f";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=be6d68743eceb74f";
+} from "./c300x-state-model.js?v=76993ac84eb08fd6";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=76993ac84eb08fd6";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=76993ac84eb08fd6";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=76993ac84eb08fd6";
+import { C300XCardMedia } from "./c300x-card-media.js?v=76993ac84eb08fd6";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=76993ac84eb08fd6";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=76993ac84eb08fd6";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=be6d68743eceb74f";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=be6d68743eceb74f";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=76993ac84eb08fd6";
+import { syncIntercomExpiry } from "./c300x-intercom.js?v=76993ac84eb08fd6";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=76993ac84eb08fd6";
 import {
   callUnitAudioOnly, fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute,
-} from "./c300x-unit-route.js?v=be6d68743eceb74f";
-import { CameraObservations } from "./c300x-camera-observations.js?v=be6d68743eceb74f";
-import { equipmentRoute } from "./c300x-equipment.js?v=be6d68743eceb74f";
-import { C300XHassChanges } from "./c300x-hass-changes.js?v=be6d68743eceb74f";
-import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=be6d68743eceb74f";
-
-const C300X_NOTICE_TIMEOUT_MS = 2000;
+} from "./c300x-unit-route.js?v=76993ac84eb08fd6";
+import { CameraObservations } from "./c300x-camera-observations.js?v=76993ac84eb08fd6";
+import { equipmentRoute } from "./c300x-equipment.js?v=76993ac84eb08fd6";
+import { C300XHassChanges } from "./c300x-hass-changes.js?v=76993ac84eb08fd6";
+import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=76993ac84eb08fd6";
 
 // Dashboard edits may resend an unchanged card with newly allocated grid or
 // visibility options. Only an actual change should dispose its manual viewer.
@@ -340,6 +340,9 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._clearLocationChangeListener();
     this._releaseRingAnswerLaunchClaim();
     this._clearNoticeTimer();
+    syncIntercomExpiry(this);
+    window.clearTimeout(this._intercomErrorTimer);
+    this._intercomError = null;
     this._ringbackTone?.dispose();
     this._closePeer(false, { updateState: false });
     const owners = c300xAnsweredRingOwners();
@@ -449,6 +452,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       externalOwner: attributes.external_owner || "",
       friendlyName: attributes.friendly_name || "",
       call: [attributes.call_id || "", attributes.call_state || "", attributes.call_unit_name || ""],
+      stationAudioLabel: this._sourceRole() === "media" && this._stationAudioLabel(),
       hasMicrophone: this._hasMicrophoneTrack(),
       hasRemoteStream: !!this._webrtc?.remoteStream,
       hasRemoteAudio: !!this._webrtc?.remoteStream?.getAudioTracks?.().length,
@@ -570,7 +574,9 @@ class C300XDoorbellCallCard extends HTMLElement {
 
     if (this._sourceRole() !== "media") {
       this._renderedRingControl = null;
-      renderSource(this, sourceView(this));
+      const view = sourceView(this);
+      syncIntercomExpiry(this, view.intercomDeadline);
+      renderSource(this, view);
       return;
     }
     this._renderedSourceAction = null;
@@ -594,6 +600,9 @@ class C300XDoorbellCallCard extends HTMLElement {
       }
     }
     this._lifecycle.commitMediaState(mediaState);
+    const audioLabel = this._stationAudioLabel();
+    const audioOnly = !!audioLabel;
+    this._syncStationPlayback(audioOnly);
     const answeredHere = this._answeredRingHere(entity);
     const name = this._displayName(entity);
     const hasLocalMedia = this._webrtc.running || !!this._webrtc.remoteStream;
@@ -627,8 +636,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       ? entity.attributes.call_unit_name : "";
     this._titleEl.textContent = unitName ? `${name} · ${unitName}` : name;
     // The ring or view of an outdoor unit without a camera: sound only, this text in place of a picture.
-    const audioOnly = !homeCallMode && callUnitAudioOnly(this);
-    this._emptyEl.textContent = audioOnly ? mediaLocalize(this._hass, "audio_only")
+    this._emptyEl.textContent = audioOnly ? mediaLocalize(this._hass, audioLabel)
       : this._label(homeCallMode ? "no_active_home_call" : "no_active_door_call");
     this._bodyEl.classList.toggle("doorstation", !homeCallMode);
     this._actionIconEl.setAttribute("icon", view.actionIcon);
@@ -678,7 +686,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     if (this._shouldStartNotificationAnsweredDoorbellStream(mediaState)) {
       this._startNotificationAnsweredDoorbellStream();
     }
-    if (this._lifecycle.shouldStartPassiveAnsweredPreview({
+    if (!audioOnly && this._lifecycle.shouldStartPassiveAnsweredPreview({
       mediaState,
       webrtcRunning: this._webrtc.running,
       transitionActive: !!this._transitionWebrtc,
@@ -695,6 +703,32 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._lastRenderSignature = this._renderSignature();
   }
 
+  _stationAudioLabel(client = this._webrtc) {
+    if (this._isHomeCallMode() || this._lifecycle?.activeHomeCallSession) return "";
+    if (callUnitAudioOnly(this)) return "audio_only";
+    // The peer describes this connection, not the equipment at the fallback entrance.
+    return client?.negotiatedAudioOnly ? "audio_live" : "";
+  }
+
+  _retireDoorbellPreview() {
+    // An Answer or microphone request for this same ring may already be in
+    // flight. Closing the preview must not cancel the call's media generation.
+    const life = this._lifecycle;
+    this._webrtc.close();
+    this._webrtc = this._createWebrtcClient();
+    this._videoEl.srcObject = null;
+    if (life.previewStarting) this._talkbackStarting = false;
+    life.previewStarting = life.ringPreviewActive = life.ringPreviewStarted = false;
+  }
+
+  _syncStationPlayback(audioOnly) {
+    if (audioOnly) {
+      if (this._lifecycle.previewStarting || this._lifecycle.ringPreviewActive) this._retireDoorbellPreview();
+      this._onTransitionAudioOnly?.();
+    }
+    this._webrtc.playAudioOnly?.(audioOnly);
+  }
+
   async _ensureDoorbellPreview() {
     if (!this._lifecycle.canStartDoorbellPreview({
       webrtcRunning: this._webrtc.running,
@@ -702,18 +736,18 @@ class C300XDoorbellCallCard extends HTMLElement {
     })) {
       return;
     }
-    const generation = this._mediaGeneration;
+    const generation = this._mediaGeneration, preview = this._webrtc;
     this._lifecycle.previewStarting = true;
     try {
       await this._startTalkback({ microphone: false, receiveAudio: false });
-      if (generation !== this._mediaGeneration) return;
+      if (generation !== this._mediaGeneration || preview !== this._webrtc) return;
       if (this._webrtc.remoteStream && !this._error) {
         this._lifecycle.ringPreviewStarted = true;
         this._lifecycle.ringPreviewActive = true;
         this._updateState();
       }
     } finally {
-      if (generation === this._mediaGeneration) this._lifecycle.previewStarting = false;
+      if (generation === this._mediaGeneration && preview === this._webrtc) this._lifecycle.previewStarting = false;
     }
   }
 
@@ -728,6 +762,8 @@ class C300XDoorbellCallCard extends HTMLElement {
     // Joining an outdoor unit's fixed view only listens: no microphone, no mute button.
     if (microphone && !homeCall && joinsRunningView(this, "media")) microphone = false;
     const generation = this._mediaGeneration;
+    const client = this._webrtc;
+    const current = () => generation === this._mediaGeneration && client === this._webrtc;
     this._talkbackStarting = true;
     this._cardMedia?.clear();
     this._error = "";
@@ -735,7 +771,7 @@ class C300XDoorbellCallCard extends HTMLElement {
 
     try {
       this._updateState();
-      if (generation !== this._mediaGeneration) {
+      if (!current()) {
         return false;
       }
       // One websocket round trip runs beside the microphone prompt.
@@ -745,7 +781,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       } else {
         this._micStream = null;
       }
-      if (!this._mediaStartIsCurrent(generation)) {
+      if (!current() || !this._mediaStartIsCurrent(generation)) {
         return false;
       }
 
@@ -759,13 +795,13 @@ class C300XDoorbellCallCard extends HTMLElement {
         microphoneStream: this._micStream,
         receiveAudio,
         receiveVideo: !audioOnly,
-        attachOnFirstTrack: audioOnly || homeCallMedia,
+        attachOnFirstTrack: audioOnly || homeCallMedia || (receiveAudio && c300xRingLifecycleActive(c300xMediaState(this._cameraEntity()))),
         mediaElement,
         clientConfig,
       });
-      return generation === this._mediaGeneration;
+      return current();
     } catch (err) {
-      if (generation !== this._mediaGeneration) {
+      if (!current()) {
         return false;
       }
       if (err?.message === "HA WebRTC offer cancelled") {
@@ -781,7 +817,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       this._closePeer(false);
       return false;
     } finally {
-      if (generation === this._mediaGeneration) {
+      if (current()) {
         this._talkbackStarting = false;
         this._updateState();
       }
@@ -884,6 +920,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     const transitionVideoEl = this._transitionVideoEl;
     let next = null;
     let promoted = false;
+    let retired = false;
     const releaseMicrophone = () => {
       if (!microphoneStream || this._micStream !== microphoneStream
         || (this._transitionWebrtc !== next && this._webrtc !== next)) {
@@ -893,20 +930,25 @@ class C300XDoorbellCallCard extends HTMLElement {
       this._micStream = null;
       this._micMuted = false;
     };
-    const transitionHasVideo = () =>
-      (next?.remoteStream?.getVideoTracks?.() || []).length > 0;
-    const promote = () => {
-      if (promoted || this._transitionWebrtc !== next || !transitionHasVideo()) {
-        return;
-      }
-      promoted = true;
-      this._transitionVideoEl.removeEventListener("loadeddata", promote);
-      this._transitionVideoEl.removeEventListener("playing", promote);
-      this._videoEl.srcObject = next.remoteStream;
-      this._transitionVideoEl.srcObject = null;
-      this._webrtc = next;
+    const clearTransition = () => {
+      transitionVideoEl.removeEventListener("loadeddata", promote);
+      transitionVideoEl.removeEventListener("playing", promote);
+      if (this._transitionWebrtc !== next) return;
       this._transitionWebrtc = null;
-      previous.close();
+      this._onTransitionAudioOnly = null;
+      transitionVideoEl.srcObject = null;
+    };
+    const promote = () => {
+      if (promoted || this._transitionWebrtc !== next) return;
+      const audioOnly = !!this._stationAudioLabel(next);
+      const tracks = audioOnly ? receiveAudio && next.remoteStream?.getAudioTracks?.()
+        : next.remoteStream?.getVideoTracks?.();
+      if (!tracks?.length) return;
+      promoted = true;
+      clearTransition();
+      this._videoEl.srcObject = next.remoteStream;
+      if (this._webrtc === previous) previous.close();
+      this._webrtc = next;
       // After previous.close() has released the main element, move next's
       // volume and muting onto it.
       next.retargetMedia(this._videoEl);
@@ -918,12 +960,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       onClosed: (reason) => {
         if (this._transitionWebrtc === next) {
           releaseMicrophone();
-          this._transitionWebrtc = null;
-          if (this._transitionVideoEl) {
-            this._transitionVideoEl.removeEventListener("loadeddata", promote);
-            this._transitionVideoEl.removeEventListener("playing", promote);
-            this._transitionVideoEl.srcObject = null;
-          }
+          clearTransition();
           if (this._ringAnswerLaunchPending) {
             this._failRingAnswerLaunchRequest();
           }
@@ -939,26 +976,30 @@ class C300XDoorbellCallCard extends HTMLElement {
       },
     });
     this._transitionWebrtc = next;
+    this._onTransitionAudioOnly = receiveAudio ? promote : () => {
+      retired = true;
+      clearTransition();
+      next.close();
+    };
 
     this._transitionVideoEl.addEventListener("loadeddata", promote);
     this._transitionVideoEl.addEventListener("playing", promote);
     try {
+      const audioOnly = !!this._stationAudioLabel(next);
       await next.start({
         microphoneStream,
         receiveAudio,
+        receiveVideo: !audioOnly,
+        attachOnFirstTrack: audioOnly || receiveAudio,
         mediaElement: this._transitionVideoEl,
       });
-      if (this._transitionVideoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      if ((receiveAudio && next.negotiatedAudioOnly) || this._transitionVideoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
         promote();
       }
     } catch (err) {
-      transitionVideoEl.removeEventListener("loadeddata", promote);
-      transitionVideoEl.removeEventListener("playing", promote);
+      if (retired) return;
       releaseMicrophone();
-      if (this._transitionWebrtc === next) {
-        this._transitionWebrtc = null;
-        transitionVideoEl.srcObject = null;
-      }
+      clearTransition();
       next.close();
       throw err;
     }
@@ -1003,6 +1044,7 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   _closePeer(clearStatus, options = {}) {
     this._cancelPendingMediaStart();
+    this._onTransitionAudioOnly = null;
     if (this._transitionWebrtc) {
       this._transitionWebrtc.close();
       this._transitionWebrtc = null;

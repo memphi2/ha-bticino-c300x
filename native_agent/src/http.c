@@ -20,6 +20,7 @@
 #include "http_announce.h"
 #include "http_mic_capture.h"
 #include "http_livecam.h"
+#include "dashboard_touch.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
 #include "display_callback.h"
@@ -4624,7 +4625,9 @@ static void handle_udp_event(
     }
     memcpy(system, buffer + 8, (size_t)(system_end - 8));
     system[system_end - 8] = '\0';
-    if (strcmp(system, "OPEN") != 0) {
+    /* aswm: what bt_answering_machine is sent, for the display's intercom call only. */
+    int gui = strcmp(system, "aswm") == 0;
+    if (!gui && strcmp(system, "OPEN") != 0) {
         return;
     }
     msg_start = system_end + 13;
@@ -4643,6 +4646,10 @@ static void handle_udp_event(
     }
     memcpy(msg, buffer + msg_start, (size_t)(msg_end - msg_start));
     msg[msg_end - msg_start] = '\0';
+    if (gui) {
+        c300x_call_hub_gui_frame(&runtime->calls, msg);
+        return;
+    }
     c300x_announce_door_frame(&runtime->announce, msg);
     c300x_mic_capture_door_frame(&runtime->mic, msg);
     c300x_livecam_door_frame(&runtime->livecam, msg);
@@ -7380,6 +7387,9 @@ static int handle_ui_request(
         return handle_ui_touch_tone(client_fd, runtime, request);
     if (strcmp(request->path, "/ui/alerts/next") == 0)
         return handle_ui_alerts(client_fd, runtime, request);
+    if (!strcmp(request->path, "/ui/dashboard-touch"))
+        return c300x_dashboard_touch_route(client_fd, request, client_is_loopback(client_fd)
+            && runtime->livecam.state == C300X_LIVECAM_PLAYING ? runtime->livecam.touch_view : NULL, config);
     if (c300x_http_livecam_ui(&runtime->livecam, client_fd, request, client_is_loopback(client_fd)))
         return 1;
     if (strcmp(request->method, "GET") != 0) {
@@ -7622,6 +7632,11 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     }
 
     if (kind == LISTENER_API) {
+        if (!strcmp(request->method,"POST") && !strcmp(request->path,"/api/v1/display/dashboard-touch/check")) {
+            if (!api_bearer_authorized(config,request)) send_auth_required(client_fd);
+            else close_client=c300x_dashboard_touch_probe(client_fd,request,config);
+            goto cleanup;
+        }
         if (c300x_http_service_commands_defer(&runtime->maintenance, config, request)) {
             free(request);
             return 0;

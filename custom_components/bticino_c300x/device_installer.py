@@ -60,12 +60,12 @@ from .display_activation import (
     display_unsupported,
 )
 from .factory_login import LOGIN_REFUSED, factory_login_candidates
-from .station_identity import (
-    STATION_UNREADABLE,
-    WRONG_STATION,
-    read_station_names,
-    station_is_another,
-    station_matches,
+from .install_identity import (
+    InstallBinding,
+    InstallIdentityError,
+    InstallIntent,
+    decide_install,
+    read_wlan_id,
 )
 
 if TYPE_CHECKING:
@@ -158,10 +158,13 @@ class C300XDeviceInstallError(Exception):
     only these keys now; whoever started the install must keep them.
     """
 
-    def __init__(self, reason: str, *, keys_written: bool = False) -> None:
+    def __init__(
+        self, reason: str, *, keys_written: bool = False, binding: InstallBinding | None = None,
+    ) -> None:
         super().__init__(reason)
         self.reason = reason
         self.keys_written = keys_written
+        self.binding = binding
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,34 +190,22 @@ class C300XDeviceInstallRequest:
     # The user confirmed the experimental Classe 100X support, or the entry
     # exists already. Without it a Classe 100X is refused before any write.
     c100x_confirmed: bool = False
-    # The unique id of the entry this install is for; empty for a new setup.
-    # A station proven to be another one is refused before any write.
-    station_id: str = ""
-    # The station must be proven to be the entry's before any write: one
-    # whose facts cannot be read is refused as well (STATION_UNREADABLE).
-    require_station: bool = False
+    identity: InstallIntent = InstallIntent()
 
 
 @dataclass(frozen=True, slots=True)
 class C300XDeviceInstallResult:
-    """Result of a successful bootstrap install."""
+    """Files installed, or empty for a read-only reattachment."""
 
     remote_dir: str
     installed_files: tuple[str, ...]
     changed_files: tuple[str, ...]
+    binding: InstallBinding
     # The display step ran and failed on the Qt 5 display: the agent is
     # installed, the step is owed (HA records it, the core Repair runs it).
     display_pending: bool = False
     # The display kind the installer read from the station at admission.
     display_kind: str = ""
-
-
-@dataclass(slots=True)
-class _DisplaySteps:
-    """What the display steps of one install left undone, and the station's kind."""
-
-    pending: bool = False
-    kind: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,28 +238,7 @@ async def async_install_device_agent(
         device_activations=request.device_activations,
     ).encode("utf-8")
 
-    display = _DisplaySteps()
-    changed_files = await asyncio.to_thread(
-        _install_device_agent_sync,
-        request,
-        bundle,
-        config_bytes,
-        display,
-    )
-
-    return C300XDeviceInstallResult(
-        remote_dir=request.remote_dir,
-        installed_files=tuple(payload.remote_path for payload in bundle.payload_files)
-        + (
-            f"{request.remote_dir}/{REMOTE_CONFIG_NAME}",
-            f"{request.remote_dir}/{REMOTE_INIT_ENV_NAME}",
-            REMOTE_INIT_SCRIPT,
-            REMOTE_INIT_LINK,
-        ),
-        changed_files=changed_files,
-        display_pending=display.pending,
-        display_kind=display.kind,
-    )
+    return await asyncio.to_thread(_install_device_agent_sync, request, bundle, config_bytes)
 
 
 async def async_ensure_installer_dependencies(hass: HomeAssistant) -> None:
@@ -334,8 +304,7 @@ def _install_device_agent_sync(
     request: C300XDeviceInstallRequest,
     bundle: _ResolvedBundle,
     config_bytes: bytes,
-    display: _DisplaySteps | None = None,
-) -> tuple[str, ...]:
+) -> C300XDeviceInstallResult:
     """Install the device files through a Python SSH client."""
 
     client = _connect_device_client(request)
@@ -343,19 +312,23 @@ def _install_device_agent_sync(
     config_path = f"{request.remote_dir}/{REMOTE_CONFIG_NAME}"
     sent_config: bytes | None = None
     keys_written = False
+    binding: InstallBinding | None = None
     try:
         existing = _read_remote_config_sync(client, config_path)
-        kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
-        # A required station is checked also without a name: nothing proves it then.
-        if request.station_id or request.require_station:
-            _check_station_sync(client, request)
-        if display is not None:
-            display.kind = kind
+        kind = _station_kind_sync(client)
+        try:
+            binding = decide_install(request.identity, existing, read_wlan_id(client.run))
+        except InstallIdentityError as err:
+            raise C300XDeviceInstallError(err.reason) from None
+        if binding.reuse_existing:
+            return C300XDeviceInstallResult(request.remote_dir, (), (), binding)
+        if kind == QT5_ONDISK:
+            _admit_c100x_install(bundle, request.remote_dir, request.c100x_confirmed)
         if request.apply_gui_patch and kind == QT5_ONDISK:
             raise C300XDeviceInstallError("device_install_verify_failed")
         manage_firewall = request.apply_firewall_patch and _firewall_hook_present_sync(client)
         c100x = kind == QT5_ONDISK
-        merged_config = _merge_existing_device_config(config_bytes, existing)
+        merged_config = _merge_existing_device_config(config_bytes, existing, station_id=binding.station_id)
         merged_config = _apply_qt5_low_res_video_default(kind, merged_config)
         if request.apply_firewall_patch and not manage_firewall:
             config = json.loads(merged_config)
@@ -412,10 +385,11 @@ def _install_device_agent_sync(
         _verify_startup_sync(client)
 
         display_is_qt5 = kind == QT5_RCC
+        display_pending = False
         for action in _display_actions(kind, request.apply_gui_patch):
             step = _apply_display_step_sync(client, request.remote_dir, action, qt5=display_is_qt5)
-            if step is None and display is not None:
-                display.pending = True
+            if step is None:
+                display_pending = True
             if not step:
                 break
         # Capabilities reads this file on every request; it names the installed
@@ -433,39 +407,23 @@ def _install_device_agent_sync(
             sent_config is not None
             and _remote_content_matches_sync(client, config_path, sent_config)
         )
+        err.binding = binding if err.keys_written else None
         raise
     finally:
         client.close()
-    return tuple(changed_files)
+    return C300XDeviceInstallResult(
+        remote_dir=request.remote_dir,
+        installed_files=tuple(payload.remote_path for payload in bundle.payload_files)
+        + (config_path, f"{request.remote_dir}/{REMOTE_INIT_ENV_NAME}", REMOTE_INIT_SCRIPT, REMOTE_INIT_LINK),
+        changed_files=tuple(changed_files),
+        binding=binding,
+        display_pending=display_pending,
+        display_kind=kind,
+    )
 
 
-def _check_station_sync(client: _DeviceSshClient, request: C300XDeviceInstallRequest) -> None:
-    """Refuse, before any write, a station that is not the entry's."""
-
-    names = read_station_names(client.run)
-    if not request.require_station:
-        if station_is_another(request.station_id, names):
-            raise C300XDeviceInstallError(WRONG_STATION)
-        return
-    match = station_matches(request.station_id, names)
-    if match is False:
-        raise C300XDeviceInstallError(WRONG_STATION)
-    if match is None:
-        raise C300XDeviceInstallError(STATION_UNREADABLE)
-
-
-def _admit_station_sync(
-    client: _DeviceSshClient, bundle: _ResolvedBundle, remote_dir: str, c100x_confirmed: bool,
-) -> str:
-    """Decide before any installer write whether this station is served.
-
-    A host without the vendor's folder is no BTicino station: an SSH login
-    alone proves nothing. Every Classe 300X is served, as before. A Classe
-    100X needs the user's explicit confirmation and a package bound to its
-    agent binary that names itself compatible. A station whose own model name
-    and display program disagree is left alone. A Classe 300X2 is not served
-    yet, whatever the caller confirmed.
-    """
+def _station_kind_sync(client: _DeviceSshClient) -> str:
+    """Read the supported station's display kind; a successful SSH login alone is not enough."""
 
     if not is_bticino_station(client.run, _quote):
         raise C300XDeviceInstallError(NOT_A_BTICINO_STATION)
@@ -474,9 +432,11 @@ def _admit_station_sync(
         raise C300XDeviceInstallError(C3X2_NOT_SUPPORTED)
     if not profile.model_confirmed:
         raise C300XDeviceInstallError("device_model_incompatible")
-    kind = profile.display
-    if kind != QT5_ONDISK:
-        return kind
+    return profile.display
+
+
+def _admit_c100x_install(bundle: _ResolvedBundle, remote_dir: str, c100x_confirmed: bool) -> None:
+    """Writing a Classe 100X requires confirmation and a binary-bound, compatible package."""
     if not c100x_confirmed:
         raise C300XDeviceInstallError(C100X_CONFIRMATION_REQUIRED)
     manifests = [p for p in bundle.payload_files if p.remote_path == f"{remote_dir}/bundle.json"]
@@ -498,7 +458,6 @@ def _admit_station_sync(
             raise ValueError("unbound agent binary")
     except (OSError, ValueError) as err:
         raise C300XDeviceInstallError("device_model_incompatible") from err
-    return kind
 
 
 def installer_bundle_status() -> dict[str, Any]:
@@ -733,7 +692,7 @@ _DEVICE_OWNED_CONFIG_SECTIONS = (
 )
 
 
-def _read_remote_config_sync(client: _DeviceSshClient, remote_path: str) -> Any:
+def _read_remote_config_sync(client: _DeviceSshClient, remote_path: str) -> dict[str, Any] | None:
     # Shell only: the stock device Python has no json module. "F" precedes the
     # content of an existing path, "M" reports an absent one; a path that
     # exists but cannot be read, or a folder that cannot be searched, fails.
@@ -759,18 +718,15 @@ def _read_remote_config_sync(client: _DeviceSshClient, remote_path: str) -> Any:
         raise C300XDeviceInstallError("device_install_failed") from err
 
 
-def _merge_existing_device_config(template: bytes, existing: Any) -> bytes:
-    """Return the template with the device-owned sections of the old config."""
+def _merge_existing_device_config(template: bytes, existing: dict[str, Any] | None, *, station_id: str) -> bytes:
+    """Keep the station's settings, but use only the station ID the SSH decision authorized."""
 
-    if not isinstance(existing, dict):
-        return template
     config = json.loads(template)
-    for section in _DEVICE_OWNED_CONFIG_SECTIONS:
-        if isinstance(existing.get(section), dict):
-            config[section] = existing[section]
-    existing_device = existing.get("device")
-    if isinstance(existing_device, dict) and isinstance(existing_device.get("stationId"), str):
-        config.setdefault("device", {})["stationId"] = existing_device["stationId"]
+    if existing is not None:
+        for section in _DEVICE_OWNED_CONFIG_SECTIONS:
+            if isinstance(existing.get(section), dict):
+                config[section] = existing[section]
+    config.setdefault("device", {})["stationId"] = station_id
     return (json.dumps(config, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 

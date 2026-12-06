@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Pega la clave privada completa (OpenSSH o PEM). Tipo de clave: RSA o ECDSA en 1.7.x, 2.0.2 y C100X 1.5.8; ed25519 solo en 3.0.6. Con una clave y sin usuario se usa root; una contraseña introducida además se prueba si la clave es rechazada."
         }
       },
+      "bootstrap_verify": {
+        "title": "Verificar la estación",
+        "description": "Envía el formulario para volver a comprobar el agente en ejecución. No se reinstalará el agente ni se cambiarán las claves."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: en pruebas",
         "description": "Este videoportero es un Classe 100X. Su compatibilidad con el firmware 1.5.8 está en pruebas: la instalación y la tarjeta del timbre funcionan en videoporteros Classe 100X, pero aún no todas las funciones están confirmadas en un videoportero y no todas las funciones del Classe 300X están disponibles. No se cambia nada en el videoportero antes de que confirmes; cierra este diálogo para dejarlo como está.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada. Si el C100X muestra su pantalla original, pulsa **Activar páginas de pantalla** en su página del dispositivo; las páginas de Home Assistant vuelven con un reinicio del C100X.",
       "address_of_another_station": "Esta dirección lleva ahora a otra estación distinta de la configurada como {name}. No se ha escrito nada en ella y esa entrada no se ha cambiado. Si el {model} de {name} tiene ahora otra dirección, introdúcela con **Reconfigurar** en esa entrada. Elimina esa entrada solo si su estación se ha sustituido. Después añade la estación de esta dirección.",
       "reinstall_ssh_unreachable": "La estación de esta dirección no responde por SSH. La instalación del agente para {name} necesita acceso root por SSH a la estación. No se ha escrito nada y la entrada no se ha cambiado. Comprueba que la estación está encendida y accesible por SSH, y después añade de nuevo la integración.",
-      "reinstall_station_unreadable": "La estación de esta dirección no se ha podido identificar por SSH, así que no se sabe si es la estación configurada como {name}. No se ha escrito nada y la entrada no se ha cambiado. Inténtalo de nuevo; si persiste, notifícalo.",
+      "reinstall_station_unreadable": "Home Assistant no ha podido confirmar que este monitor corresponde a {name}. No se ha cambiado nada. Comprueba su dirección IP. Tras un restablecimiento de fábrica, la dirección USB compartida no basta para identificar el monitor original.",
       "reinstall_entry_removed": "La entrada para la que esta configuración instalaba el agente se ha eliminado entretanto, así que la configuración ha terminado sin crear ninguna entrada. Para configurar la estación como una entrada nueva, añade de nuevo la integración.",
       "station_entry_updated": "Esta estación ya está configurada como {name}. Esa entrada usa ahora estas claves y esta dirección; no se ha creado una segunda entrada.",
       "unsupported_display": "Este dispositivo no admite páginas de pantalla de Home Assistant ni notificaciones en pantalla. Los diseños guardados no se han cambiado."
@@ -784,6 +788,7 @@
       "device_install_failed": "La instalación por SSH ha fallado. Comprueba el acceso SSH e inténtalo de nuevo.",
       "device_display_timeout": "Los archivos de pantalla no se han escrito dentro del tiempo límite; se ha indicado al dispositivo que reponga los archivos anteriores. Comprueba que la pantalla funciona y vuelve a intentarlo.",
       "device_install_verify_failed": "El instalador ha terminado, pero el agente nativo no ha respondido con la clave de acceso generada.",
+      "reinstall_identity_unavailable": "Home Assistant no ha podido asociar la estación a una entrada. No se ha cambiado nada. Si la estación tiene una entrada, comprueba su dirección IP y reinstala el agente desde esa entrada. Si se rechaza añadir una segunda estación, elimina la primera estación, vuelve a añadirla y después añade la segunda.",
       "invalid_agent_port": "Introduce un puerto válido del agente del dispositivo.",
       "invalid_agent_host": "Introduce el host del agente del dispositivo.",
       "invalid_callback_base_url": "Introduce una URL base HTTP o HTTPS de Home Assistant accesible, o déjala vacía.",
@@ -805,6 +810,7 @@
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
       "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
       "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
+      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y la página de panel de HA son como máximo 8 en total.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
@@ -906,7 +912,7 @@
           "init": "Volver"
         },
         "menu_option_descriptions": {
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el {model}.",
           "audio_codec": "Speex o PCMU para el sonido de la estación. Un cambio reinicia la estación.",
           "video_resolution": "High o Low para la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores y las llamadas del timbre.",
           "camera_quality_high": "Para las vistas en High en Resolución de vídeo: la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores (Vista en directo) y las llamadas del timbre.",
@@ -1127,8 +1133,9 @@
       },
       "dashboard_page_list": {
         "title": "Páginas de pantalla",
-        "description": "Elige una página para cambiarla. La lista sigue el orden de la pantalla. Una página sin número no se muestra: está desactivada o no tiene entidades.",
+        "description": "Elige una página para cambiarla. La lista sigue el orden de la pantalla: primero la página 0, después las páginas desde 1. Una página sin número no se muestra: está desactivada o no tiene entidades. Mientras la página 0 está activada, es la única página: la pantalla no puede llegar a otra página desde ella, así que las demás se ocultan; sus ajustes se conservan.",
         "menu_options": {
+          "ha_dashboard_page": "Página 0: panel de HA",
           "page_1": "Página{page_1_position}: página de estado",
           "page_2": "Página{page_2_position}{page_2_name}",
           "page_3": "Página{page_3_position}{page_3_name}",
@@ -1145,8 +1152,41 @@
           "display": "Atrás"
         },
         "menu_option_descriptions": {
+          "ha_dashboard_page": "Muestra un panel de Home Assistant a pantalla completa con la aplicación C300X Dashboard Renderer o con un renderizador independiente. Desactivado de forma predeterminada.",
           "page_new": "Hasta siete páginas propias.",
           "display": "Volver al menú Pantalla."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Página 0: panel de HA",
+        "description": "Con un renderizador independiente solo puedes ver el panel. Introduce las direcciones de la transmisión y de la imagen fija. El control táctil requiere Home Assistant con Supervisor y la aplicación C300X Dashboard Renderer en ejecución.",
+        "data": {
+          "enabled": "Mostrar la página de panel de HA",
+          "stream_url": "Dirección de la transmisión",
+          "still_url": "Dirección de la imagen fija",
+          "touch_url": "Dirección táctil"
+        },
+        "data_description": {
+          "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
+          "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
+          "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
+          "touch_url": "Deja este campo vacío si usas un renderizador independiente. Si ya tenías control táctil, conserva la dirección guardada y espera a que la aplicación del renderizador vuelva a funcionar antes de guardar."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Página 0: panel de HA",
+        "description": "Home Assistant ha encontrado la aplicación del renderizador **{addon}** en {host} y ha rellenado las direcciones de la transmisión y de la imagen fija. Mantén la aplicación en marcha para ver el panel.",
+        "data": {
+          "enabled": "Mostrar la página de panel de HA",
+          "stream_url": "Dirección de la transmisión",
+          "still_url": "Dirección de la imagen fija",
+          "touch_url": "Dirección táctil"
+        },
+        "data_description": {
+          "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
+          "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
+          "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
+          "touch_url": "Para usar el control táctil cifrado, activa la entrada táctil en la aplicación del renderizador y guarda sin cambiar las direcciones detectadas, incluida la dirección HTTPS del control táctil. Deja el campo vacío para solo ver el panel."
         }
       },
       "dashboard_alarm": {
@@ -1424,6 +1464,15 @@
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
       "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
       "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
+      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y la página de panel de HA son como máximo 8 en total.",
+      "invalid_dashboard_still_address": "Una dirección de imagen fija no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
+      "dashboard_touch_unmanaged": "Para el control táctil, inicia el renderizador instalado y usa sus direcciones detectadas. Para solo visualizar, borra la dirección táctil.",
+      "dashboard_touch_credential": "Comprueba el identificador de estación y la clave de mantenimiento de la integración. Se requiere un identificador válido y una clave de al menos 32 bytes.",
+      "dashboard_touch_assigned": "El renderizador ya está asignado a otro monitor. Selecciona ese monitor o borra la dirección táctil para solo visualizar.",
+      "dashboard_touch_update": "Actualiza el renderizador a una versión compatible con el control táctil cifrado y vuelve a guardar.",
+      "dashboard_pair_failed": "No se pudo configurar el control táctil. Comprueba el renderer o borra la dirección táctil para mostrar solo la imagen.",
+      "invalid_dashboard_touch_address": "Empieza por `https:` y dos barras, seguidas de la dirección IPv4 numérica, un puerto opcional y `/touch`. No incluyas credenciales.",
+      "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
@@ -1508,6 +1557,18 @@
       },
       "assist_listen": {
         "name": "Hablar con Assist"
+      },
+      "intercom_call": {
+        "name": "Llamar"
+      },
+      "intercom_general_call": {
+        "name": "Llamada general"
+      },
+      "intercom_pager_call": {
+        "name": "Llamada de buscapersonas"
+      },
+      "intercom_hangup": {
+        "name": "Colgar llamada de intercomunicación"
       }
     },
     "camera": {
@@ -1566,6 +1627,64 @@
             "state": {
               "activated": "Encendida",
               "deactivated": "Apagada"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Llamada de intercomunicación",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Llamada entrante",
+              "outgoing": "Llamada saliente",
+              "peer_identified": "Otra unidad identificada",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "direction": {
+            "name": "Dirección",
+            "state": {
+              "incoming": "Entrante",
+              "outgoing": "Saliente"
+            }
+          },
+          "kind": {
+            "name": "Tipo",
+            "state": {
+              "internal": "Interna",
+              "external": "Externa",
+              "general": "Llamada general",
+              "pager": "Buscapersonas"
+            }
+          },
+          "requested_kind": {
+            "name": "Tipo solicitado",
+            "state": {
+              "external": "Externa (se hizo como llamada interna: ninguna interfaz de vivienda respondió)"
+            }
+          },
+          "peer": {
+            "name": "Otra unidad"
+          },
+          "phase": {
+            "name": "Fase",
+            "state": {
+              "ringing": "Sonando",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "answered": {
+            "name": "Contestada"
+          },
+          "reason": {
+            "name": "Motivo del fin",
+            "state": {
+              "end_frame": "Fin de la llamada",
+              "station_idle": "Estación en reposo",
+              "timeout": "No se vio el fin"
             }
           }
         }
@@ -1714,10 +1833,12 @@
           "ringing": "Sonando",
           "viewing": "Visualizando",
           "waiting": "En espera",
+          "calling": "Llamando",
           "conversation": "Conversación",
           "answering_machine": "Contestador",
           "greeting": "Saludo",
-          "recording": "Grabando"
+          "recording": "Grabando",
+          "playback": "Reproducción"
         }
       }
     },
@@ -1998,31 +2119,71 @@
     },
     "assist_mic_unsupported": {
       "message": "El agente de este videoportero no puede capturar el micrófono."
+    },
+    "intercom_call_busy": {
+      "message": "El videoportero está en una llamada, está sonando, muestra una cámara o acaba de iniciar una llamada de intercomunicación. Inténtalo de nuevo cuando esté libre."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "El videoportero no tiene una unidad de intercomunicación del tipo solicitado en la dirección de bus {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "El videoportero no puede identificar un destino único en la dirección de bus {peer}. Comprueba si hay datos incompletos o contradictorios en su inventario."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "No se conoce la dirección de bus del propio videoportero, por lo que no puede iniciar ni terminar una llamada de intercomunicación."
+    },
+    "intercom_call_state_unknown": {
+      "message": "El videoportero no ha indicado su estado de llamada. Inténtalo de nuevo en un momento."
+    },
+    "intercom_call_failed": {
+      "message": "El {model} no ha podido iniciar la llamada de intercomunicación a la dirección de bus {peer}: no se pudo contactar con el agente o el bus no aceptó la llamada."
+    },
+    "intercom_general_not_configured": {
+      "message": "El videoportero no tiene configurada ninguna llamada general."
+    },
+    "intercom_pager_not_configured": {
+      "message": "El videoportero no tiene configurado ningún buscapersonas."
+    },
+    "intercom_every_unit_failed": {
+      "message": "El {model} no ha podido iniciar la llamada a todas las unidades interiores: no se pudo contactar con el agente o el bus no aceptó la llamada."
+    },
+    "intercom_hangup_no_call": {
+      "message": "El videoportero no tiene ninguna llamada de intercomunicación que colgar."
+    },
+    "intercom_hangup_busy": {
+      "message": "El videoportero está ocupado con una llamada de puerta, la vista de una cámara u otra solicitud en el bus. No se ha enviado la orden de colgar."
+    },
+    "intercom_hangup_failed": {
+      "message": "El {model} no ha podido terminar la llamada de intercomunicación: no se pudo contactar con el agente o el bus no aceptó el comando."
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Restablecer el control táctil en la página 0",
+      "description": "Después de la reinstalación, la estación no pudo confirmar el control táctil cifrado. Inicia el renderizador, abre las páginas de pantalla en los ajustes de esta estación y vuelve a guardar la página 0. Para solo visualizar, borra primero la dirección táctil."
+    },
     "c100x_display_boot_check_failed": {
-      "title": "La comprobación de la pantalla del C100X ha fallado al arrancar el videoportero",
+      "title": "{entry_title}: La comprobación de la pantalla ha fallado al arrancar el videoportero",
       "description": "{entry_title}: al arrancar el videoportero, el agente del dispositivo no ha podido comprobar la activación de pantalla pendiente (faltaba su paquete de pantalla o la comprobación ha fallado, por ejemplo tras una actualización de firmware). El agente se ha iniciado igualmente. La activación de pantalla sigue desactivada y se conservan las copias de seguridad de las páginas originales. Pulsa Restaurar pantalla original para volver a ella; si falla, actualiza primero el agente del dispositivo con su reparación. Si vuelve a ocurrir, notifícalo con el diagnóstico del agente."
     },
     "c100x_display_rolled_back": {
-      "title": "Las páginas de pantalla del C100X se han revertido",
+      "title": "{entry_title}: Las páginas de pantalla se han revertido",
       "description": "{entry_title}: las páginas de Home Assistant no se han iniciado en la pantalla del C100X tras el reinicio, por lo que el videoportero ha vuelto a su pantalla original en el arranque siguiente. No se ha cambiado nada más. Pulsa Activar páginas de pantalla para intentarlo de nuevo. Si se revierte otra vez, notifícalo con el diagnóstico del agente."
     },
     "agent_capability_mismatch": {
-      "title": "Faltan las capacidades del agente del dispositivo del {model}",
+      "title": "{entry_title}: Faltan las capacidades del agente del dispositivo",
       "description": "El agente del dispositivo del {model} configurado para {entry_title} ha respondido sin capacidades utilizables. Actualiza o reconfigura el agente local del dispositivo y después recarga la integración."
     },
     "device_agent_update_required": {
-      "title": "Es necesario actualizar el agente del dispositivo del {model}",
+      "title": "{entry_title}: Es necesario actualizar el agente del dispositivo",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Actualizar el agente del dispositivo del {model}",
+            "title": "{entry_title}: Actualizar el agente del dispositivo",
             "description": "Home Assistant subirá el agente nativo incluido a través de la API de mantenimiento configurada actualmente. No se necesitan credenciales SSH. Los parches de pantalla y de cortafuegos activos se comprueban primero en solo lectura y solo se renuevan si ya estaban activos y ha cambiado el origen del parche incluido. Si usas la gestión local de llamadas de timbre, comprueba también la configuración del usuario multimedia de Home Assistant en las opciones de la integración después de la actualización.\n\nInstalado: {installed_version} (API {installed_api_version}, paquete {installed_bundle_hash})\nIncluido: {available_version} (API {available_api_version}, paquete {available_bundle_hash})\nRuta de actualización: {update_path}\nEstado del parche de pantalla: {qml_patch_status}\nMotivo: {reason}"
           },
           "ssh_install": {
-            "title": "Reinstalar por SSH el agente del dispositivo del {model}",
+            "title": "{entry_title}: Reinstalar por SSH el agente del dispositivo",
             "description": "Este agente instalado aún no puede actualizarse por sí mismo. Home Assistant iniciará sesión con el acceso de fábrica del {model}, o con las credenciales SSH o la clave privada introducidas aquí cuando el dispositivo lo haya rechazado, para instalar el agente incluido, y después renovará solo los parches de pantalla y de cortafuegos activos cuando haya cambiado el origen del parche incluido. Las credenciales SSH y la clave no se guardan. Si usas la gestión local de llamadas de timbre, comprueba también la configuración del usuario multimedia de Home Assistant en las opciones de la integración después de la actualización.\n\nInstalado: {installed_version} (API {installed_api_version}, paquete {installed_bundle_hash})\nIncluido: {available_version} (API {available_api_version}, paquete {available_bundle_hash})\nRuta de actualización: {update_path}\nEstado del parche de pantalla: {qml_patch_status}\nMotivo: {reason}",
             "data": {
               "bootstrap_ssh_username": "Usuario SSH",
@@ -2048,6 +2209,7 @@
           "firewall_hook_changed": "El script de arranque del cortafuegos del {model} (/etc/network/if-pre-up.d/iptables) fue modificado por otra cosa después de que el agente añadiera sus puertos; el original guardado ya no coincide. El script se dejó como estaba. Restáuralo, o quita de él el bloque del agente, y vuelve a intentarlo.",
           "not_a_bticino_station": "El dispositivo de esta dirección no es un videoportero BTicino. No se ha escrito nada en él. Comprueba la dirección.",
           "c3x2_not_supported": "Este videoportero es un Classe 300X2. Se reconoce, pero todavía no es compatible. No se ha instalado ni escrito nada en él.",
+          "reinstall_identity_unavailable": "No se ha podido confirmar la identidad de la estación. No se ha modificado la estación ni su entrada en Home Assistant. Comprueba que el agente esté en marcha y vuelve a intentarlo.",
           "wrong_device": "Esta dirección lleva ahora a otra estación. No se ha cambiado nada en ella."
         },
         "abort": {
@@ -2056,31 +2218,31 @@
       }
     },
     "device_agent_startup_disabled": {
-      "title": "El agente del dispositivo del {model} no se inicia tras un reinicio",
+      "title": "{entry_title}: El agente del dispositivo no se inicia tras un reinicio",
       "description": "{entry_title} puede acceder ahora al agente del dispositivo del {model}, pero el enlace de arranque del dispositivo falta o no es válido. El agente dejará de funcionar de nuevo tras el próximo reinicio del {model}. Ejecuta la acción de reparación o actualización del agente del dispositivo, o reinstala el agente por SSH, para volver a crear el enlace de arranque."
     },
     "device_agent_self_test_failed": {
-      "title": "La autocomprobación del agente del dispositivo del {model} ha encontrado un problema",
+      "title": "{entry_title}: La autocomprobación del agente del dispositivo ha encontrado un problema",
       "description": "{entry_title} ha accedido al agente del dispositivo del {model}, pero la autocomprobación de solo lectura ha informado de una comprobación de configuración fallida. Comprobaciones fallidas: {failed_checks}. Motivos: {reasons}. Qué hacer: {actions}. No se ha ejecutado ninguna reparación automática. El cortafuegos IPv6 es opcional salvo que esta instancia de HA acceda al dispositivo por IPv6."
     },
     "firewall_blocked_before_block": {
-      "title": "Una regla del cortafuegos del {model} bloquea los puertos multimedia",
+      "title": "{entry_title}: Una regla del cortafuegos bloquea los puertos multimedia",
       "description": "{entry_title}: el script de arranque del cortafuegos del {model} tiene una regla propia antes de las reglas de la integración que bloquea el tráfico entrante, así que los puertos de vídeo, API y conversación siguen cerrados. Activar o aplicar el interruptor «Parche de cortafuegos de la API» no lo cambia: solo añade las reglas de la integración después de esa regla. Elimina la regla del script de arranque del cortafuegos de la estación o limítala para que deje de bloquear estos puertos y luego actualiza la autocomprobación."
     },
     "device_agent_ui_event_watchdog": {
-      "title": "Se ha protegido el observador de eventos de pantalla del {model}",
+      "title": "{entry_title}: Se ha protegido el observador de eventos de pantalla",
       "description": "{entry_title} ha detectado demasiados observadores de eventos de pantalla simultáneos del {model}. El agente del dispositivo ha rechazado el observador adicional para evitar un bucle local de consultas de pantalla que puede sobrecargar el {model}. Observadores activos: {waiters}/{capacity}. Observadores rechazados: {overflows}. Recarga la interfaz de pantalla del {model} desde la integración si el panel de pantalla o la vista de notas ya no se actualizan, y después actualiza el diagnóstico."
     },
     "device_display_unsupported": {
-      "title": "Las páginas de pantalla del C300X no están disponibles en este videoportero",
+      "title": "{entry_title}: Las páginas de pantalla no están disponibles",
       "description": "{entry_title}: el agente del dispositivo no conoce el programa de pantalla o el script de arranque de pantalla de este videoportero ({reason}). Ha dejado la pantalla tal como viene de fábrica y funciona sin las páginas de pantalla: el videoportero no muestra páginas ni botones de Home Assistant, y el parche de pantalla sigue desactivado. Las demás funciones del agente funcionan como antes de que la integración ofreciera páginas de pantalla para el firmware 3.0.x. Al aplicar de nuevo el parche de pantalla se vuelve a comprobar el videoportero."
     },
     "device_core_qml_hook_required": {
-      "title": "Falta el hook multimedia básico del {model}",
+      "title": "{entry_title}: Falta el hook multimedia básico",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Aplicar el hook multimedia básico del {model}",
+            "title": "{entry_title}: Aplicar el hook multimedia básico",
             "description": "Home Assistant aplicará solo el hook multimedia básico mínimo necesario para detectar cuándo la pantalla del {model} u otro cliente multimedia cierra una sesión multimedia. Es independiente del parche de pantalla opcional del panel.\n\nEstado actual del hook básico: {qml_patch_status}"
           }
         },
@@ -2096,11 +2258,11 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Las páginas de pantalla del C300X aún deben aplicarse",
+      "title": "{entry_title}: Las páginas de pantalla aún deben aplicarse",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Aplicar de nuevo las páginas de pantalla del C300X",
+            "title": "{entry_title}: Aplicar de nuevo las páginas de pantalla",
             "description": "{entry_title}: el agente se ha actualizado o instalado, y los pasos de pantalla posteriores aún están pendientes en la pantalla del videoportero. Las páginas de pantalla de este agente aún no están aplicadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta ahora estos pasos de pantalla: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
           }
         },
@@ -2116,15 +2278,15 @@
       }
     },
     "device_qml_transaction_stuck": {
-      "title": "Una escritura de pantalla del {model} ha quedado sin terminar",
+      "title": "{entry_title}: Una escritura de pantalla ha quedado sin terminar",
       "description": "Una escritura del parche de pantalla en {entry_title} se ha interrumpido (corte de corriente, fallo o una parada forzada) y el agente del dispositivo no ha podido terminarla automáticamente. Los archivos de pantalla se han dejado como están; no se pierde nada: los archivos anteriores a esa escritura se conservan en el dispositivo en una carpeta oculta `.c300x-qml-transaction.*` dentro de /home/bticino/bin/gui/skins/default.\n\nQué hacer: comprueba la pantalla del {model}. Si funciona, aplica de nuevo el parche de pantalla desde la integración (desactívalo y actívalo), lo que reconstruye todos los archivos de pantalla a partir de las copias de seguridad de fábrica. Si la advertencia persiste, reinicia el {model} para que el agente lo intente de nuevo al arrancar. Si aún persiste, el agente no puede restaurar esa carpeta de forma segura y la deja como está: cuando la pantalla funcione, elimina esa carpeta por SSH (consulta Troubleshooting, Display problems, en la documentación)."
     },
     "device_user_required": {
-      "title": "Es necesario configurar el usuario multimedia del {model}",
+      "title": "{entry_title}: Es necesario configurar el usuario multimedia",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Crear el usuario multimedia de Home Assistant",
+            "title": "{entry_title}: Crear el usuario multimedia de Home Assistant",
             "description": "Home Assistant pedirá al agente del dispositivo que cree o repare el usuario multimedia dedicado `homeassistant` del {model}. Los usuarios multimedia existentes se conservan. El agente escribe solo el usuario y el estado de enrutamiento necesarios en el dispositivo."
           }
         },
@@ -2140,23 +2302,23 @@
       }
     },
     "foreign_active_route": {
-      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "title": "{entry_title}: Otra herramienta ha sustituido el enrutamiento de llamadas",
       "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
     },
     "foreign_active_route_c100x": {
-      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "title": "{entry_title}: Otra herramienta ha sustituido el enrutamiento de llamadas",
       "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia. Si usabas las páginas de pantalla de Home Assistant, pulsa **Activar páginas de pantalla** en la página del dispositivo después de la instalación; vuelven con un reinicio del {model}."
     },
     "unsupported_active_route": {
-      "title": "No se puede leer el enrutamiento de llamadas del {model}",
+      "title": "{entry_title}: No se puede leer el enrutamiento de llamadas",
       "description": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. Home Assistant no cambia nada en el videoportero, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Este problema desaparece solo en cuanto el agente vuelve a leer un enrutamiento de llamadas original. Si persiste, notifícalo con el diagnóstico del agente."
     },
     "media_setup_repair_required": {
-      "title": "Comprobaciones de la configuración multimedia del {model} fallidas: {failed_checks}",
+      "title": "{entry_title}: Comprobaciones de la configuración multimedia fallidas ({failed_checks})",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Reparar la configuración multimedia del {model}",
+            "title": "{entry_title}: Reparar la configuración multimedia",
             "description": "Home Assistant puede ejecutar ahora la reparación correspondiente a las comprobaciones de disponibilidad multimedia fallidas. Según las comprobaciones fallidas, puede volver a comprobar el acceso al agente, actualizar los metadatos de configuración del agente, aplicar el cortafuegos multimedia IPv4 o reparar la configuración del usuario multimedia y del enrutamiento de Home Assistant. Esta reparación nunca cambia el desvío de las llamadas de timbre. IPv6 es opcional y esta reparación no lo cambia.\n\nComprobaciones fallidas: {failed_checks}\nComprobaciones reparables: {fixable_checks}\nAcción recomendada: {recommended_action}"
           }
         },
@@ -2171,27 +2333,27 @@
       }
     },
     "invalid_action_map": {
-      "title": "La lista de acciones permitidas del panel del {model} no es válida",
+      "title": "{entry_title}: La lista de acciones permitidas del panel no es válida",
       "description": "No se puede interpretar la lista de acciones permitidas de {entry_title}: {error}. Corrige el mapa de acciones configurado y después recarga la integración."
     },
     "missing_alarm_entity": {
-      "title": "Falta la entidad de alarma configurada del {model}",
+      "title": "{entry_title}: Falta la entidad de alarma configurada",
       "description": "{entry_title} hace referencia a {entity_id}, pero Home Assistant no conoce esa entidad. Elige una entidad de panel de control de alarma existente en las opciones de la integración o borra el ajuste de alarma."
     },
     "media_watchdog_timeout": {
-      "title": "La vigilancia multimedia del {model} ha detenido una sesión de carga alta",
+      "title": "{entry_title}: La vigilancia multimedia ha detenido una sesión de carga alta",
       "description": "{entry_title} ha informado de una carga de CPU sostenida en el dispositivo durante al menos {duration_seconds} segundos ({cpu_percent}%). Home Assistant ha cerrado sus sesiones multimedia activas del {model} para no mantener el dispositivo bajo carga. Motivo: {reason}."
     },
     "view_unit_no_answer": {
-      "title": "La placa exterior de la dirección {address} no responde a la cámara de la estación",
+      "title": "{entry_title}: La placa exterior de la dirección {address} no responde a la cámara de la estación",
       "description": "La cámara de la estación de {entry_title} no recibió imagen ({time}): el {model} pidió su imagen a la placa exterior de la dirección de bus {address} y la placa no respondió. O ninguna placa exterior tiene esta dirección, o la placa no estaba accesible o estaba ocupada con otra llamada. Comprueba la dirección de la placa exterior en la configuración de la estación y que la placa exterior tenga alimentación y esté conectada al bus. Este mensaje desaparece cuando la cámara de la estación vuelve a mostrar imagen."
     },
     "frontend_card_setup_hint": {
-      "title": "Añadir la tarjeta Lovelace del {model}",
+      "title": "{entry_title}: Añadir la tarjeta Lovelace",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Configurar la tarjeta Lovelace del {model}",
+            "title": "{entry_title}: Configurar la tarjeta Lovelace",
             "description": "Llama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración. Si la estación detecta otra entrada más adelante, Home Assistant volverá a ofrecer esta reparación. No se añaden tarjetas automáticamente.\n\nElige un panel y una vista para la tarjeta de la estación {model} (sugerencia: {dashboard_path}). Puedes añadir una tarjeta por cada entrada adicional. No se aplican cambios hasta que confirmes.",
             "menu_options": {
               "confirm": "Crear o renovar la tarjeta",
@@ -2199,7 +2361,7 @@
             }
           },
           "confirm": {
-            "title": "Crear o renovar la tarjeta Lovelace del {model}",
+            "title": "{entry_title}: Crear o renovar la tarjeta Lovelace",
             "description": "Entradas adicionales: {additional_units}. Cámaras con vídeo en directo: {named_cameras}. Otros dispositivos: {equipment_count}. {target_names}\n\nSelecciona un panel en modo de almacenamiento para la tarjeta de la estación {model} de {entry_title}. Las tarjetas adicionales se incluyen por defecto. Las cámaras y los interfonos sin vídeo en directo muestran los detalles del dispositivo, no un reproductor.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
             "data": {
               "dashboard_path": "Panel",
@@ -2220,11 +2382,11 @@
       }
     },
     "unsupported_callback_url": {
-      "title": "El agente del dispositivo no puede usar la URL de retorno del {model}",
+      "title": "{entry_title}: El agente del dispositivo no puede usar la URL de retorno",
       "fix_flow": {
         "step": {
           "configure": {
-            "title": "Configurar la URL de retorno local",
+            "title": "{entry_title}: Configurar la URL de retorno local",
             "description": "Introduce una URL base de Home Assistant accesible desde el {model}. HTTP mantiene TLS desactivado. HTTPS activa TLS y requiere un agente actualizado y un certificado de confianza que coincida con el nombre de host. Cambiar entre los modos HTTP y HTTPS reinicia solo el agente cuando no hay multimedia en uso; HTTPS añade carga al dispositivo. Comprueba el DNS y la hora del dispositivo si la entrega falla.\n\nValor sugerido: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL base de retorno (HTTP o HTTPS)"
@@ -2240,23 +2402,23 @@
       }
     },
     "callback_certificate_untrusted": {
-      "title": "El {model} no confía en el certificado de Home Assistant",
+      "title": "{entry_title}: El videoportero no confía en el certificado de Home Assistant",
       "description": "El {model} de {entry_title} ha rechazado el certificado de la dirección https que usa para Home Assistant, por lo que las llamadas y otros eventos no llegan. El {model} nunca acepta un certificado autofirmado ni ningún otro certificado no fiable. Introduce una dirección http local de Home Assistant, por ejemplo {http_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}, o da a Home Assistant un certificado de una autoridad de certificación pública que sea válido para el nombre de host de esa dirección. Una hora incorrecta en el {model} tiene el mismo efecto. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
     },
     "callback_certificate_untrusted_https_only": {
-      "title": "El {model} no confía en el certificado de Home Assistant",
+      "title": "{entry_title}: El videoportero no confía en el certificado de Home Assistant",
       "description": "El {model} de {entry_title} ha rechazado el certificado de la dirección https que usa para Home Assistant, por lo que las llamadas y otros eventos no llegan. El {model} nunca acepta un certificado autofirmado ni ningún otro certificado no fiable. Home Assistant solo responde por https: da a Home Assistant un certificado de una autoridad de certificación pública válido para un nombre de host que el {model} pueda resolver y usa ese nombre de host, no una dirección IP, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model} o como URL interna de Home Assistant. Una hora incorrecta en el {model} tiene el mismo efecto. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
     },
     "callback_address_unavailable": {
-      "title": "El {model} no tiene una dirección https local para Home Assistant",
+      "title": "{entry_title}: El videoportero no tiene una dirección https local para Home Assistant",
       "description": "Home Assistant solo responde por https y no se conoce ninguna dirección local con un certificado válido para el {model} de {entry_title}, por lo que las llamadas y otros eventos no pueden llegar a Home Assistant. Una dirección https con una dirección IP no supera la comprobación del certificado, y la dirección externa o la de Home Assistant Cloud nunca se usan. Introduce la dirección de Home Assistant con un nombre de host para el que su certificado sea válido, por ejemplo {https_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}, o pon ese nombre de host como URL interna de Home Assistant (Ajustes > Sistema > Red). Es posible que el {model} solo consulte nombres en el DNS público (comprobado en el C300X con el firmware 1.7.19), así que un nombre público es la opción segura; entonces llega a la dirección pública del router, que debe reenviarlo a Home Assistant (NAT loopback). Tampoco se usa automáticamente una URL interna con el mismo nombre de host que la URL externa (por ejemplo, un nombre de DuckDNS o DNS dividido); para usarla, introdúcela a mano como Dirección de Home Assistant para el {model}: una dirección introducida ahí se usa tal cual. Cuando exista una dirección utilizable, este mensaje desaparece en la siguiente comprobación, en pocos minutos, o de inmediato al recargar la integración."
     },
     "callback_https_unreachable": {
-      "title": "El {model} no puede llegar a Home Assistant por https",
+      "title": "{entry_title}: El videoportero no puede llegar a Home Assistant por https",
       "description": "El {model} de {entry_title} no ha podido entregar a la dirección https que usa para Home Assistant (nombre no encontrado, sin conexión o sin respuesta), por lo que las llamadas y otros eventos no llegan. Es posible que el {model} solo consulte nombres en el DNS público (comprobado en el C300X con el firmware 1.7.19): un nombre que solo conoce tu red puede no funcionar, y un nombre público lleva a la dirección pública del router, que debe reenviarlo a Home Assistant (NAT loopback). Si Home Assistant también responde por http en tu red, introduce su dirección http local, por ejemplo {http_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}. Si no, usa un nombre de host público con un certificado válido por el que el {model} llegue a Home Assistant. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
     },
     "outdoor_units_breaking_change": {
-      "title": "Evento de llamada y abrepuertas en la placa exterior predeterminada",
+      "title": "{entry_title}: Evento de llamada y abrepuertas en la placa exterior predeterminada",
       "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre cada automatización creada con un blueprint de timbre (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) y selecciona su nueva entrada Doorbell. Hasta entonces no se ejecuta.\n2. Revisa tus otras automatizaciones. La guía de migración a 3.1 explica cómo sustituir filtros y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
     }
   },

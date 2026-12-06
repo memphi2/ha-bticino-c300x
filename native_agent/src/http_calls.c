@@ -3,6 +3,7 @@
 #include "media_default_route.h"
 #include "media_bridge.h"
 #include "http_cameras.h"
+#include "http_intercom.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,22 +27,49 @@
 #define REQUEST_CALL_ID_LEN ((int)sizeof(((struct c300x_unlock_resolved *)0)->call_id))
 #define UNITS_PREFIX "/api/v1/outdoor-units/"
 
+static void revoke_dial(struct c300x_call_hub *hub)
+{
+    if (hub->dial_guard.generation) c300x_openwebnet_guard_set(&hub->dial_guard, 0, 0);
+}
+
 /* The RTSP threads do not read the event loop's mutable call table. */
 static void scoped_call_state(struct c300x_call_hub *hub)
 {
-    if (!hub || !hub->video || !*hub->video) return;
+    struct c300x_video *video = hub && hub->video ? *hub->video : NULL;
+    if (hub && hub->dial_guard.generation && (hub->camera_view || c300x_calls_current(&hub->calls)))
+        revoke_dial(hub);
+    if (hub && hub->hangup_guard.generation && c300x_calls_current(&hub->calls))
+        c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
+    if (!video) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
     int confirmed = call && call->state == C300X_CALL_RINGING && call->press_seq == 1
         && c300x_calls_confirmed_ring(&hub->calls, call->id, call->unit);
     bool ring = call && !call->view;
-    c300x_media_scoped_call_state(call != NULL, ring ? call->id : NULL, ring ? call->press_seq : 0,
+    const char *ring_id = ring ? call->id : "";
+    c300x_media_scoped_call_state(call != NULL, ring ? ring_id : NULL, ring ? call->press_seq : 0,
                                  confirmed ? call->id : NULL, confirmed ? call->unit : NULL);
+    if (strcmp(hub->ring_media_call, ring_id) != 0) {
+        if (hub->ring_media_call[0]) {
+            /* Sample after publishing the transition: even a SIP leg that
+             * started just before the old call retired cannot be reused. */
+            struct c300x_video_status status = {0};
+            c300x_media_bridge_status(video, &status);
+            if (status.ring_call_active && status.picture_session)
+                hub->retired_ring_session = status.picture_session;
+        }
+        c300x_copy_string(hub->ring_media_call, sizeof(hub->ring_media_call), ring_id);
+        hub->ring_media_read = 0;
+    }
 }
 
 static void hub_emit(void *context, const char *type, const char *data)
 {
     struct c300x_call_hub *hub = context;
 
+    if (!strcmp(type, "intercom.call")) {
+        if (hub->intercom.phase == C300X_INTERCOM_ENDED) c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
+        else revoke_dial(hub);
+    }
     if (strcmp(type, "outdoor_units.changed") == 0 && hub->seen_path[0] != '\0') {
         (void)c300x_outdoor_units_save_seen(&hub->units, hub->seen_path);
     }
@@ -55,6 +83,7 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
 {
     memset(hub, 0, sizeof(*hub));
     c300x_calls_init(&hub->calls, NULL);
+    c300x_intercom_init(&hub->intercom, hub->calls.boot_id, hub_emit, hub);
     hub->config = config;
     hub->emit = emit;
     hub->context = context;
@@ -87,6 +116,7 @@ static void load_units(struct c300x_call_hub *hub)
         c300x_door_contacts_load(&hub->doors, hub->doors_path);
     }
     c300x_unit_media_apply(&hub->units, hub->media_path);
+    c300x_calls_recheck_media(&hub->calls, &hub->sink);
 }
 
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub)
@@ -120,7 +150,9 @@ static void media_state(const struct c300x_call_hub *hub, struct c300x_call_medi
 static void door_frame(struct c300x_call_hub *hub, const char *frame, const char *where, int open)
 {
     int changed = 0;
+    int omitted = hub->units.omitted_count;
     int index = c300x_outdoor_units_note_caller(&hub->units, where, &changed);
+    if (changed || omitted != hub->units.omitted_count) c300x_calls_recheck_media(&hub->calls, &hub->sink);
     const struct c300x_outdoor_unit *unit = index >= 0 ? &hub->units.items[index] : NULL;
     int result = unit != NULL ? c300x_door_contacts_note(&hub->doors, unit->id, open, c300x_monotonic_ms()) : -1;
     char data[160];
@@ -141,56 +173,75 @@ static void door_frame(struct c300x_call_hub *hub, const char *frame, const char
 
 /* A frame that tells whether its unit has a camera (unit_media.h). A view
  * frame counts only with this station's own internal unit, read once. */
-static void media_frame(struct c300x_call_hub *hub, const char *frame)
+static void media_frame(struct c300x_call_hub *hub, const char *frame, struct c300x_outdoor_unit *unit)
 {
     char where[C300X_UNIT_WHERE_LEN], data[32];
-    int video, changed = 0;
-    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
-        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
-    int index = c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))
-        ? c300x_outdoor_units_note_caller(&hub->units, where, &changed) : -1;
-
-    if (index >= 0 && c300x_unit_media_learn(hub->media_path, hub->units.items[index].id, video)) {
-        hub->units.items[index].video = video;
-        changed = 1;
-    }
-    if (changed) {
+    int video;
+    if (unit == NULL) return;
+    if (!c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))) return;
+    int index = c300x_outdoor_units_unique_caller(&hub->units, where);
+    if (index >= 0 && unit == &hub->units.items[index] && c300x_unit_media_learn(hub->media_path, unit->id, video)) {
+        unit->video = video;
         snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
         hub_emit(hub, "outdoor_units.changed", data);
     }
 }
 
-/* bt_answering_machine invites the ring leg without video only for a unit
- * without a camera (media_bridge.c, ring_audio_only). The ring's unit keeps
- * that once its call names the unit, by the caller frame or the default unit
- * after it, so Home Assistant has it before anyone answers. Once per press:
- * a ring with video tells nothing new. */
+/* An INVITE names no entrance. Only the first press's unambiguous caller
+ * can learn from its leg; the default and a later press cannot inherit it. */
 static void ring_media(struct c300x_call_hub *hub)
 {
+    if (!hub->ring_media_call[0] || hub->ring_media_read) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
-    struct c300x_video_status status;
-    char key[sizeof(hub->ring_media)], data[32];
+    struct c300x_video *video = hub->video ? *hub->video : NULL;
+    char data[32];
 
-    if (call == NULL || call->view || call->state == C300X_CALL_ENDED || call->unit[0] == '\0'
-        || hub->video == NULL || *hub->video == NULL) {
+    if (!video || !call || call->press_seq != 1 || call->display_other
+        || !c300x_calls_confirmed_ring(&hub->calls, hub->ring_media_call, call->unit)) {
         return;
     }
-    snprintf(key, sizeof(key), "%s %u %s", call->id, call->press_seq, call->unit);
-    if (strcmp(key, hub->ring_media) == 0) return;
-    c300x_video_status(*hub->video, &status);
-    if (!status.ring_call_active) return;
-    c300x_copy_string(hub->ring_media, sizeof(hub->ring_media), key);
-    int index = c300x_outdoor_units_find_id(&hub->units, call->unit);
-    if (status.ring_audio_only && index >= 0 && c300x_unit_media_learn(hub->media_path, call->unit, 0)) {
+    struct c300x_video_status status = {0};
+    c300x_media_bridge_status(video, &status);
+    if (!status.bridge_running || status.bridge_stop_in_progress || !status.ring_call_active
+        || !status.ring_media_active || status.ring_hangup_requested || !status.picture_session
+        || status.picture_session == hub->retired_ring_session) return;
+    hub->ring_media_read = 1;
+    if (!status.ring_audio_only) return;
+    int index = c300x_outdoor_units_unique_caller(&hub->units, call->caller_where);
+    if (index >= 0 && !strcmp(hub->units.items[index].id, call->unit)
+        && c300x_unit_media_learn_ring_audio(hub->media_path, call->unit)) {
         hub->units.items[index].video = 0;
         snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
         hub_emit(hub, "outdoor_units.changed", data);
     }
 }
 
-void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
+/* An intercom frame; the station's own where is read for a start frame. */
+static void intercom_frame(struct c300x_call_hub *hub, const char *frame, int gui)
+{
+    if (!hub->own_where[0] && hub->config != NULL && c300x_intercom_start_frame(frame))
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
+    c300x_intercom_frame(&hub->intercom, frame, gui, hub->own_where, c300x_monotonic_ms());
+}
+
+void c300x_call_hub_gui_frame(struct c300x_call_hub *hub, const char *frame)
+{
+    if (hub != NULL && frame != NULL) intercom_frame(hub, frame, 1);
+}
+
+static void apply_station_state(struct c300x_call_hub *hub, int code)
 {
     struct c300x_call_media media;
+    long long now = c300x_monotonic_ms();
+
+    if (code > 0) revoke_dial(hub);
+    media_state(hub, &media);
+    c300x_calls_station(&hub->calls, &hub->sink, &media, code, now);
+    c300x_intercom_station(&hub->intercom, code, now);
+}
+
+void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
+{
     char where[C300X_UNIT_WHERE_LEN];
     int code, open;
 
@@ -201,8 +252,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
         return;
     }
     if (hub != NULL && c300x_station_state_parse(frame, &code)) {
-        media_state(hub, &media);
-        c300x_calls_station(&hub->calls, &hub->sink, &media, code, c300x_monotonic_ms());
+        apply_station_state(hub, code);
         scoped_call_state(hub);
         return;
     }
@@ -212,10 +262,13 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (!hub->units.loaded) {
         load_units(hub);
     }
+    intercom_frame(hub, frame, 0);
     if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
-    c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
+    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
+    struct c300x_outdoor_unit *unit = c300x_calls_frame(&hub->calls, &hub->sink, frame, hub->own_where, c300x_monotonic_ms());
     scoped_call_state(hub);
-    media_frame(hub, frame);
+    media_frame(hub, frame, unit);
     ring_media(hub);
 }
 
@@ -395,7 +448,11 @@ void c300x_call_hub_media_closed(struct c300x_call_hub *hub, const char *data, i
 
 int c300x_call_hub_timeout_ms(struct c300x_call_hub *hub)
 {
-    return c300x_calls_timeout_ms(&hub->calls, c300x_monotonic_ms());
+    long long now = c300x_monotonic_ms();
+    int calls = c300x_calls_timeout_ms(&hub->calls, now);
+    int intercom = c300x_intercom_timeout_ms(&hub->intercom, now);
+
+    return calls < 0 || (intercom >= 0 && intercom < calls) ? intercom : calls;
 }
 
 static void tick(struct c300x_call_hub *hub)
@@ -407,11 +464,23 @@ static void tick(struct c300x_call_hub *hub)
     scoped_call_state(hub);
 }
 
+int c300x_call_hub_busy(struct c300x_call_hub *hub)
+{
+    struct c300x_call_media media;
+
+    tick(hub);
+    c300x_intercom_tick(&hub->intercom, c300x_monotonic_ms());
+    media_state(hub, &media);
+    return c300x_calls_current(&hub->calls) != NULL || media.ring_leg || media.external || media.agent
+        || hub->intercom.phase == C300X_INTERCOM_RINGING || hub->intercom.phase == C300X_INTERCOM_ANSWERED;
+}
+
 void c300x_call_hub_tick(struct c300x_call_hub *hub)
 {
     if (c300x_calls_timeout_ms(&hub->calls, c300x_monotonic_ms()) == 0) {
         tick(hub);
     }
+    c300x_intercom_tick(&hub->intercom, c300x_monotonic_ms());
     /* Every loop: the ring leg's event wakes it once its INVITE is read. */
     ring_media(hub);
 }
@@ -689,7 +758,6 @@ static int ask_station_state(const struct c300x_call_routes *routes)
     struct c300x_call_hub *hub = routes->hub;
     int owns = routes->openwebnet != NULL && c300x_openwebnet_async_owns(routes->openwebnet);
     char reply[64], error[C300X_MAX_ERROR_LEN];
-    struct c300x_call_media media;
     int code;
 
     /* Once its query is out, only its answer ends the request. */
@@ -702,11 +770,24 @@ static int ask_station_state(const struct c300x_call_routes *routes)
             return routes->openwebnet != NULL && c300x_openwebnet_async_drop_refusal(routes->openwebnet);
         }
     } else if (c300x_station_state_parse(reply, &code) && hub->calls.station_state == C300X_STATION_STATE_UNKNOWN) {
-        media_state(hub, &media);
-        c300x_calls_station(&hub->calls, &hub->sink, &media, code, c300x_monotonic_ms());
+        apply_station_state(hub, code);
     }
     hub->station_asked = 1;
     return 1;
+}
+
+/* "intercom" as the last field of the calls answer. */
+static int add_intercom(const struct c300x_call_hub *hub, char *body, size_t body_len)
+{
+    char call[320];
+    size_t used = strlen(body);
+
+    if (used < 2 || strcmp(body + used - 2, "}\n") != 0
+        || !c300x_intercom_json(&hub->intercom, c300x_monotonic_ms(), call, sizeof(call))) {
+        return 0;
+    }
+    used -= 2;
+    return c300x_appendf(body, body_len, &used, ",\"intercom\":%s}\n", call);
 }
 
 /* The segment of path after prefix up to suffix, which ends the path. */
@@ -811,7 +892,18 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
     int post = strcmp(request->method, "POST") == 0;
 
     if (c300x_http_scoped_snapshot(client_fd, hub->config, request)
-        || c300x_http_cameras(client_fd, routes, request)) return 1;
+        || c300x_http_cameras(client_fd, routes, request)
+        || c300x_http_intercom_route(client_fd, routes, request)) return 1;
+    if (post && hub->config) {
+        if (path_segment(request->path, "/api/v1/intercom/calls/", "/actions/hangup", segment, sizeof(segment))) {
+            c300x_http_intercom_hangup(client_fd, routes, segment);
+            return 1;
+        }
+        if (!strcmp(request->path, "/api/v1/intercom/actions/hangup")) {
+            c300x_http_intercom_hangup(client_fd, routes, NULL);
+            return 1;
+        }
+    }
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
         && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {
@@ -838,7 +930,8 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         if (!ask_station_state(routes)) return 1;
         tick(hub);
         media_state(hub, &media);
-        if (!c300x_calls_json(&hub->calls, &media, c300x_monotonic_ms(), body, sizeof(body))) {
+        if (!c300x_calls_json(&hub->calls, &media, c300x_monotonic_ms(), body, sizeof(body))
+            || !add_intercom(hub, body, sizeof(body))) {
             c300x_copy_string(body, sizeof(body), "{\"ok\":false,\"error\":\"response_too_large\"}\n");
         }
         c300x_http_send_json(client_fd, 200, "OK", body);

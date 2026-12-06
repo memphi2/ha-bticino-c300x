@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 import station_flow_harness
+from installer_station import WLAN_ID
 
 from custom_components.bticino_c300x import (
     config_flow,
@@ -34,6 +35,12 @@ from custom_components.bticino_c300x.const import (
     CONF_REINSTALL_AGENT,
     CONF_VIDEO_ENABLED,
 )
+from custom_components.bticino_c300x.device_installer import C300XDeviceInstallResult
+from custom_components.bticino_c300x.display_settings import INTEGRATION_VERSION
+from custom_components.bticino_c300x.install_identity import (
+    CONF_STATION_WLAN_ID,
+    InstallBinding,
+)
 
 FW_1_7_19 = {"model": "C300X", "display_kind": "qt4_ondisk", "firmware": "1.7.19"}
 FW_2_0_2 = {"model": "C300X", "display_kind": "qt4_ondisk", "firmware": "2.0.2"}
@@ -46,29 +53,29 @@ TEXTS = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c30
 
 
 def _flow(monkeypatch: pytest.MonkeyPatch, info: dict[str, Any], *, needs_token: bool = False) -> Any:
-    flow = BticinoC300XConfigFlow()
-    flow.hass = station_flow_harness.hass()
-    flow.context = {"source": "user"}
-    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
+    flow = station_flow_harness.attach(BticinoC300XConfigFlow(), station_flow_harness.hass())
+    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "192.0.2.10", CONF_AGENT_PORT: 8091}
     flow._setup_agent_needs_token = needs_token
     flow._c100x_confirmed = True
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()
     flow.async_set_unique_id = AsyncMock()
     flow._abort_if_unique_id_configured = Mock()
 
-    async def adopt(**_kwargs: Any) -> None:
-        flow._setup_agent_info.clear()
-        flow._setup_agent_info.update(info)
-
-    flow._async_adopt_agent_unique_id = adopt
-    installed = SimpleNamespace(display_pending=False, display_kind=info.get("display_kind", ""))
+    installed = C300XDeviceInstallResult(
+        "/agent", (), (), InstallBinding(None, WLAN_ID, wlan_id=WLAN_ID), display_kind=info.get("display_kind", ""),
+    )
+    bundle = {"agent_version": INTEGRATION_VERSION, "api_version": "2", "bundle_hash": "test-bundle"}
+    setup = {"device_id": WLAN_ID, "version": INTEGRATION_VERSION, "api_version": "2",
+             "agent": {"bundle_hash": bundle["bundle_hash"]}, **info}
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent", AsyncMock(return_value=installed))
-    monkeypatch.setattr(config_flow, "_async_probe_agent", AsyncMock(return_value="reachable"))
+    monkeypatch.setattr(config_flow, "async_identity_proven", AsyncMock(return_value=True))
+    monkeypatch.setattr(config_flow, "_async_agent_ready_for_setup", AsyncMock(return_value=setup))
+    monkeypatch.setattr(config_flow, "load_packaged_bundle_metadata", lambda: bundle)
     monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
     monkeypatch.setattr(
         config_flow_auth, "async_validate_connection",
-        AsyncMock(return_value=({"device_id": "device-a", **info}, {})),
+        AsyncMock(return_value=(setup, {})),
     )
     return flow
 
@@ -452,19 +459,21 @@ def test_the_reauth_reinstall_keeps_the_codec(monkeypatch):
 
     existing = SimpleNamespace(
         data={CONF_AGENT_HOST: "c300x.local", CONF_AGENT_PORT: 8091, CONF_AGENT_TOKEN: "lost",
-              CONF_MAINTENANCE_TOKEN: "lost-too"},
+              CONF_MAINTENANCE_TOKEN: "lost-too", CONF_STATION_WLAN_ID: WLAN_ID},
         options={}, unique_id="bticino_c300x:c300x.local:8091", entry_id="entry", title="Door",
         update_listeners=[], runtime_data=None,
     )
     flow = BticinoC300XConfigFlow()
     flow.context = {"source": "reauth", "entry_id": "entry"}
     flow._get_reauth_entry = lambda: existing
-    flow.hass = SimpleNamespace(config_entries=SimpleNamespace(async_schedule_reload=Mock()))
+    flow.hass = station_flow_harness.hass([existing])
     flow.async_update_and_abort = Mock(return_value={"type": "abort", "reason": "reauth_successful"})
     monkeypatch.setattr(config_flow_reinstall, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(
         config_flow_reinstall, "async_install_device_agent",
-        AsyncMock(return_value=SimpleNamespace(display_pending=False, display_kind="qt4_ondisk")),
+        AsyncMock(return_value=C300XDeviceInstallResult(
+            "/agent", (), (), InstallBinding(existing.entry_id, WLAN_ID, wlan_id=WLAN_ID), display_kind="qt4_ondisk",
+        )),
     )
     result = asyncio.run(flow.async_step_reauth_confirm({CONF_REINSTALL_AGENT: True}))
     assert result["reason"] == "reauth_successful"

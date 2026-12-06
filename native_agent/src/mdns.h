@@ -45,6 +45,5 @@ void c300x_mdns_announce_if_due(
     const struct c300x_config *config,
     time_t now
 );
-int c300x_mdns_device_id(char *out, size_t out_len);
 
 #endif

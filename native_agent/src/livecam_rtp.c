@@ -50,8 +50,9 @@ static void fragment(struct c300x_livecam_rtp *rtp, const unsigned char *payload
 
 void c300x_livecam_rtp_packet(struct c300x_livecam_rtp *rtp, const unsigned char *packet, size_t len)
 {
+    static const unsigned char delimiter[] = {0x09, 0xf0}; /* access unit delimiter */
     size_t start;
-    int sequence, type;
+    int sequence, type, last;
 
     if (rtp->nal == NULL || len < 12 || (packet[0] >> 6) != 2 || (packet[1] & 0x7f) != rtp->payload_type) {
         return;
@@ -71,6 +72,7 @@ void c300x_livecam_rtp_packet(struct c300x_livecam_rtp *rtp, const unsigned char
         return;
     }
     sequence = (packet[2] << 8) | packet[3];
+    last = packet[1] & 0x80;
     if (rtp->sequence >= 0 && sequence != ((rtp->sequence + 1) & 0xffff) && rtp->open) {
         /* A piece is missing: the unit it belonged to is not passed on. */
         rtp->open = 0;
@@ -96,6 +98,11 @@ void c300x_livecam_rtp_packet(struct c300x_livecam_rtp *rtp, const unsigned char
         }
     } else if (type == 28 && len > 2) {
         fragment(rtp, packet, len);
+    }
+    /* The marker ends a picture. The parser before the decoder would
+     * otherwise keep it until the next picture's first unit arrives. */
+    if (last) {
+        rtp->sink(rtp->context, delimiter, sizeof(delimiter));
     }
 }
 

@@ -1890,7 +1890,7 @@ function liveCameraReason(result) {
     return contains(LIVE_CAMERA_UNREACHABLE, result) ? "live_camera_unreachable" : "live_camera_no_picture"
 }
 
-function liveCameraPost(action, body, callback) {
+function liveCameraPost(action, body, callback, touchView) {
     var request = new XMLHttpRequest()
     request.onreadystatechange = function() {
         if (request.readyState !== 4) return
@@ -1900,6 +1900,7 @@ function liveCameraPost(action, body, callback) {
     }
     try {
         request.open("POST", BASE_URL + "/ui/livecam/" + action, true)
+        if (touchView) request.setRequestHeader("X-C300X-Touch-View", touchView)
         request.setRequestHeader("X-C300X-UI", "1")
         request.setRequestHeader("Content-Type", "application/json")
         request.send(body)
@@ -1928,14 +1929,21 @@ function liveCameraAsk(owner, action, body) {
         if (liveCameraRequest !== request) return
         liveCameraRequest = null
         liveCameraAnswer(owner, status, data)
-    })
+    }, dashboardTouchView)
     if (!liveCameraRequest) liveCameraAnswer(owner, 0, null)
 }
 
-function liveCameraStart(owner, camera) {
+function liveCameraStart(owner, camera, touchPage) {
+    dashboardTouchReset()
+    if (touchPage) {
+        dashboardTouchView = newDashboardTouchView()
+        owner.touchView = dashboardTouchView
+    }
     liveCameraViewing = true
-    owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
-    owner.hold.start()
+    if (owner.hold) {
+        owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
+        owner.hold.start()
+    }
     liveCameraAsk(owner, "start", JSON.stringify({id: String(camera), plane: "page"}))
 }
 
@@ -1959,6 +1967,8 @@ function liveCameraTick(owner) {
     if (!owner.shown) return
     if (owner.reason !== "") {
         owner.close()
+    } else if ((owner.touchView || "") !== dashboardTouchView) {
+        return
     } else if (owner.waiting) {
         liveCameraEnd(owner, "no_picture")
     } else {
@@ -1981,11 +1991,135 @@ function liveCameraEnd(owner, result) {
 }
 
 function liveCameraStop(owner) {
-    liveCameraDrop()
     owner.waiting = false
     owner.tick.stop()
-    owner.hold.stop()
+    if (owner.hold) owner.hold.stop()
+    if ((owner.touchView || "") !== dashboardTouchView) return
+    var view = dashboardTouchView
+    dashboardTouchReset()
+    liveCameraDrop()
     if (!liveCameraViewing) return
     liveCameraViewing = false
-    liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null })
+    liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null }, view)
+}
+
+function dashboardStream(pages, index, key) {
+    pages = listOrEmpty(pages)
+    var stream = index >= 0 && index < pages.length && pages[index] ? pages[index].stream : null
+    return stream && typeof stream[key] === "string" ? stream[key] : ""
+}
+
+var DASHBOARD_TOUCH_MOVE = 40
+var DASHBOARD_TOUCH_WAIT = 2000
+var DASHBOARD_TOUCH_HOLD = 2400
+var DASHBOARD_TOUCH_QUEUE = 16
+var dashboardTouchRequest = null
+var dashboardTouchSent = 0
+var dashboardTouchMoved = 0
+var dashboardTouchQueue = []
+var dashboardTouchView = ""
+var dashboardTouchFinger = 0
+var dashboardTouchTarget = ""
+var dashboardTouchConfirmed = ""
+var dashboardViewSerial = 0
+
+function newDashboardTouchView() {
+    var id = ""
+    for (var i = 0; i < 3; i++)
+        id += ("00000000" + Math.floor(Math.random() * 4294967296).toString(16)).slice(-8)
+    return id + ("00000000" + (++dashboardViewSerial).toString(16)).slice(-8)
+}
+
+function dashboardTouchReset() {
+    var pending = dashboardTouchRequest
+    dashboardTouchRequest = null
+    dashboardTouchQueue = []
+    dashboardTouchTarget = ""
+    dashboardTouchConfirmed = ""
+    dashboardTouchView = ""
+    dashboardTouchFinger = 0
+    if (pending) pending.abort()
+}
+
+function dashboardNow() {
+    return Date.now()
+}
+
+function dashboardPoint(value, size) {
+    return Math.max(0, Math.min(size - 1, Math.round(Number(value) || 0)))
+}
+
+function reserveDashboardGesture() {
+    var queue = dashboardTouchQueue
+    while (queue.length + 3 > DASHBOARD_TOUCH_QUEUE) {
+        var down = -1
+        var up = -1
+        for (var i = 0; i < queue.length; i++) {
+            if (queue[i].type === "down") down = i
+            else if (down >= 0 && queue[i].type === "up" && queue[i].gesture === queue[down].gesture) {
+                up = i
+                break
+            }
+        }
+        if (up < 0) return false
+        queue.splice(down, up - down + 1)
+    }
+    return true
+}
+
+function dashboardTouch(owner, url, type, x, y) {
+    if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
+    if (type === "down") {
+        if (dashboardTouchTarget || !reserveDashboardGesture()) return
+        dashboardTouchFinger++
+        dashboardTouchTarget = url
+    }
+    if (!dashboardTouchTarget) return
+    var gesture = dashboardTouchView + "/" + dashboardTouchFinger
+    var queue = dashboardTouchQueue
+    var last = queue[queue.length - 1]
+    if (type === "move" && last && last.gesture === gesture && last.type === "move") queue.pop()
+    queue.push({url: dashboardTouchTarget, gesture: gesture,
+        type: type, body: JSON.stringify({type: type, x: dashboardPoint(x, 800), y: dashboardPoint(y, 480)})})
+    if (type === "up") dashboardTouchTarget = ""
+    dashboardTouchPump()
+}
+
+function dashboardTouchPump() {
+    var now = dashboardNow()
+    if (dashboardTouchQueue.length === 0) return
+    if (dashboardTouchRequest && now - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
+    if (dashboardTouchQueue[0].type === "move" && dashboardTouchQueue.length === 1 && now - dashboardTouchMoved < DASHBOARD_TOUCH_MOVE) return
+    dashboardTouchSend(dashboardTouchQueue.shift())
+}
+
+function dashboardTouchStationary(owner) {
+    if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
+    dashboardTouchPump()
+    if (!dashboardTouchTarget || dashboardTouchRequest || dashboardTouchQueue.length ||
+        dashboardTouchConfirmed !== dashboardTouchView + "/" + dashboardTouchFinger ||
+        dashboardNow() - dashboardTouchSent < DASHBOARD_TOUCH_HOLD) return
+    dashboardTouchSend({url: dashboardTouchTarget, gesture: dashboardTouchConfirmed, type: "hold", body: '{"type":"hold"}'})
+}
+
+function dashboardTouchSend(next) {
+    var old = dashboardTouchRequest
+    dashboardTouchRequest = null
+    if (old) old.abort()
+    var request = new XMLHttpRequest()
+    dashboardTouchRequest = request
+    dashboardTouchSent = dashboardNow()
+    if (next.type === "move") dashboardTouchMoved = dashboardTouchSent
+    request.onreadystatechange = function() {
+        if (request.readyState !== 4 || dashboardTouchRequest !== request) return
+        dashboardTouchRequest = null
+        dashboardTouchConfirmed = request.status === 204 && next.type !== "up" ? next.gesture : ""
+        dashboardTouchPump()
+    }
+    request.open("POST", BASE_URL + "/ui/dashboard-touch", true)
+    request.setRequestHeader("X-C300X-UI", "1")
+    request.setRequestHeader("X-C300X-Touch-URL", next.url)
+    request.setRequestHeader("X-C300X-Gesture", next.gesture)
+    request.setRequestHeader("Content-Type", "application/json")
+    request.send(next.body)
 }

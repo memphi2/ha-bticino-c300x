@@ -171,6 +171,36 @@ int c300x_inventory_unique_video(const char *where, const char *dial)
     return ok && matches == 1;
 }
 
+int c300x_inventory_intercom_kind(const char *address)
+{
+    struct inventory *s = calloc(1, sizeof(*s));
+    int found = 0;
+    if (!s) return 0;
+    if (!strcmp(read_inventory(s), "ok")) {
+        if (s->partial || s->truncated) found = C300X_PEER_INCOMPLETE;
+        for (size_t i = 0; found >= 0 && i < s->count; i++) {
+            const struct row *r = &s->rows[i];
+            int kind = !strcmp(r->type, "internal_intercom") ? 6 : !strcmp(r->type, "external_intercom") ? 7 : 0;
+            if (!kind) continue;
+            if (!r->address[0]) found = C300X_PEER_INCOMPLETE;
+            else if (!strcmp(r->address, address)) found = found && found != kind ? C300X_PEER_AMBIGUOUS : kind;
+        }
+    }
+    free(s);
+    return found;
+}
+
+int c300x_inventory_has(const char *type)
+{
+    struct inventory *s = calloc(1, sizeof(*s));
+    int found = 0;
+    if (!s) return 0;
+    if (!strcmp(read_inventory(s), "ok"))
+        for (size_t i = 0; !found && i < s->count; i++) found = !strcmp(s->rows[i].type, type);
+    free(s);
+    return found;
+}
+
 void c300x_station_inventory_get(int client_fd)
 {
     struct inventory *s = calloc(1, sizeof(*s));

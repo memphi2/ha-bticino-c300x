@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from homeassistant.config_entries import (
+    SOURCE_IGNORE,
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
     ConfigFlowResult,
@@ -93,6 +94,7 @@ class ModelTextConfigFlow(ModelTextFlow):
     """Setup names the device once it answered; reconfigure and reauth name the entry's."""
 
     _model_hint = ""
+    _proposed_name: str | None = None
 
     def _text_model(self) -> str:
         source = getattr(self, "context", {}).get("source")
@@ -110,11 +112,33 @@ class ModelTextConfigFlow(ModelTextFlow):
                 return C300X
         return setup_model(getattr(self, "_setup_agent_info", None), self._model_hint)
 
+    def _propose_name(self, base: str) -> str:
+        """A default name no entry of this domain carries yet: numbered from 2 on."""
+
+        titles = {
+            getattr(entry, "title", None)
+            for entry in self._async_current_entries()  # type: ignore[attr-defined]
+            if getattr(entry, "source", None) != SOURCE_IGNORE
+        }
+        name, number = base, 2
+        while name in titles:
+            name, number = f"{base} {number}", number + 1
+        self._proposed_name = name
+        return name
+
+    def _discovery_name(self, name: str, model: str) -> str:
+        """An announced default name gets the model's default name, numbered like a manual setup."""
+
+        if name not in (DEFAULT_NAME, C100X_DEFAULT_NAME):
+            return name
+        return self._propose_name(C100X_DEFAULT_NAME if model == C100X else name)
+
     def async_create_entry(
         self, *, title: str | None = None, data: Mapping[str, Any], **kwargs: Any,
     ) -> ConfigFlowResult:
-        if title == DEFAULT_NAME and self._text_model() == C100X:
-            title = C100X_DEFAULT_NAME
+        # A kept default name becomes the model's default name, numbered past the existing entries.
+        if title is not None and title in (DEFAULT_NAME, self._proposed_name):
+            title = self._propose_name(C100X_DEFAULT_NAME if self._text_model() == C100X else DEFAULT_NAME)
         return cast(ConfigFlowResult, super().async_create_entry(  # type: ignore[misc]
             title=title, data=data, **kwargs,
         ))

@@ -68,6 +68,7 @@ from .const import (
     CONF_DEVICE_UI_ENABLED,
     CONF_DOOR_AUDIO_LEVEL_DB,
     CONF_ENERGY_PAGE,
+    CONF_HA_DASHBOARD_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_REINSTALL_AGENT,
@@ -99,6 +100,7 @@ from .device_activations import (
     DeviceActivationConfigError,
     normalize_device_activations,
 )
+from .ha_dashboard_page import normalize_ha_dashboard_page
 from .schema_compat import vol
 from .stair_light import stair_light_seconds
 from .validation_patterns import ENTITY_OBJECT_ID_RE
@@ -471,6 +473,9 @@ def _dashboard_feature_input(
         CONF_ENERGY_PAGE: normalize_energy_page(
             user_input.get(CONF_ENERGY_PAGE) if device_ui_enabled else None
         ),
+        CONF_HA_DASHBOARD_PAGE: normalize_ha_dashboard_page(
+            user_input.get(CONF_HA_DASHBOARD_PAGE) if device_ui_enabled else None
+        ),
         CONF_DASHBOARD_DYNAMIC_HOMEPAGE: dashboard_dynamic_homepage,
         CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES: dashboard_entity_display_overrides,
         CONF_ACTIONS: actions,
@@ -562,6 +567,7 @@ def _feature_input(
             CONF_DASHBOARD_PAGES: dashboard[CONF_DASHBOARD_PAGES],
             CONF_DASHBOARD_NAVIGATION: dashboard[CONF_DASHBOARD_NAVIGATION],
             CONF_ENERGY_PAGE: dashboard[CONF_ENERGY_PAGE],
+            CONF_HA_DASHBOARD_PAGE: dashboard[CONF_HA_DASHBOARD_PAGE],
             CONF_DASHBOARD_STATUS_PAGE_ENABLED: dashboard[CONF_DASHBOARD_STATUS_PAGE_ENABLED],
             CONF_DASHBOARD_DYNAMIC_HOMEPAGE: dashboard[CONF_DASHBOARD_DYNAMIC_HOMEPAGE],
             CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES: dashboard[

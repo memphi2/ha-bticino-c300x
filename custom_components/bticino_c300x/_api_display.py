@@ -42,6 +42,12 @@ class _ApiDisplayMixin(_C300XApiCore):
             raise C300XAgentApiResponseError("Unconfirmed display alert outcome")
         return data
 
+    async def async_check_dashboard_touch(self, url: str, proof: str) -> None:
+        """Have the monitor verify its own renderer without generating a touch."""
+        data = await self._request_json("POST", "/api/v1/display/dashboard-touch/check", json_data={"url": url, "proof": proof})
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            raise C300XAgentApiResponseError("Dashboard touch check failed")
+
     async def async_touch_tone_status(self) -> dict[str, Any]:
         """Read the GUI-confirmed state, without querying firmware."""
         return _touch_tone_status(await self._request_json("GET", "/api/v1/display/touch-tone"))

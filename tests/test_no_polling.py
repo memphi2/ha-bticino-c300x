@@ -46,9 +46,28 @@ def test_device_homeassistant_page_has_no_refresh_timer() -> None:
     # The fifth belongs to the live camera view and runs only while one is shown: the agent ends a
     # view whose page stops saying that it shows it. It is one-shot too, set again by each answer.
     # The sixth keeps the screen on during a view, started once per view; it reads nothing.
-    assert text.count("Timer {") == 6
-    live = text[text.index("id: liveTick"):].split("}", 1)[0]
-    assert "repeat: false" in live and "running:" not in live
+    # The seventh is the live camera keepalive of an HA dashboard page, one-shot like the fifth.
+    # The eighth sends the finger to the dashboard renderer every 40 ms, only while it is down;
+    # it reads nothing. The ninth hides the round back button of that page 3 s after the last touch and
+    # keys the screen again 100 ms later; one-shot, it reads nothing.
+    assert text.count("Timer {") == 9
+    touch = (
+        "        Timer {\n"
+        "            interval: 40\n"
+        "            repeat: true\n"
+        "            running: streamView.touching\n"
+        "            onTriggered: streamView.moveTick()\n"
+        "        }\n"
+    )
+    assert text.count(touch) == 1
+    move = text[text.index("function moveTick()"):text.index("function release(")]
+    assert "Api.dashboardTouch(" in move and "getJson" not in move and "XMLHttpRequest" not in move
+    text = text.replace(touch, "")
+    back = text[text.index("function backTick()"):text.index("function press(")]
+    assert "Api." not in back and "XMLHttpRequest" not in back
+    for name in ("liveTick", "streamTick", "streamBack"):
+        live = text[text.index(f"id: {name}\n"):].split("}", 1)[0]
+        assert "repeat: false" in live and "running:" not in live
     hold = text[text.index("id: liveHold"):]
     hold = hold[:hold.index("\n        }\n")]
     assert "repeat: false" in hold and "running:" not in hold and "Api." not in hold and "onTriggered" not in hold

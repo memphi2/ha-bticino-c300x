@@ -2,7 +2,10 @@
 
 A unit's ``door`` fires ``opened`` with the bus frame of its lock, whatever
 opened it (a button, the station, the app); the station's ``stair_light``
-fires ``activated`` with every stair light frame.
+fires ``activated`` with every stair light frame. The station's
+``intercom_call`` follows a call between indoor units: ``incoming`` or
+``outgoing`` when it starts, ``peer_identified`` when the other unit becomes
+known later, ``answered`` and ``ended``.
 
 Rings: the station ringing, and the outdoor unit a visitor rang at.
 
@@ -31,7 +34,7 @@ from .agent_contracts import Call, OutdoorUnit
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import C300XEntity, supports_capability
 from .entry_types import BticinoC300XConfigEntry
-from .event_payload import agent_event_key, ring_press_seq
+from .event_payload import agent_event_key, intercom_call_event, ring_press_seq
 from .stair_light import (
     STAIR_LIGHT_ON,
     bus_stair_light_address,
@@ -48,6 +51,7 @@ PARALLEL_UPDATES = 0
 DOOR_OPENED = "opened"
 STAIR_LIGHT_ACTIVATED = "activated"
 STAIR_LIGHT_DEACTIVATED = "deactivated"
+INTERCOM_CALL_EVENT_TYPES = ["incoming", "outgoing", "peer_identified", "answered", "ended"]
 
 
 async def async_setup_entry(
@@ -55,7 +59,7 @@ async def async_setup_entry(
     entry: BticinoC300XConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the station's ring and stair light, and each outdoor unit's ring and door."""
+    """Set up the station's ring, stair light and intercom call, and each outdoor unit's ring and door."""
 
     rings = supports_capability(entry, "doorbell_events")
     doors = supports_capability(entry, "locks")
@@ -66,6 +70,8 @@ async def async_setup_entry(
         entities.append(C300XFloorBellEventEntity(entry))
     if supports_capability(entry, "stair_light"):
         entities.append(C300XStairLightEventEntity(entry))
+    if supports_capability(entry, "intercom_calls"):
+        entities.append(C300XIntercomCallEventEntity(entry))
     if entities:
         async_add_entities(entities)
     if not (rings or doors):
@@ -98,10 +104,16 @@ class _StationFrameEvent(EventEntity):
         data = event.data
         if data.get("entry_id") != self._entry.entry_id or agent_event_key(data) != self._agent_event_key:
             return
-        attributes = self._frame_attributes(data)
-        if attributes is not None:
-            self._trigger_event(self._attr_event_types[0], attributes)
+        fired = self._frame_event(data)
+        if fired is not None:
+            self._trigger_event(*fired)
             self.async_write_ha_state()
+
+    def _frame_event(self, data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] | None:
+        """The event type and attributes to fire; the entity's one type unless it has several."""
+
+        attributes = self._frame_attributes(data)
+        return None if attributes is None else (self._attr_event_types[0], attributes)
 
     def _frame_attributes(self, data: Mapping[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError
@@ -173,6 +185,24 @@ class C300XStairLightEventEntity(_StationFrameEvent, C300XEntity):
         if entry_stair_light_timer(self._entry) is not None and bus_stair_light_address(address) is not None:
             return {"address": address, STAIR_LIGHT_ON: True}
         return {"address": address}
+
+
+class C300XIntercomCallEventEntity(_StationFrameEvent, C300XEntity):
+    """A call between indoor units: placed, the other unit named, answered, ended.
+
+    Each agent event ``intercom.call`` fires one event; the attributes are
+    those of the call at that moment (native_agent/API.md, Intercom calls).
+    """
+
+    _attr_event_types = INTERCOM_CALL_EVENT_TYPES
+    _attr_translation_key = "intercom_call"
+    _agent_event_key = "intercom_call"
+
+    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
+        C300XEntity.__init__(self, entry, "intercom_call")
+
+    def _frame_event(self, data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] | None:
+        return intercom_call_event(data)
 
 
 class _RingEvent(EventEntity):

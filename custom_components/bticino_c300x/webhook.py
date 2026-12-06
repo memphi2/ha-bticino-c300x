@@ -27,7 +27,8 @@ from .api import (
     normalize_memos,
     normalize_system_metrics,
 )
-from .call_sync import async_apply_call_event
+from .call_registry import SIGNAL_CALLS_CHANGED
+from .call_sync import async_apply_call_event, entry_call_registry
 from .capabilities import capability_is_supported
 from .const import (
     CONF_EVENT_WEBHOOK_ID,
@@ -392,8 +393,13 @@ async def _async_handle_agent_event(
             await async_refresh_agent_diagnostics(hass, entry)
         return web.json_response({"ok": True})
     if event_type == "video_view_changed":
-        # The cameras read the status; no logbook or recorder entry.
-        async_dispatcher_send(hass, SIGNAL_VIEW_CHANGED, entry.entry_id)
+        # A proof-only change needs no status GET and is not another ring or view.
+        if "media_unit_confirmed" in data:
+            registry = entry_call_registry(entry)
+            if registry is not None and registry.update_media_match(data):
+                async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
+        else:
+            async_dispatcher_send(hass, SIGNAL_VIEW_CHANGED, entry.entry_id)
         return web.json_response({"ok": True})
 
     event_at = dt_util.utcnow().isoformat()

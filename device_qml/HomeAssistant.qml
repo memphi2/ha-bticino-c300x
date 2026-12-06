@@ -1963,6 +1963,227 @@ Page {
     waitIcon.z: 21
     waitIcon.visible: liveView.shown && !liveView.playing && liveView.reason === ""
 
+    function revealAround(item) {
+        var left = Math.max(0, Math.floor(item.x) - 3)
+        var top = Math.max(0, Math.floor(item.y) - 3)
+        var right = Math.min(width, Math.ceil(item.x + item.width) + 3)
+        var bottom = Math.min(height, Math.ceil(item.y + item.height) + 3)
+        global.clearScreenForVde(0, 0, width, top)
+        global.clearScreenForVde(0, top, left, bottom - top)
+        global.clearScreenForVde(right, top, width - right, bottom - top)
+        global.clearScreenForVde(0, bottom, width, height - bottom)
+    }
+
+    Item {
+        id: streamView
+        property string camera: Api.dashboardStream(dashboardPages, currentPageIndex, "camera")
+        property string still: Api.dashboardStream(dashboardPages, currentPageIndex, "still")
+        property string touch: Api.dashboardStream(dashboardPages, currentPageIndex, "touch")
+        property string touchView: ""
+        property bool wanted: camera !== "" && pageActive && page.visible && scroll.parent.visible && !liveView.alertShown
+        property bool shown: false
+        property bool playing: false
+        property bool waiting: false
+        property string reason: ""
+        property int front: 0
+        property bool touching: false
+        property real moveX: 0
+        property real moveY: 0
+        property real sentX: 0
+        property real sentY: 0
+        property alias tick: streamTick
+        property bool backShown: false
+        onWantedChanged: wanted ? open() : leave()
+        onCameraChanged: if (shown) { leave(); open() }
+        anchors.fill: parent
+        z: 2
+        visible: camera !== "" && scroll.parent.visible
+
+        function open() {
+            if (shown || !wanted || camera === "") return
+            playing = false
+            reason = ""
+            var back = front === 0 ? stillB : stillA
+            back.source = ""
+            back.source = Api.dashboardStream(dashboardPages, currentPageIndex, "still")
+            shown = true
+            showBack()
+            Api.liveCameraStart(streamView, camera, true)
+        }
+
+        function close() {
+            leave()
+        }
+
+        function leave() {
+            touching = false
+            if (!shown) return
+            shown = false
+            playing = false
+            Api.liveCameraStop(streamView)
+        }
+
+        function reveal() {
+            if (backShown) page.revealAround(streamBackButton)
+            else global.clearScreenForVde(0, 0, page.width, page.height)
+        }
+
+        function showBack() {
+            backShown = true
+            streamBack.interval = 3000
+            streamBack.restart()
+        }
+
+        function backTick() {
+            if (backShown) {
+                backShown = false
+                streamBack.interval = 100
+                streamBack.restart()
+            } else if (playing) {
+                reveal()
+            }
+        }
+
+        function press(x, y) {
+            if (touching) return
+            showBack()
+            if (!shown) {
+                open()
+                return
+            }
+            if (!playing || touch === "") return
+            touching = true
+            moveX = x
+            moveY = y
+            sentX = x
+            sentY = y
+            Api.dashboardTouch(streamView, touch, "down", x, y)
+        }
+
+        function drag(x, y) {
+            moveX = x
+            moveY = y
+        }
+
+        function moveTick() {
+            if (!touching) return
+            if (moveX === sentX && moveY === sentY) {
+                Api.dashboardTouchStationary(streamView)
+                return
+            }
+            sentX = moveX
+            sentY = moveY
+            Api.dashboardTouch(streamView, touch, "move", moveX, moveY)
+        }
+
+        function release(x, y) {
+            if (!touching) return
+            if (moveX !== sentX || moveY !== sentY) moveTick()
+            touching = false
+            Api.dashboardTouch(streamView, touch, "up", x, y)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+        }
+
+        Image {
+            id: stillA
+            anchors.fill: parent
+            cache: false
+            fillMode: Image.Stretch
+            visible: streamView.front === 0 && stillA.status === Image.Ready && String(stillA.source) === streamView.still
+            onStatusChanged: if (stillA.status === Image.Ready) streamView.front = 0
+        }
+
+        Image {
+            id: stillB
+            anchors.fill: parent
+            cache: false
+            fillMode: Image.Stretch
+            visible: streamView.front === 1 && stillB.status === Image.Ready && String(stillB.source) === streamView.still
+            onStatusChanged: if (stillB.status === Image.Ready) streamView.front = 1
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            visible: streamView.playing
+        }
+
+        UbuntuLightText {
+            anchors.centerIn: parent
+            width: 640
+            visible: !streamView.playing && streamView.reason !== ""
+            text: streamView.reason === "" ? "" : uiText(streamView.reason) + trsl.empty
+            textFormat: Text.PlainText
+            color: "#f1c40f"
+            font.pixelSize: 22
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            preventStealing: true
+            onPressed: streamView.press(mouse.x, mouse.y)
+            onPositionChanged: streamView.drag(mouse.x, mouse.y)
+            onReleased: streamView.release(mouse.x, mouse.y)
+            onCanceled: streamView.release(streamView.moveX, streamView.moveY)
+        }
+
+        Rectangle {
+            id: streamBackButton
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
+            width: 44
+            height: 44
+            radius: 22
+            color: "#73000000"
+            border.width: 1
+            border.color: "#40ffffff"
+            visible: streamView.backShown
+
+            Image {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: -2
+                source: streamBackMouse.pressed ? "images/arrow-left_icon_p.svg" : "images/arrow-left_icon.svg"
+            }
+
+            BeepingMouseArea {
+                id: streamBackMouse
+                anchors.fill: parent
+                onClicked: page.backClicked()
+            }
+        }
+
+        Timer {
+            id: streamBack
+            repeat: false
+            property bool due: false
+            onTriggered: due = true
+            onRunningChanged: if (!running && due) { due = false; streamView.backTick() }
+        }
+
+        Timer {
+            interval: 40
+            repeat: true
+            running: streamView.touching
+            onTriggered: streamView.moveTick()
+        }
+
+        Timer {
+            id: streamTick
+            repeat: false
+            property bool due: false
+            onTriggered: due = true
+            onRunningChanged: if (!running && due) { due = false; Api.liveCameraTick(streamView) }
+        }
+    }
+
     Item {
         id: liveView
         property bool shown: false
@@ -1999,14 +2220,7 @@ Page {
         }
 
         function reveal() {
-            var left = Math.max(0, Math.floor(page.backButton.x) - 3)
-            var top = Math.max(0, Math.floor(page.backButton.y) - 3)
-            var right = Math.min(width, Math.ceil(page.backButton.x + page.backButton.width) + 3)
-            var bottom = Math.min(height, Math.ceil(page.backButton.y + page.backButton.height) + 3)
-            global.clearScreenForVde(0, 0, width, top)
-            global.clearScreenForVde(0, top, left, bottom - top)
-            global.clearScreenForVde(right, top, width - right, bottom - top)
-            global.clearScreenForVde(0, bottom, width, height - bottom)
+            page.revealAround(page.backButton)
         }
 
         Rectangle {

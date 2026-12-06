@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 from test_native_agent_update_legacy_bootstrap import _compile_updater
 
 from custom_components.bticino_c300x import agent_update, device_installer
@@ -34,17 +35,22 @@ def test_the_joint_package_is_offered_to_every_station(info):
 
 def test_explicit_c100x_gui_request_is_not_silently_ignored(tmp_path, monkeypatch):
     calls = []
-    client = SimpleNamespace(run=lambda cmd: calls.append(cmd), close=lambda: calls.append("closed"))
+    def run(cmd):
+        calls.append(cmd)
+        return WLAN_MAC if cmd == WLAN_READ else ""
+
+    client = SimpleNamespace(run=run, close=lambda: calls.append("closed"))
     monkeypatch.setattr(device_installer, "_connect_device_client", lambda _: client)
     monkeypatch.setattr(device_installer, "_read_remote_config_sync", lambda *_: {})
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: "qt5_ondisk")
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: "qt5_ondisk")
+    monkeypatch.setattr(device_installer, "_admit_c100x_install", lambda *_: None)
     request = device_installer.C300XDeviceInstallRequest(
         host="unused.invalid", ssh_username="unused", ssh_password="unused", apply_gui_patch=True,
     )
     with pytest.raises(device_installer.C300XDeviceInstallError, match="device_install_verify_failed"):
         device_installer._install_device_agent_sync(
             request, device_installer._ResolvedBundle((), tmp_path / "unused"), b"{}")
-    assert calls == ["closed"]
+    assert calls == [WLAN_READ, "closed"]
 
 
 def test_native_c300x_rejects_a_c100x_only_bundle_and_both_take_the_joint_one(tmp_path, monkeypatch):

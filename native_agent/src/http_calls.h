@@ -7,6 +7,8 @@
 #include "camera_catalog.h"
 #include "door_contact.h"
 #include "http_request.h"
+#include "intercom_call.h"
+#include "openwebnet_guard.h"
 #include "outdoor_units.h"
 
 struct c300x_config;
@@ -25,6 +27,9 @@ struct c300x_unlock_resolved {
 
 struct c300x_call_hub {
     struct c300x_calls calls;
+    struct c300x_intercom intercom; /* the station's intercom call, never in calls */
+    struct c300x_openwebnet_guard hangup_guard;
+    struct c300x_openwebnet_guard dial_guard; /* idle query and dial share one worker owner */
     struct c300x_outdoor_units units;
     struct c300x_camera_catalog camera_catalog;
     int camera_view;
@@ -41,9 +46,15 @@ struct c300x_call_hub {
     char doors_path[C300X_UNIT_PATH_LEN]; /* empty: door contacts are not kept */
     char media_path[C300X_UNIT_PATH_LEN]; /* empty: no unit's media is kept */
     char own_where[C300X_UNIT_WHERE_LEN]; /* the station's internal unit, empty while not read */
-    char ring_media[C300X_CALL_ID_LEN + 16 + C300X_UNIT_WHERE_LEN]; /* the ring press whose media was read */
+    char ring_media_call[C300X_CALL_ID_LEN]; /* current bus ring; no SIP dialog may be rebound to its successor */
+    unsigned long retired_ring_session; /* zero is never a usable media generation */
+    int ring_media_read;
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
+    /* Reply metadata for the request that owns the command worker. */
+    char intercom_peer[8];   /* empty for every unit (general, pager) */
+    const char *intercom_kind;
+    long long intercom_sent_ms;
 };
 
 void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *config,
@@ -53,6 +64,9 @@ void c300x_call_hub_bind(struct c300x_call_hub *hub, struct c300x_video *const *
                          const struct c300x_video_control *control);
 /* Every bus frame, before it becomes an event. */
 void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame);
+/* A frame of the aswm channel (to bt_answering_machine): only the display's
+ * start of an intercom call is read from it. */
+void c300x_call_hub_gui_frame(struct c300x_call_hub *hub, const char *frame);
 /* Before an event goes out: 1 send it as it is, 2 send out instead. A ring
  * reaches it only once the duplicate filter let it through. */
 int c300x_call_hub_event(struct c300x_call_hub *hub, const char *type, const char *data,
@@ -64,6 +78,8 @@ int c300x_call_hub_event(struct c300x_call_hub *hub, const char *type, const cha
 void c300x_call_hub_media_closed(struct c300x_call_hub *hub, const char *data, int station_holds_media);
 int c300x_call_hub_timeout_ms(struct c300x_call_hub *hub);
 void c300x_call_hub_tick(struct c300x_call_hub *hub);
+/* A ring, a view, an intercom call or the agent's media is live. */
+int c300x_call_hub_busy(struct c300x_call_hub *hub);
 /* The outdoor units, read again from the station's files. */
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub);
 

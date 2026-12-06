@@ -19,13 +19,16 @@ def test_native_unit_media(sanitize: bool, tmp_path: Path) -> None:
         [
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
             "-D_POSIX_C_SOURCE=200809L", *includes, *flags,
+            '-DC300X_ARCHIVE_XML_PATH="doors.xml"', '-DC300X_CONF_XML_PATH="station.xml"',
+            str(native / "src/http_calls.c"),
             str(native / "test/unit_media_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
-            "-o", str(output),
+            "-Wl,--wrap=c300x_media_bridge_status", "-Wl,--wrap=c300x_media_scoped_call_state", "-o", str(output),
         ],
         check=True, capture_output=True, timeout=60,
     )
     result = subprocess.run(
-        [str(output)], capture_output=True, text=True, timeout=20, env={**os.environ, "TMPDIR": str(tmp_path)},
+        [str(output)], cwd=tmp_path, capture_output=True, text=True, timeout=20,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "ok"

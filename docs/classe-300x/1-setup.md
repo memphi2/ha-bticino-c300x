@@ -79,7 +79,9 @@ below leave the model out.
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
 with new keys. Display pages, settings and the audio codec on the station
-stay, and the station does not restart.
+stay, and the station does not restart. If Home Assistant recognises an
+already configured station at its new address with both saved keys, it
+keeps the existing entry and keys. Nothing is reinstalled on that monitor.
 
 ## Choose Options
 
@@ -125,8 +127,8 @@ why.
 ## Apply the Core Media Hook
 
 1. Open **Settings > Repairs**.
-2. If **C300X core media hook is missing** is listed, open it and confirm
-   **Apply C300X core media hook**.
+2. If **Core media hook is missing** is listed, open it and confirm
+   **Apply the core media hook**.
 3. On the device page, press **Reload device display**.
 
 The hook tells Home Assistant when the station display ends a video session.
@@ -145,7 +147,7 @@ Open the **Media readiness** sensor on the device page.
 
 ## Add the Card
 
-In **Settings > Repairs**, open **Add the C300X Lovelace card** and choose
+In **Settings > Repairs**, open **Add the Lovelace card** and choose
 **Create or refresh card**. Select the dashboard and view, then confirm.
 Nothing is added before you confirm.
 
@@ -168,8 +170,10 @@ The repair writes only to storage-mode dashboards. For manual setup:
    choose a camera entity as well. For an entrance without a camera, choose
    **Outdoor entrance without camera (audio only)**: its card calls and
    answers with sound only.
-   A stream-capable camera offers playback; a registered intercom with no
-   call action offers device details, not a call to the wall monitor.
+   A stream-capable camera offers playback; an internal or external
+   intercom with a **Call** button shows its calls and offers **Call**: the
+   station calls that indoor unit, and **Hang Up** during a call with it.
+   Other equipment offers device details.
 
 The station is one device; each outdoor unit is a device below it
 ([outdoor units](2-use.md#station-and-outdoor-units)).

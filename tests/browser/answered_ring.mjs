@@ -64,6 +64,89 @@ async function reloadDuringRing(page, lastChanged, callId) {
 
 const settle = (page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
 
+export async function checkLateAudioRing(page) {
+  await page.reload();
+  await page.waitForFunction(() => !!window.lab);
+  await page.evaluate(() => {
+    sessionStorage.clear();
+    const h = lab.hass;
+    h.entities = {...h.entities, "camera.front_unit": {...h.entities[lab.camera],
+      device_id: "front-unit", translation_key: "unit_camera"}};
+    h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20"}},
+      [lab.camera]: {state: "streaming", attributes: {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+        call_id: "abcdef01-5", call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "20",
+        call_media_unit_confirmed: true}}};
+    lab.card.hass = {...h};
+  });
+  await page.waitForFunction(() => lab.card._lifecycle.ringPreviewActive && lab.card._videoEl.videoWidth > 0);
+  await page.evaluate(() => {
+    const h = lab.hass;
+    h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20", video: false}}};
+    lab.card.hass = {...h};
+  });
+  await page.waitForFunction(() => !lab.peers.size && lab.card._videoEl.hidden);
+  assert.deepEqual(await page.evaluate(() => lab.calls), []);
+  await page.evaluate(() => { lab.withAudio = true; lab.card._actionButtonEl.click(); });
+  await page.waitForFunction(async () => {
+    const card = lab.card, player = card._videoEl;
+    if (!card._lifecycle.doorbellAnswered || !player.srcObject || player.paused || player.muted
+      || player.srcObject.getVideoTracks().length || !player.srcObject.getAudioTracks().length) return false;
+    const reports = await card._webrtc.pc.getStats();
+    return [...reports.values()].some(r => r.type === "inbound-rtp" && r.kind === "audio" && r.totalAudioEnergy > 0)
+      && player.currentTime > 0.1;
+  });
+  assert.deepEqual(await page.evaluate(() => lab.calls.map(c => [c.service, c.data.call_id])), [["answer_call", "abcdef01-5"]]);
+}
+
+async function checkUnidentifiedAudioRing(page, preview) {
+  await page.reload();
+  await page.waitForFunction(() => !!window.lab);
+  await page.evaluate((preview) => {
+    sessionStorage.clear();
+    if (!preview) lab.card._ensureDoorbellPreview = async () => {};
+    const h = lab.hass;
+    h.entities = {...h.entities, "camera.front_unit": {...h.entities[lab.camera],
+      device_id: "front-unit", translation_key: "unit_camera"}};
+    h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20", video: false}},
+      [lab.camera]: {state: "streaming", attributes: {media_state: preview ? "ring_preview_active" : "ring_pending",
+        media_primary_action: "answer_ring", call_id: "abcdef01-6", call_kind: "ring", call_state: "ringing",
+        call_attribution: "default_fallback", call_unit: "20"}}};
+    lab.card.hass = {...h};
+  }, preview);
+  if (preview) await page.waitForFunction(() => lab.card._lifecycle.ringPreviewActive && lab.card._videoEl.videoWidth > 0);
+  await page.waitForFunction(() => {
+    const button = lab.card.shadowRoot.querySelector(".row-action");
+    return button.checkVisibility() && !button.disabled && button.getAttribute("aria-label") === lab.card._label("answer");
+  }, {timeout: 3000});
+  await page.evaluate(() => {
+    lab.source.captureStream = () => new MediaStream();
+    lab.withAudio = true;
+    lab.card._actionButtonEl.click();
+  });
+  await page.waitForFunction(() => lab.calls.some(c => c.service === "answer_call"));
+  await page.evaluate(() => {
+    const h = lab.hass, attrs = h.states[lab.camera].attributes;
+    h.states = {...h.states, [lab.camera]: {state: "streaming", attributes: {...attrs, media_state: "ring_active",
+      media_primary_action: "hangup", call_state: "answered"}}};
+    lab.card.hass = {...h};
+  });
+  await page.waitForFunction(async () => {
+    const c = lab.card, el = c._videoEl, pc = c._webrtc.pc;
+    if (c._transitionWebrtc || !c._lifecycle.doorbellAnswered || !pc || el.paused || el.muted || el.currentTime < 0.1
+      || el.srcObject?.getVideoTracks().length || !el.srcObject?.getAudioTracks().length) return false;
+    const tx = pc.getTransceivers();
+    return tx.some(t => t.receiver.track.kind === "video" && t.currentDirection === "inactive")
+      && tx.some(t => t.currentDirection === "sendrecv" && t.sender.track === c._micStream?.getAudioTracks()[0]
+        && t.sender.track?.readyState === "live")
+      && [...(await pc.getStats()).values()].some(r => r.type === "inbound-rtp" && r.kind === "audio" && r.totalAudioEnergy > 0);
+  }, {timeout: 8000});
+  await page.waitForFunction(() => {
+    const label = lab.card.shadowRoot.querySelector(".empty");
+    return label.checkVisibility() && label.textContent === "Verbunden, nur Ton";
+  }, {timeout: 3000});
+  assert.deepEqual(await page.evaluate(() => lab.calls.map(c => [c.service, c.data.call_id])), [["answer_call", "abcdef01-6"]]);
+}
+
 export async function checkAnsweredRing(page) {
   // A dropped peer keeps the hang-up and connects once more.
   await setUp(page);
@@ -117,6 +200,9 @@ export async function checkAnsweredRing(page) {
     return { button: lab.button(), calls: lab.calls.length, stored: lab.stored() };
   }, RING);
   assert.deepEqual(elsewhere, { button: await page.evaluate(() => lab.busy), calls: 0, stored: null });
+  await checkLateAudioRing(page);
+  await checkUnidentifiedAudioRing(page, true);
+  await checkUnidentifiedAudioRing(page, false);
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
   await page.waitForFunction(() => !!window.lab);

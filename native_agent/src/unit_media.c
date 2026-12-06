@@ -18,6 +18,11 @@ struct table {
 
 static pthread_mutex_t learn_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+int c300x_view_targets_station(const char *own, const char *target, size_t length)
+{
+    return own && *own && strlen(own) == length && !memcmp(own, target, length);
+}
+
 int c300x_unit_media_frame(const char *frame, const char *own, int *video, char *where, size_t where_len)
 {
     int what, kind, mode, used = 0;
@@ -36,8 +41,7 @@ int c300x_unit_media_frame(const char *frame, const char *own, int *video, char 
         start = frame + used + 1;
         end = strchr(start, '*');
         /* Another indoor unit's view says nothing of this station's call. */
-        if (end == NULL || own == NULL || own[0] == '\0' || strlen(own) != (size_t)(frame + length - 2 - end - 1)
-            || strncmp(end + 1, own, strlen(own)) != 0) {
+        if (end == NULL || !c300x_view_targets_station(own, end + 1, (size_t)(frame + length - 2 - end - 1))) {
             return 0;
         }
     } else {
@@ -105,7 +109,7 @@ static int save(const struct table *table, const char *path)
     return file != NULL && c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
 }
 
-int c300x_unit_media_learn(const char *path, const char *unit, int video)
+static int learn(const char *path, const char *unit, int video, int unknown_only)
 {
     struct table table;
     int changed = 0;
@@ -122,12 +126,22 @@ int c300x_unit_media_learn(const char *path, const char *unit, int video)
         c300x_copy_string(table.unit[index], sizeof(table.unit[0]), unit);
         table.video[index] = -1;
     }
-    if (index >= 0 && table.video[index] != video) {
+    if (index >= 0 && table.video[index] != video && (!unknown_only || table.video[index] < 0)) {
         table.video[index] = video;
         changed = save(&table, path);
     }
     pthread_mutex_unlock(&learn_mutex);
     return changed;
+}
+
+int c300x_unit_media_learn(const char *path, const char *unit, int video)
+{
+    return learn(path, unit, video, 0);
+}
+
+int c300x_unit_media_learn_ring_audio(const char *path, const char *unit)
+{
+    return learn(path, unit, 0, 1);
 }
 
 void c300x_unit_media_apply(struct c300x_outdoor_units *units, const char *path)

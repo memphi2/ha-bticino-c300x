@@ -23,6 +23,7 @@ struct c300x_outdoor_unit {
     char name[C300X_UNIT_NAME_LEN];
     char source[8]; /* archive, default, seen */
     int video;      /* 1 a camera, 0 audio only, -1 unknown: unit_media.h */
+    int omitted_sibling; /* the archive has another where at this action_where outside the table */
 };
 
 struct c300x_outdoor_units {
@@ -30,6 +31,9 @@ struct c300x_outdoor_units {
     int count;
     int default_index;
     int loaded;
+    /* Vetoes only: observed addresses outside the unit table. Never published or persisted. */
+    char omitted_seen[C300X_MAX_OUTDOOR_UNITS][C300X_UNIT_WHERE_LEN];
+    int omitted_count; /* -1 when even these addresses could not all be retained */
     char archive[12]; /* ok, empty, missing, unreadable */
 };
 
@@ -44,6 +48,8 @@ void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *arc
                               const char *conf_path, const char *fallback_devaddr);
 int c300x_outdoor_units_find_id(const struct c300x_outdoor_units *units, const char *id);
 int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const char *address);
+/* Non-mutating: a qualified caller must match exactly, a plain one must be unique. */
+int c300x_outdoor_units_unique_caller(const struct c300x_outdoor_units *units, const char *where);
 int c300x_outdoor_unit_viewable(const struct c300x_outdoor_units *units, int index);
 int c300x_outdoor_unit_stream_supported(const struct c300x_outdoor_units *units, int index, int video_enabled);
 /* The unit a caller or view frame names, by its full or its plain address;

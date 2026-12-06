@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=be6d68743eceb74f";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=76993ac84eb08fd6";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=be6d68743eceb74f";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=76993ac84eb08fd6";
 
 export class C300XWebrtcClient {
   constructor({
@@ -41,6 +41,15 @@ export class C300XWebrtcClient {
 
   get pc() {
     return this._pc;
+  }
+
+  get negotiatedAudioOnly() {
+    const pc = this._pc;
+    if (pc?.currentRemoteDescription?.type !== "answer") return false;
+    const tracks = pc.getTransceivers();
+    return tracks.some(t => t.receiver?.track?.kind === "audio" && ["recvonly", "sendrecv"].includes(t.currentDirection))
+      && tracks.every(t => t.receiver?.track?.kind === "audio" || (t.receiver?.track?.kind === "video"
+        && ["inactive", "sendonly", "stopped"].includes(t.currentDirection)));
   }
 
   refreshPlayback() {
@@ -127,12 +136,14 @@ export class C300XWebrtcClient {
     }
 
     pc.ontrack = (event) => {
+      if (generation !== this._generation || this._pc !== pc) return;
       const tracks = event.streams?.[0]?.getTracks?.() || [event.track];
       for (const track of tracks) {
         if (!this._remoteStream.getTracks().some((item) => item.id === track.id)) {
           this._remoteStream.addTrack(track);
         }
       }
+      if (this._audioOnlyPlayback) this.playAudioOnly();
       mediaAttachment.play();
       this._onTrack?.();
     };
@@ -184,27 +195,34 @@ export class C300XWebrtcClient {
   // Chromium starts no element whose stream holds a video track that never
   // gets a picture: the view of an outdoor unit without a camera.
   playAudioOnly(audioOnly = true) {
+    this._audioOnlyPlayback = audioOnly;
     const stream = this._remoteStream;
-    if (stream) {
-      const split = audioOnly && stream.getVideoTracks().length > 0;
-      this._mediaAttachment?.show(split ? new MediaStream(stream.getAudioTracks()) : stream);
+    if (!stream) return;
+    if (audioOnly && stream.getVideoTracks().length) {
+      this._audioPlayback ??= new MediaStream();
+      for (const track of stream.getAudioTracks()) {
+        if (!this._audioPlayback.getTracks().includes(track)) this._audioPlayback.addTrack(track);
+      }
+      this._mediaAttachment?.show(this._audioPlayback);
+    } else {
+      this._mediaAttachment?.show(stream);
     }
   }
 
-  // What has arrived so far: door audio packets, decoded video frames.
+  // Keep the receiver IDs: cumulative packet counts are comparable only on the same receiver.
   async receivedMedia() {
-    const media = { audio: false, video: false };
+    const media = { audioPackets: new Map(), video: false };
     let stats = null;
     try {
       stats = await this._pc?.getStats?.();
     } catch (_err) {}
-    stats?.forEach?.((report) => {
+    stats?.forEach?.((report, id) => {
       if (report.type !== "inbound-rtp") {
         return;
       }
       const kind = report.kind || report.mediaType;
-      if (kind === "audio" && report.packetsReceived > 0) {
-        media.audio = true;
+      if (kind === "audio" && Number.isSafeInteger(report.packetsReceived) && report.packetsReceived >= 0) {
+        media.audioPackets.set(id, report.packetsReceived);
       }
       if (kind === "video" && report.framesDecoded > 0) {
         media.video = true;
@@ -215,6 +233,8 @@ export class C300XWebrtcClient {
 
   close() {
     this._generation++;
+    this._audioPlayback = null;
+    this._audioOnlyPlayback = false;
     this._closing = true;
     this._stopStatsDebug("close");
     if (this._pc) {

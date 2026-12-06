@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 from test_native_agent_update_legacy_bootstrap import _compile_updater
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,10 +132,11 @@ def test_the_ssh_installer_uploads_the_adapter_to_a_c100x_only(tmp_path, monkeyp
         tmp_path / "unused-init",
     )
     uploaded = []
-    client = SimpleNamespace(run=lambda _c: "", close=lambda: None,
+    client = SimpleNamespace(run=lambda cmd: WLAN_MAC if cmd == WLAN_READ else "", close=lambda: None,
                              put_file=lambda _s, target, _m: uploaded.append(target) or True)
     monkeypatch.setattr(installer, "_connect_device_client", lambda _r: client)
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_a: kind)
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_a: kind)
+    monkeypatch.setattr(installer, "_admit_c100x_install", lambda *_a: None)
     monkeypatch.setattr(installer, "_read_remote_config_sync", lambda *_a: {})
     monkeypatch.setattr(installer, "_write_remote_file_sync", lambda *_a, **_k: False)
     monkeypatch.setattr(installer, "_install_startup_script_sync", lambda *_a: [])

@@ -98,6 +98,11 @@ from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
 from .identity import station_id_known
 from .install_pcmu import async_start_install_pcmu
+from .legacy_registry_identity import (
+    LegacyRegistryProof,
+    async_prove_registry_owner,
+    uses_usb_id,
+)
 from .runtime_auth import async_request_reauth
 from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
@@ -142,6 +147,7 @@ class C300XRuntimeManager:
         self.setup_data: Mapping[str, Any] = {}
         self.capabilities: dict[str, Any] = {}
         self.agent_update_state: AgentUpdateState | None = None
+        self._legacy_registry_proof: LegacyRegistryProof | None = None
         self.unregister_webhook: Callable[[], None] | None = None
         self.unregister_event_webhook: Callable[[], None] | None = None
         self.unregister_event_registration: Callable[[], None] | None = None
@@ -250,6 +256,15 @@ class C300XRuntimeManager:
         )
         from .capabilities import gate_capabilities
 
+        legacy = uses_usb_id(self.entry)
+        bundle = await async_load_packaged_bundle_metadata(self.hass) if legacy else None
+        if legacy:
+            self._legacy_registry_proof = await async_prove_registry_owner(
+                self.hass, self.entry, (bundle or {}).get("agent_version"),
+            )
+            if self._legacy_registry_proof is not None:
+                # Do not resolve a saved hostname again for authenticated reads.
+                self.api = self._build_agent_api(host=self._legacy_registry_proof.owner.endpoint[0])
         api = self._api()
         try:
             self.setup_data = await api.async_validate_setup()
@@ -286,7 +301,7 @@ class C300XRuntimeManager:
         if self.connection_state.available:
             self.agent_update_state = compare_agent_bundle(
                 self.setup_data,
-                await async_load_packaged_bundle_metadata(self.hass),
+                bundle if legacy else await async_load_packaged_bundle_metadata(self.hass),
                 payload_bootstrap_pending=(
                     self.entry.data.get(CONF_AGENT_UPDATE_PAYLOAD_PENDING) is True
                 ),
@@ -376,9 +391,8 @@ class C300XRuntimeManager:
         )
         from .identity import station_id_known
         from .identity_migration import (
-            async_migrate_entry_identity,
+            async_migrate_reported_identity,
             async_rehome_call_camera,
-            identity_migration_needed,
         )
 
         registry = self.entry.runtime_data.calls
@@ -391,15 +405,14 @@ class C300XRuntimeManager:
         fresh_units = read or (
             online and await async_refresh_units(self.hass, self.entry, during_setup=True)
         )
-        if fresh_units:
+        if online and fresh_units and registry.default_unit is not None:
             agent_station_id = self.setup_data.get("device_id")
-            if registry.default_unit is not None and identity_migration_needed(
-                self.entry, agent_station_id if isinstance(agent_station_id, str) else None,
-            ):
-                # Before the platforms build any entity: they take the new ids.
-                default_unit = registry.unit(registry.default_unit)
-                if default_unit is not None:
-                    async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
+            default_unit = registry.unit(registry.default_unit)
+            if default_unit is not None and isinstance(agent_station_id, str):
+                async_migrate_reported_identity(
+                    self.hass, self.entry, agent_station_id, default_unit,
+                    getattr(self, "_legacy_registry_proof", None), getattr(self, "agent_update_state", None),
+                )
         if station_id_known(self.entry):
             async_rehome_call_camera(self.hass, self.entry)
         if online and not read:
@@ -498,12 +511,12 @@ class C300XRuntimeManager:
                 await async_release_unread_claim(self.entry, runtime_data)
         return unload_ok
 
-    def _build_agent_api(self) -> C300XAgentApi:
+    def _build_agent_api(self, *, host: str | None = None) -> C300XAgentApi:
         """Build the device-agent API client for this entry."""
 
         from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-        agent_host = str(_entry_config_value(self.entry, CONF_AGENT_HOST, "")).strip()
+        agent_host = host or str(_entry_config_value(self.entry, CONF_AGENT_HOST, "")).strip()
         base_url = build_agent_base_url(
             agent_host,
             int(_entry_config_value(self.entry, CONF_AGENT_PORT, DEFAULT_AGENT_PORT)),

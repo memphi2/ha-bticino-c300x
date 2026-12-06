@@ -18,7 +18,9 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from test_agent_reinstall import _entry, _reauth_flow, _reinstall, _setup_flow
+import station_flow_harness
+from installer_station import WLAN_MAC, WLAN_READ
+from test_agent_reinstall import _entry, _reauth_flow, _reinstall
 from test_agent_update_repairs import (
     DeviceAgentUpdateRepairFlow,
     FakeAgentUpdateState,
@@ -30,7 +32,11 @@ from test_agent_update_repairs import (
 
 from custom_components.bticino_c300x import config_flow, device_profile, repairs
 from custom_components.bticino_c300x import device_installer as installer
-from custom_components.bticino_c300x.const import CONF_REINSTALL_AGENT
+from custom_components.bticino_c300x.const import (
+    CONF_AGENT_HOST,
+    CONF_AGENT_PORT,
+    CONF_REINSTALL_AGENT,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "custom_components/bticino_c300x"
@@ -49,6 +55,8 @@ class _Host:
 
     def run(self, command: str, input_data: bytes | None = None) -> str:
         self.commands.append(command)
+        if command == WLAN_READ and input_data is None:
+            return WLAN_MAC
         reads = (
             command.startswith(f"if [ -e {self.remote_dir}/config.json ]"),
             command.startswith("test -d "),
@@ -125,7 +133,7 @@ def test_a_station_without_a_model_file_still_installs(package, tmp_path, monkey
         _install(tmp_path, confirmed=confirmed)
     # Admitted as the Classe 300X it always was: the first write follows the probes.
     assert host.writes == [f"mkdir -p {tmp_path / 'remote-agent'}"]
-    assert len(host.commands) == 4
+    assert host.commands[-2] == WLAN_READ
 
 
 def test_an_unread_answer_admits_no_host():
@@ -152,7 +160,9 @@ def test_every_station_firmware_has_the_vendor_folder(tmp_path):
 
 
 def test_setup_shows_the_refusal(monkeypatch):
-    flow = _setup_flow(True)
+    flow = station_flow_harness.attach(config_flow.BticinoC300XConfigFlow(), station_flow_harness.hass())
+    flow._setup_connection = {CONF_AGENT_HOST: "192.0.2.10", CONF_AGENT_PORT: 8091}
+    flow._setup_agent_needs_token = True
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent",
                         AsyncMock(side_effect=installer.C300XDeviceInstallError(REFUSED)))

@@ -10,6 +10,12 @@ validated and stored as if the whole form had been sent. The other sections
 are not on the form, so what the page asks of them is done for it: a new
 position numbers the pages anew around it, and an entity the page takes
 leaves the page that had it.
+
+Where the agent can play a live stream, the list starts with Page 0, the HA
+dashboard page (config_flow_ha_dashboard.py). The other pages are numbered
+from 1. Page 0 fills the whole display, which offers no way from it to another
+page, so while it is switched on it is the only page: the list hides the
+others and the way to add one, and keeps their settings as they are.
 """
 
 from __future__ import annotations
@@ -35,13 +41,18 @@ from .config_flow_dashboard_pages import (
     page_section_key,
 )
 from .config_flow_features import current_feature_options
-from .const import CONF_DEVICE_UI_ENABLED, CONF_ENERGY_PAGE
+from .config_flow_ha_dashboard import HA_DASHBOARD_STEP
+from .const import CONF_DEVICE_UI_ENABLED, CONF_ENERGY_PAGE, CONF_HA_DASHBOARD_PAGE
 from .dashboard_entities import DASHBOARD_PAGE_MAX_COUNT
 from .dashboard_page_order import SPECIAL_PAGE_ORDER, page_position
 from .display_support import entry_display_supported
+from .ha_dashboard_page import ENABLED_KEY, normalize_ha_dashboard_page
+from .live_cameras import entry_live_camera_supported
 from .schema_compat import vol
 
 PAGE_LIST_STEP = "dashboard_page_list"
+# Keep the renderer page out of the released options menu without changing saved displays.
+PAGE_ZERO_IN_OPTIONS = False
 NEW_PAGE_STEP = "page_new"
 DISPLAY_STEP = "display"
 
@@ -66,15 +77,21 @@ def display_menu(config_entry: Any) -> list[str]:
     return menu
 
 
-def page_list(dashboard_input: dict[str, Any]) -> list[str]:
+def page_list(dashboard_input: dict[str, Any], *, ha_dashboard: bool = False) -> list[str]:
     """Return the entries of the page list in the order of the display.
 
-    Every used page and every built-in page is an entry. The free sections
-    are one entry, which adds a page, as long as one is free.
+    With ``ha_dashboard`` the HA dashboard page comes first; switched on, it
+    is the only entry. Every used page and every built-in page is an entry.
+    The free sections are one entry, which adds a page, as long as one is
+    free.
     """
 
+    ha_dashboard = ha_dashboard and PAGE_ZERO_IN_OPTIONS
+    if ha_dashboard and normalize_ha_dashboard_page(dashboard_input.get(CONF_HA_DASHBOARD_PAGE))[ENABLED_KEY]:
+        return [HA_DASHBOARD_STEP]
     used = len(dashboard_page_layout(dashboard_input))
-    entries = [
+    entries = [HA_DASHBOARD_STEP] if ha_dashboard else []
+    entries += [
         key
         for key in map(str, dashboard_pages_schema(dashboard_input).schema)
         if not key.startswith("page_") or int(key.removeprefix("page_")) <= used
@@ -237,7 +254,10 @@ class DisplayMenuSteps:
         self._return_step = PAGE_LIST_STEP
         return cast(ConfigFlowResult, self.async_show_menu(
             step_id=PAGE_LIST_STEP,
-            menu_options=[*page_list(self._dashboard_options), DISPLAY_STEP],
+            menu_options=[
+                *page_list(self._dashboard_options, ha_dashboard=entry_live_camera_supported(self._config_entry)),
+                DISPLAY_STEP,
+            ],
             description_placeholders=dashboard_pages_placeholders(self._dashboard_options),
         ))
 
@@ -250,7 +270,8 @@ class DisplayMenuSteps:
             return cast(ConfigFlowResult, self.async_abort(reason="unsupported_display"))
         self._load_saved()
         used = len(dashboard_page_layout(self._dashboard_options))
-        if used >= DASHBOARD_PAGE_MAX_COUNT:
+        live = entry_live_camera_supported(self._config_entry)
+        if NEW_PAGE_STEP not in page_list(self._dashboard_options, ha_dashboard=live):
             return cast(ConfigFlowResult, await self.async_step_dashboard_page_list())
         self._page_key = page_section_key(used + 1)
         return cast(ConfigFlowResult, self._async_show_options_dashboard_pages_form(None, {}))

@@ -66,6 +66,20 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
+def test_330_release_announces_intercom_and_outdoor_calls_without_the_monitor_dashboard():
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changes = changelog.split("## v3.3.0 -", 1)[1].split("\n## ", 1)[0]
+    notes = (ROOT / ".github/release-notes/v3.3.0.md").read_text(encoding="utf-8")
+    for text in (changes, notes):
+        assert "**Intercom calls:**" in text
+        summary = flat(text)
+        for marker in ("**Outdoor units without a camera:**", "**Connected, audio only**", "HomeKit",
+                       "**Outdoor unit discovery:**", "outside a doorbell ring"):
+            assert marker in summary
+        for marker in ("page 0", "dashboard on the station display", "dashboard renderer", "ha-c300x-dashboard"):
+            assert marker not in summary.lower()
+
+
 @pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])
 def test_pinned_entrance_guide_distinguishes_watching_from_a_call(model):
     guide = flat((DOCS / model / "2-use.md").read_text(encoding="utf-8"))
@@ -679,7 +693,8 @@ def test_display_docs_name_the_home_page_button_layouts_as_the_form_does():
 
 def test_the_display_docs_name_the_notice_for_an_unknown_display():
     strings = json.loads((ROOT / "custom_components/bticino_c300x/strings.json").read_text())
-    title = strings["issues"]["device_display_unsupported"]["title"]
+    # The docs name the part after the station name.
+    title = strings["issues"]["device_display_unsupported"]["title"].removeprefix("{entry_title}: ")
     qt5 = section("classe-300x/3-display.md", "Firmware 3.0.6")
     assert f"**{title}**" in qt5
 
@@ -958,7 +973,7 @@ def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(mode
     """callback_certificate_untrusted is raised for every model (repair_issues.py)."""
 
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
-    assert f"**{name} does not trust Home Assistant's certificate**" in text
+    assert "**Station does not trust Home Assistant's certificate**" in text
     assert "local `http://` address" in text
     assert "public certificate authority" in text
     # The agent forgets its last delivery when it restarts.
@@ -971,7 +986,7 @@ def test_each_troubleshooting_page_explains_the_missing_https_address_issue(mode
     """callback_address_unavailable is raised for every model (repair_issues.py)."""
 
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
-    assert f"**{name} has no local https address for Home Assistant**" in text
+    assert "**Station has no local https address for Home Assistant**" in text
     assert "internal URL" in text
     # An internal URL on the external host is never derived; a manual entry is.
     assert "same host name as the external URL" in text
@@ -997,7 +1012,7 @@ def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, n
     """callback_https_unreachable is raised for every model (repair_issues.py)."""
 
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
-    assert f"**{name} cannot reach Home Assistant over https**" in text
+    assert "**Station cannot reach Home Assistant over https**" in text
     assert "may look names up in public DNS only" in text
     assert "NAT loopback" in text
 
@@ -1280,8 +1295,8 @@ def test_every_failed_readiness_check_has_a_row_and_the_route_row_offers_no_fix(
         assert check in rows, check
     route = rows[ACTIVE_ROUTE_CHECK]
     assert "Run " not in route and "run the fix" not in route
-    assert "**C300X call routing was replaced by another tool**" in route
-    assert "**C300X call routing cannot be read**" in route
+    assert "**Call routing was replaced by another tool**" in route
+    assert "**Call routing cannot be read**" in route
 
 
 @pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])

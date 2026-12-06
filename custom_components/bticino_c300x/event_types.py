@@ -18,6 +18,8 @@ CALL_EVENTS = (
 )
 # The station's own call state (bt_answering_machine, *#8**35*<code>##).
 STATION_CALL_STATE_EVENTS = ("station.call_state",)
+# An intercom call between indoor units (native_agent/API.md, Intercom calls).
+INTERCOM_CALL_EVENTS = ("intercom.call",)
 OUTDOOR_UNIT_EVENTS = ("outdoor_units.changed",)
 # A unit's door contact (bt_vct, *8*66/65*<where>##).
 DOOR_CONTACT_EVENTS = ("door.opened", "door.closed")
@@ -47,6 +49,7 @@ HA_EVENT_TYPES: dict[str, str] = {
     "call.view_started": "call_view_started",
     "call.ended": "call_ended",
     "station.call_state": "station_call_state",
+    "intercom.call": "intercom_call",
     "outdoor_units.changed": "outdoor_units_changed",
     "door.opened": "door_opened",
     "door.closed": "door_closed",

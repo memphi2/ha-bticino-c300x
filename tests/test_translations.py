@@ -462,7 +462,7 @@ def test_fixable_media_setup_repair_uses_ha_issue_fix_flow_schema() -> None:
             "media_setup_repair_required",
         )
         assert "description" not in issue
-        assert "firewall, rtsp" in issue["title"].format(failed_checks="firewall, rtsp", model="C300X")
+        assert "firewall, rtsp" in issue["title"].format(failed_checks="firewall, rtsp", entry_title="C300X 60")
         fix_flow = _path_value(
             data,
             "issues",
@@ -602,6 +602,7 @@ def test_the_page_list_names_every_page_like_its_form_section() -> None:
         assert page_list["description"], path.name
         labels = dict(page_list["menu_options"])
         assert labels.pop("page_new") and labels.pop("display"), path.name
+        assert labels.pop("ha_dashboard_page") == steps["ha_dashboard_page"]["title"], path.name
         assert labels == {key: section["name"] for key, section in sections.items()}, path.name
         # The texts of the pages are short enough to be read above a form.
         assert len(steps["dashboard_pages"]["description"]) < 320, path.name
@@ -909,6 +910,8 @@ class _FlowErrors(ast.NodeVisitor):
         function = node.func
         if isinstance(function, ast.Attribute) and function.attr == "setdefault" and _is_errors(function.value):
             self.report(node.args[1] if len(node.args) > 1 else None)
+        if isinstance(function, ast.Attribute) and function.attr == "_show_bootstrap_verify_error" and node.args:
+            self.report(node.args[0])
         for keyword in node.keywords:
             if keyword.arg == "errors":
                 self.report_dict(keyword.value)
@@ -1021,7 +1024,7 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
         assert not re.search(r"https?://|\]\(", text), path.name
         assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
     german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
-    assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"
+    assert german["title"] == "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle"
 
 
 def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -72,6 +73,24 @@ class Station:
             (self.root / name).symlink_to(Path(rootfs) / name)
         (self.root / "tmp").mkdir()
 
+    @property
+    def mouse(self) -> Path:
+        return self.work / "mouse"
+
+    def touch(self, *events: tuple[int, int, int]) -> None:
+        """Touch the screen as the station's touch screen does: each (x, y, buttons) pressed or moved
+        (buttons 1) or lifted (0), in order and within one round of the emulator's event loop.
+
+        The emulator takes one touch file at a time, so this waits until it has taken the last one.
+        """
+        for _ in range(200):
+            if not self.mouse.exists():
+                break
+            time.sleep(0.01)
+        staged = self.mouse.with_suffix(".new")
+        staged.write_text("".join(f"{x} {y} {buttons}\n" for x, y, buttons in events))
+        staged.replace(self.mouse)
+
     def close(self) -> None:
         shutil.rmtree(self.work, ignore_errors=True)
 
@@ -98,7 +117,7 @@ class Station:
             "QWS_DISPLAY": f"LinuxFb:{frame}:nographicsmodeswitch", "QWS_KEYBOARD": "none",
             "QWS_MOUSE_PROTO": "none", "QML_IMPORT_PATH": f"{self.gui}:{self.work / 'imports'}",
             "QT_PLUGIN_PATH": "/usr/lib/qtopia/plugins", "QT_QWS_FONTDIR": "/usr/lib/fonts",
-            "PROBE_DEPTH": "32", "HOME": str(self.work),
+            "PROBE_DEPTH": "32", "HOME": str(self.work), "PROBE_MOUSE": str(self.mouse),
         }
         if context is not None:
             assert "," not in "".join(context), context
@@ -116,7 +135,7 @@ class Station:
 class Agent:
     """Stand-in for the agent's display listener: fixed answers by path, on the loopback."""
 
-    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404):
+    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404, on_post=None):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 status, body = answers.get(self.path.split("?")[0], (missing, {"ok": False}))
@@ -131,7 +150,9 @@ class Agent:
                 self.wfile.write(data)
 
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if on_post is not None:
+                    on_post(self.path, self.headers, body)
                 self.do_GET()
 
             def log_message(self, format: str, *args: object) -> None:

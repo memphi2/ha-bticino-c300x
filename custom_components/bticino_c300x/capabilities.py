@@ -20,6 +20,7 @@ from .event_types import (
     DOORBELL_VIDEO_EVENTS,
     FLOOR_BELL_EVENTS,
     HOME_CALL_EVENTS,
+    INTERCOM_CALL_EVENTS,
     MEMO_EVENTS,
     OUTDOOR_UNIT_EVENTS,
     RINGER_EVENTS,
@@ -48,6 +49,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "call_ended": "Call ended",
         "outdoor_units_changed": "Outdoor units changed",
         "station_call_state": "Station call state changed",
+        "intercom_call": "Intercom call",
         "door_opened": "Door opened",
         "door_closed": "Door closed",
         "home_call_started": "Home call started",
@@ -81,6 +83,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "call_ended": "Anruf beendet",
         "outdoor_units_changed": "Außenstellen geändert",
         "station_call_state": "Rufzustand der Station geändert",
+        "intercom_call": "Intercom-Ruf",
         "door_opened": "Tür geöffnet",
         "door_closed": "Tür geschlossen",
         "home_call_started": "Zuhause-Anruf gestartet",
@@ -114,6 +117,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "call_ended": "Chiamata terminata",
         "outdoor_units_changed": "Posti esterni modificati",
         "station_call_state": "Stato di chiamata della stazione cambiato",
+        "intercom_call": "Chiamata intercom",
         "door_opened": "Porta aperta",
         "door_closed": "Porta chiusa",
         "home_call_started": "Chiamata casa avviata",
@@ -147,6 +151,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "call_ended": "Appel terminé",
         "outdoor_units_changed": "Postes extérieurs modifiés",
         "station_call_state": "État d'appel de la station modifié",
+        "intercom_call": "Appel intercom",
         "door_opened": "Porte ouverte",
         "door_closed": "Porte fermée",
         "home_call_started": "Appel domicile démarré",
@@ -180,6 +185,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "call_ended": "Llamada finalizada",
         "outdoor_units_changed": "Placas exteriores cambiadas",
         "station_call_state": "Estado de llamada de la estación cambiado",
+        "intercom_call": "Llamada de intercomunicación",
         "door_opened": "Puerta abierta",
         "door_closed": "Puerta cerrada",
         "home_call_started": "Home Call iniciada",
@@ -206,6 +212,7 @@ _CAPABILITY_EVENT_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("activations", ACTIVATION_EVENTS),
     ("calls", CALL_EVENTS),
     ("calls", STATION_CALL_STATE_EVENTS),
+    ("intercom_calls", INTERCOM_CALL_EVENTS),
     ("outdoor_units", OUTDOOR_UNIT_EVENTS),
     ("outdoor_units", DOOR_CONTACT_EVENTS),
     ("home_call", HOME_CALL_EVENTS),
@@ -283,6 +290,52 @@ def ringer_mute_supported(capabilities: Mapping[str, Any]) -> bool:
         and isinstance(ringer, Mapping)
         and ringer.get("mute") is True
     )
+
+
+def intercom_call_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station calls another indoor unit on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("call") is True
+
+
+def intercom_call_external_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station also calls an external intercom unit on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return intercom_call_supported(capabilities) and isinstance(intercom, Mapping) \
+        and intercom.get("call_external") is True
+
+
+def intercom_peer_call_supported(capabilities: Mapping[str, Any], kind: str) -> bool:
+    """Whether an individual call can require the peer's archive class as well as its address."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    if not isinstance(intercom, Mapping) or intercom.get("call_peer_kind") is not True:
+        return False
+    if kind == "external":
+        return intercom_call_external_supported(capabilities)
+    return kind == "internal" and intercom_call_supported(capabilities)
+
+
+def intercom_call_every_unit_supported(capabilities: Mapping[str, Any], kind: str) -> bool:
+    """Return whether the station calls every indoor unit with ``kind`` (general, pager) on request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return intercom_call_supported(capabilities) and isinstance(intercom, Mapping) \
+        and intercom.get(f"call_{kind}") is True
+
+
+def intercom_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station ends its live intercom call on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("hangup") is True
+
+
+def intercom_instance_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
+    """The agent enforces the intercom instance at the end-frame write."""
+    return intercom_hangup_supported(capabilities) and capabilities["intercom_calls"].get("hangup_instance") is True
 
 
 def entry_gui_function_patch_active(entry: Any) -> bool:

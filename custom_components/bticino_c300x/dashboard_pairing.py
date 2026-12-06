@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .api_errors import C300XAgentApiConnectionError
 from .ha_dashboard_page import TOUCH_URL_KEY
 from .ha_dashboard_renderer import RendererAddon
 
@@ -25,6 +26,22 @@ def touch_psk(admin: str, station_id: str, url: str) -> str:
         raise ValueError("strong station credential required")
     context = f"c300x-dashboard-touch-psk-v1\n{station_id}\n{url}"
     return hmac.new(admin.encode(), context.encode(), hashlib.sha256).hexdigest()
+
+
+async def _confirm_touch(agent: Any, url: str, proof: str, *, restarted: bool) -> None:
+    """A Supervisor restart may finish before the renderer accepts TLS."""
+    if not restarted:
+        await agent.async_check_dashboard_touch(url, proof)
+        return
+    async with asyncio.timeout(25):
+        while True:
+            try:
+                await agent.async_check_dashboard_touch(url, proof)
+                return
+            except C300XAgentApiConnectionError as err:
+                if err.http_status not in (409, 502):
+                    raise
+            await asyncio.sleep(2)
 
 
 async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> None:
@@ -44,9 +61,10 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
             raise ValueError("renderer disabled or assigned to another station")
         if not any(item.get("name") == "touch_psk" for item in info.schema or []):
             raise ValueError("renderer needs update")
-        if options.get("touch_psk") != psk or options.get("touch_station") != target.identity:
+        restarted = options.get("touch_psk") != psk or options.get("touch_station") != target.identity
+        if restarted:
             await api.set_addon_options(slug, AddonsOptions(config={**options, "touch_station": target.identity, "touch_psk": psk}))
             async with asyncio.timeout(60):
                 await api.restart_addon(slug)
         proof = hmac.new(psk.encode("ascii"), b"c300x-dashboard-touch-check-v1", hashlib.sha256).hexdigest()
-        await agent.async_check_dashboard_touch(url, proof)
+        await _confirm_touch(agent, url, proof, restarted=restarted)

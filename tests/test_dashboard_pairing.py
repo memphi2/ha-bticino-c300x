@@ -43,3 +43,23 @@ async def _configure():
         options["touch_station"] = "c300x-001122334456"
         with pytest.raises(ValueError):
             await p.configure_touch(hass, TARGET, "a"*64, agent)
+
+def test_probe_retries_transient_refusal_only_after_restart():
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
+
+    async def run():
+        agent = AsyncMock()
+        transient = C300XAgentApiConnectionError("renderer starting", http_status=502)
+        agent.async_check_dashboard_touch.side_effect = [transient, None]
+        with patch("asyncio.sleep", new_callable=AsyncMock) as sleep:
+            await p._confirm_touch(agent, URL, "proof", restarted=True)
+            sleep.assert_awaited_once()
+        for status, restarted in ((403, True), (404, True), (502, False)):
+            denied = C300XAgentApiConnectionError("refused", http_status=status)
+            agent.async_check_dashboard_touch.side_effect = denied
+            with patch("asyncio.sleep", new_callable=AsyncMock) as sleep:
+                with pytest.raises(C300XAgentApiConnectionError):
+                    await p._confirm_touch(agent, URL, "proof", restarted=restarted)
+                sleep.assert_not_awaited()
+
+    asyncio.run(run())

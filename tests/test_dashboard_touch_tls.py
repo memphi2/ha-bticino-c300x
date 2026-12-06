@@ -30,7 +30,7 @@ def client(tmp_path_factory):
     return path
 
 
-@pytest.mark.parametrize("case", ["valid", "wrong_key", "invalid_path"])
+@pytest.mark.parametrize("case", ["valid", "wrong_proof", "wrong_key", "invalid_path"])
 def test_authenticated_touch(client, case):
     seen = []
 
@@ -60,9 +60,13 @@ def test_authenticated_touch(client, case):
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            status = {"valid": "204", "wrong_key": "502", "invalid_path": "403"}[case]
-            subprocess.run([client, proof, url + ("/else" if case == "invalid_path" else ""), status],
-                           check=True, timeout=10)
+            if case == "wrong_proof":
+                proof = ("0" if proof[0] != "0" else "1") + proof[1:]
+                subprocess.run([client, proof, url, "403", "deny_probe"], check=True, timeout=10)
+            else:
+                status = {"valid": "204", "wrong_key": "502", "invalid_path": "403"}[case]
+                subprocess.run([client, proof, url + ("/else" if case == "invalid_path" else ""), status],
+                               check=True, timeout=10)
         finally:
             server.shutdown()
             thread.join()

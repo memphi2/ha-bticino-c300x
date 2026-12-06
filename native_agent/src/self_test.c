@@ -306,6 +306,7 @@ int c300x_self_test_json(
     int capabilities_ok = config != NULL;
     int firewall_ok = 1;
     int ipv4_firewall_ok = 1;
+    struct c300x_media_ports ports = {.api_ok = -1, .rtsp_ok = -1, .udp_ok = -1};
     int ipv6_firewall_ok = 1;
     const char *ipv4_filter = "not_checked";
     const char *ipv6_filter = "not_checked";
@@ -366,10 +367,14 @@ int c300x_self_test_json(
     }
 
     if (video_enabled) {
-        enum c300x_input_filter filter = c300x_firewall_live_input(AF_INET);
+        ports.api = config->api_port;
+        ports.rtsp = config->video_rtsp_port;
+        ports.rtp = C300X_TALKBACK_RTP_PORT;
+        enum c300x_input_filter filter = c300x_firewall_live_media(&ports);
 
         ipv4_filter = c300x_input_filter_name(filter);
-        ipv4_firewall_ok = media_ports_state(ipv4_state, ipv4_block_reached, ipv4_script, filter);
+        ipv4_firewall_ok = ports.api_ok == 0 || ports.rtsp_ok == 0 || ports.udp_ok == 0 ? 0 :
+            ports.api_ok == 1 && ports.rtsp_ok == 1 && ports.udp_ok == 1 ? 1 : -1;
         if (config->maintenance_ipv6_firewall_enabled) {
             filter = c300x_firewall_live_input(AF_INET6);
             ipv6_filter = c300x_input_filter_name(filter);
@@ -407,7 +412,7 @@ int c300x_self_test_json(
             rtsp_reason = "rtsp_ready";
         }
 
-        talkback_ok = C300X_TALKBACK_RTP_PORT > 0 ? firewall_ok : 0;
+        talkback_ok = ports.udp_ok;
         if (talkback_ok > 0) {
             talkback_reason = "talkback_rtp_ready";
         } else if (talkback_ok == 0 && ipv4_block_reached == C300X_BLOCK_STOPPED) {
@@ -493,6 +498,7 @@ int c300x_self_test_json(
         "\"firewall\":{\"ok\":%s,\"reason\":\"%s\",\"ipv4_state\":\"%s\",\"ipv4_exists\":%s,"
         "\"ipv4_script_filter\":\"%s\",\"ipv4_filter\":\"%s\",\"ipv6_state\":\"%s\",\"ipv6_exists\":%s,"
         "\"ipv6_script_filter\":\"%s\",\"ipv6_filter\":\"%s\","
+        "\"api_port\":%u,\"api_tcp_ok\":%s,\"rtsp_tcp_ok\":%s,\"talkback_udp_ok\":%s,"
         "\"ipv6_enabled\":%s,\"rtsp_port\":%u,\"talkback_rtp_port\":%u},"
         "\"rtsp\":{\"ok\":%s,\"reason\":\"%s\",\"enabled\":%s,\"running\":%s,\"bridge_running\":%s,"
         "\"clients\":%d,\"max_clients\":%d},"
@@ -509,9 +515,9 @@ int c300x_self_test_json(
         firmware_json,
         bool_json(
             capabilities_ok
-            && firewall_ok > 0
+            && firewall_ok != 0
             && rtsp_ok
-            && talkback_ok > 0
+            && talkback_ok != 0
             && user_ok != 0
             && device_routing_ok != 0
             && startup_ok
@@ -530,6 +536,7 @@ int c300x_self_test_json(
         bool_json(ipv6_exists),
         ipv6_script_read ? c300x_input_filter_name(ipv6_script) : "not_checked",
         ipv6_filter,
+        config->api_port, check_json(ports.api_ok), check_json(ports.rtsp_ok), check_json(ports.udp_ok),
         bool_json(config->maintenance_ipv6_firewall_enabled),
         config->video_rtsp_port,
         C300X_TALKBACK_RTP_PORT,

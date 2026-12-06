@@ -15,10 +15,15 @@ names the part after the station name.
 
 | State | Meaning | Do this |
 | --- | --- | --- |
-| Ready | Everything needed for video and calls works. | Use the card. |
+| Ready | No media problem was detected. | Use the card. |
 | Warning | Works, but something is not confirmed. | Read the `warnings` attribute. A forwarding warning only means ring calls go to the phone. |
 | Blocked | Something needed is missing. | Open **Settings > Repairs** and run the fix. |
 | Unavailable | Home Assistant cannot reach the agent. | Check that the station is on and its address is right ([address changed](#the-station-has-a-new-address)). |
+
+For a firewall failure, open the sensor attributes: `firewall_blocked_ports`
+lists the protocol and port, for example `UDP 40004` for talkback. An
+unreadable rule is not proof of a blocked port. The check does not place
+a call or test the network between Home Assistant and the station.
 
 The `failed_checks` attribute names what is missing:
 

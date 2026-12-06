@@ -710,22 +710,20 @@ def test_media_readiness_treats_optional_ipv6_self_test_as_warning() -> None:
 
 
 @pytest.mark.parametrize(
-    ("firewall", "talkback", "warnings"),
+    ("firewall", "talkback"),
     [
         (
             {"ok": None, "reason": "ipv4_media_ports_unknown"},
             {"ok": None, "reason": "talkback_rtp_firewall_unknown"},
-            ["firewall_unknown", "talkback_rtp_unknown"],
         ),
         (
             {"ok": True, "reason": "media_ports_open"},
             {"ok": None, "reason": "talkback_rtp_firewall_unknown"},
-            ["talkback_rtp_unknown"],
         ),
     ],
 )
-def test_media_readiness_reports_unknown_firewall_as_warning(
-    firewall: dict[str, Any], talkback: dict[str, Any], warnings: list[str]
+def test_unknown_firewall_is_diagnostic_not_a_media_failure(
+    firewall: dict[str, Any], talkback: dict[str, Any]
 ) -> None:
     connection = _FakeConnectionState()
     connection.event_subscription_last_success_at = "2026-07-10T10:00:00Z"
@@ -755,12 +753,23 @@ def test_media_readiness_reports_unknown_firewall_as_warning(
 
     readiness = media_readiness(entry)  # type: ignore[arg-type]
 
-    # Not readable is no finding, but not "ready" either.
-    assert readiness["status"] == "warning"
+    assert readiness["status"] == "ready"
+    assert readiness["firewall_ok"] is firewall["ok"]
     assert readiness["failed_checks"] == []
-    assert readiness["warnings"] == warnings
+    assert readiness["warnings"] == []
     assert readiness["talkback_rtp_ok"] is None
-    assert readiness["recommended_action"] == "check_media_readiness_details"
+    assert readiness["recommended_action"] == "no_action_needed"
+
+    checks = entry.runtime_data.self_test_status["checks"]
+    checks["firewall"] = {
+        "ok": False, "api_tcp_ok": True, "rtsp_tcp_ok": False, "talkback_udp_ok": True,
+        "api_port": 8091, "rtsp_port": 6554, "talkback_rtp_port": 40004,
+    }
+    checks["talkback_rtp"] = {"ok": True}
+    blocked = media_readiness(entry)  # type: ignore[arg-type]
+    assert blocked["status"] == "blocked"
+    assert blocked["firewall_blocked_ports"] == ["TCP 6554"]
+    assert blocked["talkback_rtp_ok"] is True
 
 
 def test_agent_diagnostics_sensor_reports_disabled_detailed_context() -> None:

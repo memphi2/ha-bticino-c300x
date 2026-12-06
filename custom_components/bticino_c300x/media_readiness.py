@@ -34,8 +34,6 @@ MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
     "device_routing",
     "startup",
 )
-# Checks whose "ok": null (the state could not be read) the user should see.
-MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS = ("firewall", "talkback_rtp")
 
 
 def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
@@ -82,12 +80,6 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
                 warnings.append(f"{name}:blocked_before_block")
             else:
                 failed.append(name)
-        elif (
-            ok is None
-            and name in MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS
-            and isinstance(checks.get(name), Mapping)
-        ):
-            warnings.append(f"{name}_unknown")
     if isinstance(self_test, Mapping) and not self_test:
         warnings.append("self_test_not_loaded")
 
@@ -130,6 +122,16 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
 
     agent_info = getattr(runtime_data, "agent_info", {})
     agent_version = agent_info.get("version") if isinstance(agent_info, Mapping) else None
+    firewall = checks.get("firewall")
+    blocked_ports = []
+    if isinstance(firewall, Mapping):
+        for field, port, protocol in (
+            ("api_tcp_ok", "api_port", "TCP"),
+            ("rtsp_tcp_ok", "rtsp_port", "TCP"),
+            ("talkback_udp_ok", "talkback_rtp_port", "UDP"),
+        ):
+            if firewall.get(field) is False and type(firewall.get(port)) is int:
+                blocked_ports.append(f"{protocol} {firewall[port]}")
     return {
         "status": status,
         "agent_reachable": agent_reachable,
@@ -142,6 +144,8 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
         "forwarding_homeassistant": forwarding_homeassistant,
         "forwarding_state": forwarding_state,
         "rtsp_ok": check_results["rtsp"],
+        "firewall_ok": check_results["firewall"],
+        "firewall_blocked_ports": blocked_ports,
         "webrtc_available": video_enabled and doorbell_video_supported,
         "https_microphone_requirement": "secure_context_required_for_microphone",
         "talkback_rtp_ok": check_results["talkback_rtp"],

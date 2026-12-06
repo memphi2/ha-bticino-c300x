@@ -122,10 +122,12 @@ class HaDashboardPageSteps:
                 self.hass, str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or ""),
             )
             if renderer is not None:
-                saved_view_only = values[ENABLED_KEY] and not values.get(TOUCH_URL_KEY)
+                saved_touch = values.get(TOUCH_URL_KEY)
+                saved_view_only = values[ENABLED_KEY] and not saved_touch
                 values = {ENABLED_KEY: values[ENABLED_KEY], **renderer.addresses}
                 if saved_view_only or not renderer.managed_touch:
-                    values.pop(TOUCH_URL_KEY, None)
+                    # A renderer restart is not a request to switch to view-only.
+                    values[TOUCH_URL_KEY] = saved_touch
                 self._ha_dashboard_form = (
                     HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
                 )

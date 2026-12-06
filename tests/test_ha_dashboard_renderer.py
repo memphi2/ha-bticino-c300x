@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from homeassistant.components import network
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 
 from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE
 from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _step
@@ -150,6 +151,34 @@ def test_the_add_on_fills_in_its_addresses_and_keeps_the_saved_switch(supervisor
     entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "touch_url": "https://192.0.2.30:8566/touch"}})
     shown = _shown(_open(entry)[1])
     assert shown["enabled"] is True and shown["stream_url"] == f"rtsp://{HOST}:8564/dash"
+
+
+@pytest.mark.parametrize("availability", ["stopped", "missing_touch_port", "info_unavailable"])
+def test_unavailable_renderer_keeps_saved_touch_until_explicitly_cleared(supervisor, availability):
+    slug = "f2ff750e_c300x_dashboard"
+    saved = {**ON, "touch_url": f"https://{HOST}:8566/touch"}
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved.copy()})
+    supervisor.addons_list = [{"slug": slug, "state": "stopped" if availability == "stopped" else "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    if availability == "missing_touch_port":
+        supervisor.infos[slug]["network"] = {"8564/tcp": 8564, "8565/tcp": 8565}
+    elif availability == "info_unavailable":
+        supervisor.infos[slug] = _SupervisorError("updating")
+
+    flow, form = _open(entry)
+    registry = flow.hass.data[ir.DATA_REGISTRY]
+    values = _shown(form)
+    assert values["touch_url"] == saved["touch_url"]
+    refused = _step(flow, form["step_id"], values)
+    assert refused["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
+    assert _shown(refused) == values
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == saved
+    registry.async_delete.assert_not_called()
+
+    values.pop("touch_url")  # HA omits an explicitly emptied optional field.
+    assert _step(flow, form["step_id"], values)["step_id"] == "dashboard_page_list"
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == values
+    registry.async_delete.assert_called_once()
 
 
 def test_a_started_add_on_comes_before_a_stopped_one(supervisor):

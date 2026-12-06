@@ -112,6 +112,21 @@ test("known local-riser peers and the external #2 alias do not grant other cards
   assert.equal(status("external", "18#3", "external_intercom", "18").mine, false);
 });
 
+test("two stations at one address: the call with the unit at the own address is that unit's", () => {
+  // Both stations at where 11 (both ring for the door): the agent reports the
+  // other station as peer 11, on the calling side from the start, on the
+  // called side once its caller frame came.
+  const status = (type, attrs) => intercomStatus(event(type, attrs), "11", now);
+  assert.equal(status("outgoing", {direction: "outgoing", peer: "11", phase: "ringing"}).key, "calling");
+  assert.deepEqual(status("answered", {direction: "outgoing", peer: "11", phase: "answered", answered: true}),
+    {key: "intercom_conversation", busy: true, mine: true, expiresAt: now - 1000 + 1_800_000});
+  assert.equal(status("incoming", {direction: "incoming", peer: null, phase: "ringing"}).key, "intercom_station_busy");
+  assert.deepEqual(status("peer_identified", {direction: "incoming", peer: "11", phase: "ringing"}),
+    {key: "intercom_ringing", busy: true, mine: true, expiresAt: now - 1000 + 90_000});
+  assert.deepEqual(status("ended", {direction: "outgoing", peer: "11", phase: "ended", reason: "end_frame"}),
+    {key: "intercom_last", busy: false, direction: "outgoing", answered: false, at: now - 1000});
+});
+
 test("every card language names the intercom states", async () => {
   const {C300X_TRANSLATIONS} = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
   const keys = ["intercom_call", "intercom_ringing", "intercom_conversation", "intercom_station_busy", "intercom_last",

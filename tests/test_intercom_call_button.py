@@ -124,6 +124,17 @@ def test_a_call_button_on_each_callable_internal_intercom_unit_only() -> None:
     assert _buttons({"intercom_calls": CALL}, set(), {("internal_intercom", "18", "other")}) == []
 
 
+def test_a_station_at_the_own_address_has_a_call_button_like_any_unit() -> None:
+    # Two stations at where 11 (both ring for the door): each one's archive
+    # lists the other at 11, and the agent calls it there.
+    [button] = _buttons({"intercom_calls": CALL}, {("internal_intercom", "11")})
+    assert (button.unique_id, button.available) == (f"{STATION}_accessory_internal_intercom_11_call", True)
+    api = button._entry.runtime_data.api
+    api.async_intercom_call.return_value = {"ok": True, "kind": "internal", "peer": "11"}
+    asyncio.run(button.async_press())
+    api.async_intercom_call.assert_awaited_once_with("11", kind="internal")
+
+
 def test_pressing_asks_the_station_to_call_the_unit() -> None:
     [button] = _buttons({"intercom_calls": CALL}, {("internal_intercom", "18")})
     api = button._entry.runtime_data.api

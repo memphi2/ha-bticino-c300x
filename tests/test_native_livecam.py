@@ -159,7 +159,7 @@ class Lab:
             return False
 
 
-def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = True) -> Lab:
+def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = True, extra_config: dict | None = None) -> Lab:
     lab = Lab(tmp_path, secrets.token_hex(16))
     for name, text in (("c300x-livecam-test-player", PLAYER), ("c300x-livecam-test-alpha", ALPHA_TOOL)):
         (tmp_path / name).write_text(text)
@@ -191,6 +191,7 @@ def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = Tru
                 "memos": {"enabled": False}, "systemMetrics": {"enabled": False},
                 "video": {"enabled": False}, "displayBridge": {"enabled": False},
                 "mqtt": {"enabled": False}, "mdns": {"enabled": False},
+                **(extra_config or {}),
             }))
             lab.process = subprocess.Popen([str(binary), "--config", str(tmp_path / "config.json")],
                                            cwd=tmp_path, stdout=log, stderr=log, env=env)

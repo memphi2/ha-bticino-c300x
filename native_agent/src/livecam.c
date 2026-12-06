@@ -1,4 +1,5 @@
 #include "livecam.h"
+#include "dashboard_touch.h"
 #include "device_detect.h"
 #include "time_util.h"
 
@@ -66,6 +67,10 @@ void c300x_livecam_stop(struct c300x_livecam *livecam, const char *result)
 
     /* The GUI first: whatever follows, it is visible again. */
     c300x_livecam_plane_disarm(&livecam->plane);
+    if (livecam->touch_view[0]) {
+        c300x_dashboard_touch_end(livecam->touch_view);
+        livecam->touch_view[0] = '\0';
+    }
     c300x_livecam_rtsp_close(&livecam->rtsp);
     c300x_livecam_player_stop(&livecam->player);
     if (!viewing) {

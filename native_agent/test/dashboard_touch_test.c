@@ -14,14 +14,18 @@ int main(int argc, char **argv)
     strcpy(r.method, "POST");
     strcpy(r.body, "{\"type\":\"down\",\"x\":799,\"y\":479}");
     r.body_len = strlen(r.body);
-    snprintf(r.headers, sizeof(r.headers), "X-C300X-UI: 1\r\nX-C300X-Touch-URL: %s\r\n", argv[2]);
+    snprintf(r.headers, sizeof(r.headers), "X-C300X-UI: 1\r\nX-C300X-Touch-URL: %s\r\nX-C300X-Gesture: view/1\r\n", argv[2]);
     static struct c300x_config config;
     strcpy(config.station_id,"c300x-000000000001");
     strcpy(config.maintenance_admin_token,"0123456789abcdef0123456789abcdef");
-    for (int i = 0; !deny_probe && i < 2; i++) {
+    for (int i = 0; !deny_probe && i < (!strcmp(argv[3], "204") ? 2 : 1); i++) {
+        if (i && !strcmp(argv[3], "204")) {
+            strcpy(r.body, "{\"type\":\"up\",\"x\":799,\"y\":479}");
+            r.body_len = strlen(r.body);
+        }
         int fds[2];
         assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, fds));
-        int close_fd = c300x_dashboard_touch_route(fds[0], &r, 1, &config);
+        int close_fd = c300x_dashboard_touch_route(fds[0], &r, "view", &config);
         if (close_fd) close(fds[0]);
         char reply[256] = {0};
         assert(read(fds[1], reply, sizeof(reply)-1) > 0 && strstr(reply, argv[3]));

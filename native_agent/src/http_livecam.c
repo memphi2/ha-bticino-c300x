@@ -1,4 +1,5 @@
 #include "http_livecam.h"
+#include "dashboard_touch.h"
 #include "http_auth.h"
 #include "http_util.h"
 #include "json_util.h"
@@ -112,8 +113,7 @@ int c300x_http_livecam_ui(struct c300x_livecam *livecam, int fd, const struct re
 {
     const char *action = &request->path[sizeof(UI) - 1];
     const char *error = "";
-    char id[C300X_LIVECAM_ID_LEN], plane[8], header[3];
-    int alpha;
+    char id[C300X_LIVECAM_ID_LEN], plane[8], header[3], view[sizeof(livecam->touch_view)];
 
     if (strncmp(request->path, UI, sizeof(UI) - 1) != 0) {
         return 0;
@@ -132,6 +132,8 @@ int c300x_http_livecam_ui(struct c300x_livecam *livecam, int fd, const struct re
         || !header_value(request, "x-c300x-ui", header, sizeof(header)) || strcmp(header, "1") != 0) {
         return refuse(fd, 403, "Forbidden", "ui_header_required");
     }
+    if (!c300x_dashboard_touch_control(livecam, request, !strcmp(action, "start"), view))
+        return refuse(fd, 409, "Conflict", "livecam_replaced");
     if (strcmp(action, "keepalive") == 0) {
         c300x_livecam_keep_alive(livecam);
         return reply(livecam, fd);
@@ -147,11 +149,12 @@ int c300x_http_livecam_ui(struct c300x_livecam *livecam, int fd, const struct re
         return refuse_error(fd, "invalid_id");
     }
     /* Without the field the agent makes the video visible itself. */
-    alpha = c300x_json_string_field_checked(request->body, "plane", plane, sizeof(plane)) == 0
+    int alpha = c300x_json_string_field_checked(request->body, "plane", plane, sizeof(plane)) == 0
         || strcmp(plane, "alpha") == 0;
     if (!alpha && strcmp(plane, "page") != 0) {
         return refuse_error(fd, "invalid_plane");
     }
-    return c300x_livecam_start(livecam, id, alpha, &error) ? reply(livecam, fd)
-        : refuse_error(fd, error);
+    if (!c300x_livecam_start(livecam, id, alpha, &error)) return refuse_error(fd, error);
+    if (!alpha && !strcmp(id, "ha_dashboard")) strcpy(livecam->touch_view, view);
+    return reply(livecam, fd);
 }

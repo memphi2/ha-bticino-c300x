@@ -105,14 +105,17 @@ static int again(ssize_t result,int64_t end)
     return (result==-28 || result==-52) && ready(tls.record_get_direction(peer.session)?POLLOUT:POLLIN,end);
 }
 
-int c300x_touch_post(const char *url,const char *id,const char *key,const char *body)
+int c300x_touch_post(const char *url,const char *id,const char *key,const char *body,int same_peer)
 {
     struct sockaddr_in addr;
     char req[512],res[2048];
     int64_t end=now_ms()+1800;
     if (!target(url,&addr) || strlen(url)>=sizeof(peer.url) || strlen(id)>=sizeof(peer.id)
         || strlen(key)!=64 || !load_tls()) return 0;
-    if (strcmp(url,peer.url) || strcmp(key,peer.key) || strcmp(id,peer.id) || now_ms()-peer.last>3500)
+    int matches = !strcmp(url,peer.url) && !strcmp(key,peer.key) && !strcmp(id,peer.id);
+    /* A replacement renderer can share the address and PSK, but not this connection. */
+    if (same_peer && (!matches || peer.fd<0)) return 0;
+    if (!same_peer && (!matches || now_ms()-peer.last>3500))
         c300x_touch_disconnect();
     if (peer.fd<0) {
         int err=0; socklen_t len=sizeof(err);

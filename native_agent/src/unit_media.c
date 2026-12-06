@@ -18,6 +18,11 @@ struct table {
 
 static pthread_mutex_t learn_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+int c300x_view_targets_station(const char *own, const char *target, size_t length)
+{
+    return own && *own && strlen(own) == length && !memcmp(own, target, length);
+}
+
 int c300x_unit_media_frame(const char *frame, const char *own, int *video, char *where, size_t where_len)
 {
     int what, kind, mode, used = 0;
@@ -36,8 +41,7 @@ int c300x_unit_media_frame(const char *frame, const char *own, int *video, char 
         start = frame + used + 1;
         end = strchr(start, '*');
         /* Another indoor unit's view says nothing of this station's call. */
-        if (end == NULL || own == NULL || own[0] == '\0' || strlen(own) != (size_t)(frame + length - 2 - end - 1)
-            || strncmp(end + 1, own, strlen(own)) != 0) {
+        if (end == NULL || !c300x_view_targets_station(own, end + 1, (size_t)(frame + length - 2 - end - 1))) {
             return 0;
         }
     } else {

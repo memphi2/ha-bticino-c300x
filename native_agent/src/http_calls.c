@@ -169,8 +169,6 @@ static void media_frame(struct c300x_call_hub *hub, const char *frame, struct c3
     char where[C300X_UNIT_WHERE_LEN], data[32];
     int video;
     if (unit == NULL) return;
-    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
-        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
     if (!c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))) return;
     int index = c300x_outdoor_units_unique_caller(&hub->units, where);
     if (index >= 0 && unit == &hub->units.items[index] && c300x_unit_media_learn(hub->media_path, unit->id, video)) {
@@ -256,7 +254,9 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     }
     intercom_frame(hub, frame, 0);
     if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
-    struct c300x_outdoor_unit *unit = c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
+    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
+    struct c300x_outdoor_unit *unit = c300x_calls_frame(&hub->calls, &hub->sink, frame, hub->own_where, c300x_monotonic_ms());
     scoped_call_state(hub);
     media_frame(hub, frame, unit);
     ring_media(hub);

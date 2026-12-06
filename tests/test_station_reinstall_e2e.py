@@ -859,6 +859,58 @@ def _entry_with_the_keys(host: str, keys: tuple[str, str] = KEYS) -> Any:
     }, title="First door")
 
 
+@pytest.mark.parametrize("reply", [(503, {}), (200, {"ok": True}), None], ids=["unavailable", "incomplete", "offline"])
+def test_moved_monitor_waits_for_identity_before_reinstall(network, tmp_path, monkeypatch, reply):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    entry = _entry_with_the_keys(IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    files = station.files()
+    ha = HA([entry])
+    answer = station.answer
+
+    def unavailable(method, path, *args):
+        return reply if path == "/api/v1/identity/proof" else answer(method, path, *args)
+
+    async def run():
+        with monkeypatch.context() as patch:
+            patch.setattr(station, "answer", unavailable)
+            flow, stopped = await ha.setup(SECOND_IP)
+        assert stopped["type"] == "form" and stopped["step_id"] == "bootstrap_install"
+        assert stopped["errors"] == {"base": "reinstall_identity_unavailable"}
+        assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+        assert ha.registry.reloaded == []
+        _nothing_written(station, files)
+        network.ssh_hosts.clear()
+        result = await ha.step(flow, "bootstrap_install", {})
+        assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+
+    asyncio.run(run())
+    assert network.ssh_hosts and set(network.ssh_hosts) == {SECOND_IP}
+    _assert_keys_only_to(network, SECOND_IP)
+    assert ha.entries == [entry] and (entry.unique_id, station.config()["device"]["stationId"]) == (
+        SHARED_UNIQUE_ID, SHARED,
+    )
+    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
+
+
+def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_path):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SECOND, wifi=SECOND_WIFI)
+    _reflash(station)
+    entry = _entry_with_the_keys(IP)
+    before = (dict(entry.data), dict(entry.options))
+    ha = HA([entry])
+
+    async def run():
+        flow = ha.flow()
+        form = await ha.step(flow, "user", {CONF_AGENT_HOST: SECOND_IP, CONF_AGENT_PORT: PORT, "name": "Hall"})
+        assert form["step_id"] == "agent_missing"
+        return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+
+    assert asyncio.run(run())["type"] == "create_entry"
+    assert (entry.data, entry.options) == before and ha.registry.reloaded == []
+    assert len(ha.entries) == 2 and ha.entries[1].unique_id == SECOND.replace("-", "")
+
+
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_second_station_under_the_shared_id_is_set_up_under_its_own(network, tmp_path, firmware, installs):
     """The first station's entry carries the shared id; the second station is neither refused nor given that entry."""

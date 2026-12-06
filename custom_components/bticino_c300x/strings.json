@@ -784,6 +784,7 @@
       "device_install_failed": "The SSH install failed. Check SSH access and try again.",
       "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
       "device_install_verify_failed": "The installer finished, but the native agent did not answer with the generated access key.",
+      "reinstall_identity_unavailable": "The station's identity could not be verified. No changes were made to the station or its Home Assistant entry. Check that the agent is running, then try again.",
       "invalid_agent_port": "Enter a valid device agent port.",
       "invalid_agent_host": "Enter the device agent host.",
       "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL, or leave it empty.",

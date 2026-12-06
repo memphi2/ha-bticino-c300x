@@ -44,6 +44,7 @@ from .device_profile import QT4_ONDISK, QT5_ONDISK, QT5_RCC, entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import (
+    EntryProofUnavailable,
     async_entry_proven_at,
     async_identity_proven,
     async_ipv4_addresses,
@@ -199,6 +200,7 @@ class StationEntrySteps:
     # The station at the setup's address proved, before the install, that an
     # entry saved under another address is its own.
     _setup_station_has_entry: bool = False
+    _setup_require_missing_config: bool = False
 
     def _setup_reinstall_target(self: Any) -> Any | None:
         """The entry this setup installs the agent for, None for a new setup.
@@ -240,7 +242,11 @@ class StationEntrySteps:
 
         entry = self._setup_reinstall_target()
         if entry is None:
-            return {"c100x_confirmed": self._c100x_confirmed, "new_station_id": not self._setup_station_has_entry}
+            return {
+                "c100x_confirmed": self._c100x_confirmed,
+                "new_station_id": not self._setup_station_has_entry,
+                "require_missing_config": self._setup_require_missing_config,
+            }
         return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
 
     async def _async_find_entry_of_setup_station(self: Any) -> None:
@@ -250,19 +256,31 @@ class StationEntrySteps:
         station proves that entry's identity with the entry's own access key
         (discovery_move). The install then keeps the station id that entry is
         named after, and the entry gets the new keys once the agent runs.
-        Any other station is new to Home Assistant, also one whose earlier
-        agent stored an id an entry carries: its agent makes its own id.
+        A complete reply signed by a different key is not a match. If no
+        usable reply arrives, only a station without an existing agent
+        configuration may be installed.
         """
 
         self._setup_station_has_entry = False
+        self._setup_require_missing_config = False
         if self._setup_reinstall_entry is not None:
             # The install is for the entry at this address already.
             return
         host, port = self._setup_install_endpoint()
         entries = self._async_current_entries()
-        for address in await async_ipv4_addresses(host) if entries else ():
-            if await async_entry_proven_at(self.hass, entries, address, port) is not None:
+        if not entries:
+            return
+        addresses = await async_ipv4_addresses(host)
+        self._setup_require_missing_config = not addresses
+        for address in addresses:
+            try:
+                match = await async_entry_proven_at(self.hass, entries, address, port)
+            except EntryProofUnavailable:
+                self._setup_require_missing_config = True
+                continue
+            if match is not None:
                 self._setup_station_has_entry = True
+                self._setup_require_missing_config = False
                 return
 
     def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:

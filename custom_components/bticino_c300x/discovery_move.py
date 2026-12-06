@@ -259,17 +259,24 @@ def _next_attempt_in(hass: Any, entry_id: str) -> float:
     return max(0.0, last + MOVE_RETRY_SECONDS - monotonic())
 
 
+class EntryProofUnavailable(Exception):
+    """The agent did not return a usable identity reply; its station may already be configured."""
+
+
+def _proof_reply(reply: Any) -> bool:
+    return (
+        isinstance(reply, dict) and reply.get("ok") is True
+        and isinstance(reply.get("id"), str) and bool(reply["id"])
+        and isinstance(reply.get("proof"), str) and _PROOF.fullmatch(reply["proof"]) is not None
+    )
+
+
 def _proves(
     reply: dict[str, Any], unique_id: str, token: str, host: str, port: int, nonce: str,
 ) -> bool:
-    device_id, proof = reply.get("id"), reply.get("proof")
-    if (
-        reply.get("ok") is not True or not isinstance(device_id, str)
-        or not isinstance(proof, str) or not _PROOF.fullmatch(proof)
-        or not discovery_matches_entry(device_id, unique_id)
-    ):
+    if not _proof_reply(reply) or not discovery_matches_entry(reply["id"], unique_id):
         return False
-    return hmac.compare_digest(proof, identity_proof(token, device_id, host, port, nonce))
+    return hmac.compare_digest(reply["proof"], identity_proof(token, reply["id"], host, port, nonce))
 
 
 async def async_ipv4_addresses(host: str) -> list[str]:
@@ -317,8 +324,8 @@ async def async_identity_proven(
 async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> Any | None:
     """The entry whose station answers at IPv4 host:port, None when none is proven.
 
-    One proof request, checked against the identity and the access key of
-    each entry named after its station; the request carries no key.
+    No eligible entries or a complete reply matching none returns None.
+    An unavailable or malformed reply raises EntryProofUnavailable instead.
     """
     keys = {
         entry.entry_id: token for entry in entries
@@ -329,8 +336,8 @@ async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: 
         return None
     nonce = secrets.token_hex(32)
     status, reply = await _async_request_proof(hass, host, port, nonce)
-    if status != 200 or not isinstance(reply, dict):
-        return None
+    if status != 200 or not _proof_reply(reply):
+        raise EntryProofUnavailable
     return next((
         entry for entry in entries
         if entry.entry_id in keys and _proves(reply, str(entry.unique_id), keys[entry.entry_id], host, port, nonce)

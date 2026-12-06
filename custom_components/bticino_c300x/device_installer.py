@@ -199,6 +199,8 @@ class C300XDeviceInstallRequest:
     # station's Wi-Fi address. An install for an entry leaves this off: the
     # station keeps the id the entry is named after.
     new_station_id: bool = False
+    # With an inconclusive identity lookup, bootstrap only a station without an agent config.
+    require_missing_config: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,6 +353,8 @@ def _install_device_agent_sync(
     keys_written = False
     try:
         existing = _read_remote_config_sync(client, config_path)
+        if request.require_missing_config and existing is not None:
+            raise C300XDeviceInstallError("reinstall_identity_unavailable")
         kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
         # A required station is checked also without a name: nothing proves it then.
         if request.station_id or request.require_station:

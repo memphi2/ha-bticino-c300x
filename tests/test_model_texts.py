@@ -455,6 +455,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/abort/address_of_another_station",
     "config/abort/reinstall_ssh_unreachable",
     "config/abort/reinstall_station_unreadable",
+    "config/error/reinstall_identity_unavailable",
     # The entry that setup installs for was removed while it ran (3.1.0).
     "config/abort/reinstall_entry_removed",
     # The agent_missing form of a setup at the address of an entry names that entry (3.1.0).

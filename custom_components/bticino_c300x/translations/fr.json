@@ -784,6 +784,7 @@
       "device_install_failed": "L'installation SSH a échoué. Vérifiez l'accès SSH et réessayez.",
       "device_display_timeout": "Les fichiers de l'écran n'ont pas été écrits dans le délai imparti ; l'appareil a reçu l'ordre de remettre les fichiers précédents. Vérifiez que l'écran fonctionne et réessayez.",
       "device_install_verify_failed": "L'installation est terminée, mais l'agent natif ne répond pas avec la clé d'accès générée.",
+      "reinstall_identity_unavailable": "L’identité de la station n’a pas pu être confirmée. Ni la station ni son entrée dans Home Assistant n’ont été modifiées. Vérifiez que l’agent fonctionne, puis réessayez.",
       "invalid_agent_port": "Saisissez un port valide pour l'agent appareil.",
       "invalid_agent_host": "Saisissez l'hôte de l'agent appareil.",
       "invalid_callback_base_url": "Saisir une URL de base HTTP ou HTTPS de Home Assistant accessible, ou laisser vide.",

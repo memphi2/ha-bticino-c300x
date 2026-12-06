@@ -114,8 +114,17 @@ static void initial_state(int newer_idle)
 static void replace_with_pager(void)
 {
     c300x_call_hub_frame(&hub, EXTERNAL_END);
-    c300x_call_hub_frame(&hub, "*8*1#14#2#125*4##");
+    c300x_call_hub_frame(&hub, "*8*1#14#2#21*4##");
     assert(!strcmp(hub.intercom.kind, "pager"));
+}
+
+static void foreign_open_does_not_grant_hangup(void)
+{
+    c300x_call_hub_frame(&hub, "*8*1#7#2#125*13##");
+    c300x_call_hub_frame(&hub, "*8*9#7#2*14##");
+    assert(!intercom_events && !c300x_call_hub_busy(&hub));
+    assert(dispatch(11, "POST", HANGUP) == 409 && strstr(body, "no_intercom_call"));
+    assert(!bus.worker.running);
 }
 
 static void end_pager(int fd)
@@ -158,7 +167,7 @@ static void hangup_behind_waiter(void)
     /* Worker is free, but an older request is next. Hangup must neither
      * overtake that request nor wait to end whichever call is live later. */
     assert(c300x_request_queue_add(&queue, &bus.worker, 12));
-    c300x_call_hub_frame(&hub, "*8*1#14#2#125*4##");
+    c300x_call_hub_frame(&hub, "*8*1#14#2#21*4##");
     assert(dispatch(11, "POST", HANGUP) == 502 && strstr(body, "openwebnet_busy"));
     assert(queue.count == 1 && c300x_request_queue_remove(&queue, &bus.worker, 12));
     end_pager(11);
@@ -204,6 +213,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "hangup_behind_waiter")) hangup_behind_waiter();
     else if (!strcmp(argv[1], "hangup_during_start")) hangup_during_start();
     else if (!strcmp(argv[1], "hangup_door_priority")) hangup_door_priority();
+    else if (!strcmp(argv[1], "foreign_open_does_not_grant_hangup")) foreign_open_does_not_grant_hangup();
     else assert(0);
     assert(!bus.worker.running && bus.worker.owner_fd == C300X_REQUEST_WORKER_FREE && !queue.count);
     c300x_openwebnet_async_close(&bus);

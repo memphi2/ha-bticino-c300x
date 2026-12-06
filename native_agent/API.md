@@ -2582,11 +2582,16 @@ front and another where as target; every other `aswm` frame is dropped,
 except at the own where `125`.
 A station at address `25` has the own where `125`, the placeholder of an
 incoming internal, external or general call: there a start frame with `125`
-in front, on `aswm` or on `OPEN`, can be either, so it is held. The
-station's call state tells: `5` makes it the station's own call, `1` or `2`
-an incoming one, started only when the frame also came on `OPEN`. A frame
-that comes before the state waits for it up to 5 s; a state `5` after that
-starts the call with `kind` and `peer` `null`, as without a frame.
+in front and another target can also be the station's outgoing call, so
+the agent waits for the call state. State `5` may identify an outgoing
+call to that target. States `1` or `2` confirm an incoming call only for
+an eligible destination observed on `OPEN`, never another station's unicast.
+A frame waits for the state for up to 5 s. An `aswm` echo does not extend
+the incoming `OPEN` window. Without a fresh start frame, state `5` starts
+the call with `kind` and `peer` `null`.
+Incoming starts require the stock placeholder (`125` for kinds `6` and
+`7`, `21` for pager) and the exact local where, or target `4` for a general
+call or pager. Without a known local where only the latter can be identified.
 `*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
 Assistant call: without a live intercom call they mean nothing. An answer
 frame of an incoming call can also be another unit at the same address

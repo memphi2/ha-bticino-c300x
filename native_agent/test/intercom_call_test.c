@@ -344,6 +344,71 @@ static void gui_channel(void)
 static void bus_at_25(const char *frame, long long now) { c300x_intercom_frame(&intercom, frame, 0, PLACEHOLDER_OWN, now); }
 static void gui_at_25(const char *frame, long long now) { c300x_intercom_frame(&intercom, frame, 1, PLACEHOLDER_OWN, now); }
 
+static void no_incoming(const char *frame, const char *own)
+{
+    reset();
+    c300x_intercom_frame(&intercom, frame, 0, own, 100);
+    state(1, 200);
+    state(2, 300);
+    bus("*8*9#6#2*18##", 400);
+    assert(event_count == 0 && intercom.phase == C300X_INTERCOM_NONE);
+}
+
+static void foreign_open_target(void)
+{
+    no_incoming("*8*1#6#2#125*12##", OWN);
+    no_incoming("*8*1#7#2#125*11#2##", OWN);
+    no_incoming("*8*1#14#2#21*40##", OWN);
+}
+
+static void wrong_open_placeholder(void)
+{
+    no_incoming("*8*1#6#2#12*11##", OWN);
+    no_incoming("*8*1#7#2#21*11##", OWN);
+    no_incoming("*8*1#14#2#125*4##", OWN);
+    no_incoming("*8*1#6#2#21*4##", OWN);
+}
+
+static void external_is_not_collective(void)
+{
+    no_incoming("*8*1#7#2#125*4##", OWN);
+}
+
+static void own_where_unavailable(void)
+{
+    no_incoming("*8*1#6#2#125*11##", NULL);
+    no_incoming("*8*1#7#2#125*12##", "");
+    c300x_intercom_frame(&intercom, "*8*1#6#2#125*4##", 0, NULL, 500);
+    assert(event_count == 1 && !intercom.outgoing && !strcmp(intercom.kind, "general"));
+    reset();
+    c300x_intercom_frame(&intercom, "*8*1#14#2#21*4##", 0, "", 100);
+    assert(event_count == 1 && !intercom.outgoing && !strcmp(intercom.kind, "pager"));
+}
+
+static void foreign_unicast_at_25(void)
+{
+    for (int code = 1; code <= 2; code++) {
+        no_incoming("*8*1#6#2#125*12##", PLACEHOLDER_OWN);
+        reset();
+        state(code, 1);
+        bus_at_25("*8*1#7#2#125*12##", 2);
+        assert(event_count == 0);
+        /* A previous OPEN to everyone must not license a different held ASWM frame. */
+        reset();
+        bus_at_25("*8*1#6#2#125*4##", 1);
+        gui_at_25("*8*1#6#2#125*12##", 2);
+        state(code, 3);
+        assert(event_count == 0);
+    }
+    reset();
+    bus_at_25("*8*1#7#2#125*12##", 5);
+    state(5, 6);
+    assert(event_count == 1 && intercom.outgoing && !strcmp(intercom.peer, "12"));
+    reset();
+    bus_at_25("*8*1#6#2#125*125##", 8);
+    assert(event_count == 1 && !intercom.outgoing);
+}
+
 static void own_where_is_placeholder(void)
 {
     /* The station at 13 calls every unit; this station answers. */
@@ -391,6 +456,28 @@ static void own_where_is_placeholder(void)
     gui_at_25("*8*1#6#2#125*12##", 100000);
     state(5, 100000 + C300X_INTERCOM_HOLD_MS + 1);
     expect(14, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":6,\"answered\":false,\"update\":false}");
+}
+
+static void held_open_age_at_25(void)
+{
+    const char *general = "*8*1#6#2#125*4##";
+    for (int code = 1; code <= 2; code++) {
+        reset();
+        bus_at_25(general, 100);
+        gui_at_25(general, 4500);
+        state(code, 5101);
+        assert(event_count == 0);
+        reset();
+        bus_at_25(general, 100);
+        gui_at_25(general, 4500);
+        state(code, 5100);
+        assert(event_count == 1 && !intercom.outgoing);
+    }
+    reset();
+    bus_at_25(general, 100);
+    gui_at_25(general, 4500);
+    state(5, 5101);
+    assert(event_count == 1 && intercom.outgoing && !strcmp(intercom.kind, "general"));
 }
 
 /* A lost end frame and a lost idle state do not leave the call open. */
@@ -441,6 +528,12 @@ int main(int argc, char **argv)
         {"timeout_and_json", timeout_and_json},
         {"outgoing_external", outgoing_external},
         {"own_where_is_placeholder", own_where_is_placeholder},
+        {"foreign_open_target", foreign_open_target},
+        {"wrong_open_placeholder", wrong_open_placeholder},
+        {"external_is_not_collective", external_is_not_collective},
+        {"own_where_unavailable", own_where_unavailable},
+        {"foreign_unicast_at_25", foreign_unicast_at_25},
+        {"held_open_age_at_25", held_open_age_at_25},
     };
 
     for (size_t index = 0; argc == 2 && index < sizeof(cases) / sizeof(cases[0]); index++) {

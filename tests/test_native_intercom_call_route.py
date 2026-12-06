@@ -333,7 +333,7 @@ def test_no_hangup_without_a_live_intercom_call(station: Station) -> None:
     ("*8*1#6#2#125*11##", "internal", "*8*3#6#2*411##"),
     ("*8*1#6#2#125*4##", "general", "*8*3#6#2*411##"),
     ("*8*1#7#2#125*11##", "external", "*8*3#7#2*411##"),
-    ("*8*1#14#2#125*4##", "pager", "*8*3#14#2*411##"),
+    ("*8*1#14#2#21*4##", "pager", "*8*3#14#2*411##"),
     # The station placed a call without the display's frame: state 5 alone.
     ("*#8**35*5*0*0##", None, "*8*3#6#2*411##"),
 ], ids=["internal", "general", "external", "pager", "state-5"])
@@ -433,5 +433,6 @@ def test_replacement_during_bus_handshake_gets_no_end_frame(
 
 @pytest.mark.parametrize("station", [""], indirect=True, ids=["none"])
 def test_no_hangup_without_the_stations_own_where(station: Station) -> None:
-    station.frames("*8*1#6#2#125*11##", phase="ringing")
+    # A legitimate collective start is still observable without the local where.
+    station.frames("*8*1#6#2#125*4##", phase="ringing")
     assert station.hangup(503) == ({"ok": False, "error": "own_where_unknown"}, [])

@@ -99,33 +99,30 @@ static const char *target_peer(const char *target)
 }
 
 /* The start frame: outgoing when this station's own where calls another.
- * At the own where 125 an incoming call to every unit reads the same: the
- * call state tells, and before it comes the frame waits for it. */
+ * Where an incoming call reads the same, the call state tells, and before
+ * it comes the frame waits for it (intercom_address.h). */
 static void start_frame(struct c300x_intercom *intercom, const struct c300x_intercom_bus_frame *frame, int gui, const char *own,
                         long long now)
 {
-    int outgoing = own != NULL && own[0] != '\0' && strcmp(frame->head, own) == 0 && strcmp(frame->tail, own) != 0;
+    int code = intercom->station_code, own_call = c300x_intercom_own_start(frame, own, gui);
+    int outgoing = own_call > 0 || (own_call < 0 && code == 5);
     const char *kind = c300x_intercom_call_kind(frame);
     int incoming = c300x_intercom_incoming_target(frame, own);
-    int code = intercom->station_code;
 
     if (frame->mode != 2 || frame->head[0] == '\0') {
         return;
     }
-    if (outgoing && code != 5 && c300x_intercom_placeholder(frame)) {
-        outgoing = 0;
-        if (code != 1 && code != 2 && !live(intercom)) {
-            /* ASWM can name an outgoing call but cannot extend the incoming OPEN evidence. */
-            if (!gui) {
-                intercom->held_open_until_ms = incoming ? now + C300X_INTERCOM_HOLD_MS : 0;
-            } else if (kind != intercom->held_kind || strcmp(frame->tail, intercom->held_target)) {
-                intercom->held_open_until_ms = 0;
-            }
-            intercom->held_kind = kind;
-            c300x_copy_string(intercom->held_target, sizeof(intercom->held_target), frame->tail);
-            intercom->held_ms = now;
-            return;
+    if (own_call < 0 && code != 5 && code != 1 && code != 2 && !live(intercom)) {
+        /* ASWM can name an outgoing call but cannot extend the incoming OPEN evidence. */
+        if (!gui) {
+            intercom->held_open_until_ms = incoming ? now + C300X_INTERCOM_HOLD_MS : 0;
+        } else if (kind != intercom->held_kind || strcmp(frame->tail, intercom->held_target)) {
+            intercom->held_open_until_ms = 0;
         }
+        intercom->held_kind = kind;
+        c300x_copy_string(intercom->held_target, sizeof(intercom->held_target), frame->tail);
+        intercom->held_ms = now;
+        return;
     }
     if (!outgoing && (gui || !incoming)) {
         return;

@@ -18,6 +18,10 @@
  * that frame state 5 alone starts it. A station whose own where is the
  * placeholder (125, address 25) reads the direction from its call state:
  * 5 calling, 1 or 2 ringing here; a start frame before it waits for it.
+ * Two stations at one address (both ring for the door) call each other with
+ * *8*1#6#2#<own>*<own>##: the caller has it on aswm only and then state 5,
+ * the called station on aswm and OPEN with state 1. The answer frame of the
+ * other station names the own where then.
  * Answer: *8*2#<kind>#<mt>*<where>## or call state 6. End: *8*3#<kind>#..
  * or the station idle after it was not. A unit on the public riser (an
  * external intercom) has the where 1N#2; the peer keeps the #2.

@@ -29,6 +29,7 @@ struct c300x_call_hub {
     struct c300x_calls calls;
     struct c300x_intercom intercom; /* the station's intercom call, never in calls */
     struct c300x_openwebnet_guard hangup_guard;
+    struct c300x_openwebnet_guard dial_guard; /* idle query and dial share one worker owner */
     struct c300x_outdoor_units units;
     struct c300x_camera_catalog camera_catalog;
     int camera_view;
@@ -50,11 +51,7 @@ struct c300x_call_hub {
     int ring_media_read;
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
-    /* The intercom call of the call route (http_intercom.c): its command
-     * while the request of client intercom_fd waits for the answer, and when
-     * one was sent last. */
-    int intercom_fd;
-    char intercom_frame[48];
+    /* Reply metadata for the request that owns the command worker. */
     char intercom_peer[8];   /* empty for every unit (general, pager) */
     const char *intercom_kind;
     long long intercom_sent_ms;

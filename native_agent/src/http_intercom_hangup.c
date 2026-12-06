@@ -20,19 +20,19 @@ static void refuse(int client_fd, int status, const char *reason, const char *er
     c300x_http_send_json(client_fd, status, reason, body);
 }
 
-static void send_hangup(int client_fd, const struct c300x_call_hub *hub, const char *frame,
-                        struct c300x_openwebnet_scope scope)
+int c300x_http_intercom_command(int client_fd, const struct c300x_call_hub *hub, const char *frame,
+                                struct c300x_openwebnet_scope scope, const char *revoked)
 {
     char reply[C300X_MAX_FRAME_LEN], error[C300X_MAX_ERROR_LEN];
     char error_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ERROR_LEN)], body[sizeof(error_json) + 32];
 
     if (!c300x_openwebnet_send_scoped(hub->config, scope, frame, reply, sizeof(reply), error, sizeof(error))) {
         if (c300x_openwebnet_deferred()) {
-            return;
+            return 0;
         }
         if (!strcmp(error, "call_not_current")) {
-            refuse(client_fd, 409, "Conflict", "call_not_current");
-            return;
+            refuse(client_fd, 409, "Conflict", revoked);
+            return 0;
         }
     } else {
         c300x_copy_string(error, sizeof(error), strcmp(reply, "*#*1##") == 0 ? "" : "command_refused");
@@ -41,8 +41,16 @@ static void send_hangup(int client_fd, const struct c300x_call_hub *hub, const c
         snprintf(body, sizeof(body), "{\"ok\":false,\"error\":%s}\n",
                  c300x_json_string(error, error_json, sizeof(error_json)));
         c300x_http_send_json(client_fd, 502, "Bad Gateway", body);
-        return;
+        return 0;
     }
+    return 1;
+}
+
+static void send_hangup(int client_fd, const struct c300x_call_hub *hub, const char *frame,
+                        struct c300x_openwebnet_scope scope)
+{
+    char body[96];
+    if (!c300x_http_intercom_command(client_fd, hub, frame, scope, "call_not_current")) return;
     const char *kind = hub->intercom_kind;
     snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":%s%s%s}\n", kind ? "\"" : "", kind ? kind : "null",
              kind ? "\"" : "");
@@ -53,7 +61,7 @@ void c300x_http_intercom_hangup(int client_fd, const struct c300x_call_routes *r
 {
     struct c300x_call_hub *hub = routes->hub;
     const struct c300x_openwebnet_async *bus = routes->openwebnet;
-    char own[C300X_UNIT_WHERE_LEN], frame[sizeof(hub->intercom_frame)];
+    char own[C300X_UNIT_WHERE_LEN], frame[C300X_INTERCOM_COMMAND_LEN];
 
     /* The worker retains this request's only command until completion or abandonment. */
     if (bus && c300x_openwebnet_async_owns(bus)) {

@@ -2147,7 +2147,7 @@
       "message": "El videoportero no tiene ninguna llamada de intercomunicación que colgar."
     },
     "intercom_hangup_busy": {
-      "message": "El videoportero está en una llamada de puerta o muestra una cámara; este botón solo termina llamadas de intercomunicación."
+      "message": "El videoportero está ocupado con una llamada de puerta, la vista de una cámara u otra solicitud en el bus. No se ha enviado la orden de colgar."
     },
     "intercom_hangup_failed": {
       "message": "El {model} no ha podido terminar la llamada de intercomunicación: no se pudo contactar con el agente o el bus no aceptó el comando."

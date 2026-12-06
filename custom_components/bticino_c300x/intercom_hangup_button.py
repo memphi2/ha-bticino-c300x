@@ -50,10 +50,13 @@ class C300XIntercomHangupButton(C300XEntity, ButtonEntity):
 
         try:
             await self._entry.runtime_data.api.async_intercom_hangup()
-        except C300XStationBusyError as err:
-            raise home_assistant_error("intercom_hangup_busy", entry=self._entry) from err
         except C300XAgentApiConnectionError as err:
-            key = _REFUSALS.get(err.agent_state or "", "intercom_hangup_failed")
+            if isinstance(err, C300XStationBusyError) or (
+                err.http_status == 502 and err.agent_state == "openwebnet_busy"
+            ):
+                key = "intercom_hangup_busy"
+            else:
+                key = _REFUSALS.get(err.agent_state or "", "intercom_hangup_failed")
             raise home_assistant_error(key, entry=self._entry) from err
         except C300XAgentApiError as err:
             raise home_assistant_error("intercom_hangup_failed", entry=self._entry) from err

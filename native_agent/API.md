@@ -2690,6 +2690,7 @@ Errors:
 | 409 | `no_intercom_call` | the agent follows no live intercom call (none, or it ended) |
 | 409 | `station_busy` | a door ring or a view is live |
 | 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
+| 502 | `openwebnet_busy` | another bus request is running or waiting; this hang-up was neither sent nor queued |
 | 502 | `command_refused` | the station answered the command with `*#*0##` |
 | 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
 

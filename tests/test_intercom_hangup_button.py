@@ -105,6 +105,31 @@ def test_a_refusal_raises_its_translated_error(error: Exception, key: str) -> No
     assert raised.value.__cause__ is error
 
 
+@pytest.mark.parametrize(("status", "code", "key"), [
+    (502, "openwebnet_busy", "intercom_hangup_busy"),
+    (502, "command_refused", "intercom_hangup_failed"),
+    (502, "openwebnet_command_timeout", "intercom_hangup_failed"),
+    (500, "openwebnet_busy", "intercom_hangup_failed"),
+])
+def test_hangup_reports_the_bus_refusal_without_retry(status: int, code: str, key: str) -> None:
+    [button] = _buttons({"intercom_calls": HANGUP})
+    session = _QueuedSession([(status, json.dumps({"ok": False, "error": code}))])
+    button._entry.runtime_data.api = C300XAgentApi(
+        session, "http://agent.local:8080", "agent-token"  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(HomeAssistantError) as raised:
+        asyncio.run(button.async_press())
+
+    [request] = session.requests
+    assert request["args"] == ("POST", "http://agent.local:8080/api/v1/intercom/actions/hangup")
+    assert request["kwargs"]["json"] == {}
+    cause = raised.value.__cause__
+    assert isinstance(cause, C300XAgentApiConnectionError)
+    assert (cause.http_status, cause.agent_state) == (status, code)
+    assert (raised.value.translation_domain, raised.value.translation_key) == (DOMAIN, key)
+
+
 def test_the_client_posts_the_hangup_and_maps_the_refusals() -> None:
     session = _QueuedSession([(200, '{"ok":true,"kind":"internal"}')])
     api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]

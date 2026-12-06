@@ -2147,7 +2147,7 @@
       "message": "La station n'a aucun appel intercom à raccrocher."
     },
     "intercom_hangup_busy": {
-      "message": "La station est en appel de porte ou affiche une caméra ; ce bouton ne termine que les appels intercom."
+      "message": "La station est occupée par un appel du poste extérieur, l'affichage d'une caméra ou une autre requête sur le bus. La commande de raccrochage n'a pas été envoyée."
     },
     "intercom_hangup_failed": {
       "message": "Le {model} n'a pas pu terminer l'appel intercom : l'agent n'était pas joignable ou le bus n'a pas accepté la commande."

@@ -2147,7 +2147,7 @@
       "message": "Die Station hat keinen Intercom-Ruf, der aufgelegt werden kann."
     },
     "intercom_hangup_busy": {
-      "message": "Die Station ist in einem Türruf oder zeigt eine Kamera; diese Taste beendet nur Intercom-Rufe."
+      "message": "Die Station ist mit einem Türruf, einer Kameraansicht oder einer anderen Busanfrage beschäftigt. Der Befehl zum Auflegen wurde nicht gesendet."
     },
     "intercom_hangup_failed": {
       "message": "Der {model} konnte den Intercom-Ruf nicht beenden: Der Agent war nicht erreichbar oder der Bus hat den Befehl nicht angenommen."

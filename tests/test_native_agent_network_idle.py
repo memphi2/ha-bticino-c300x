@@ -69,7 +69,12 @@ def test_mdns_restart_changes_only_service_txt(tmp_path: Path) -> None:
 int main(int argc, char **argv)
 {
     unsigned char packet[1024];
-    const struct c300x_config config = {.api_port = 8091};
+    const struct c300x_config config = {
+        .api_port = 8091,
+        .api_token = "private-api-token",
+        .api_file_token = "private-api-file-token",
+        .maintenance_admin_token = "private-maintenance-token",
+    };
     if (argc != 2) return 1;
     int length = mdns_build_response(&config, argv[1], "c300x-0123456789ab", packet, sizeof(packet), 120);
     return length > 0 && fwrite(packet, 1, (size_t)length, stdout) == (size_t)length ? 0 : 1;
@@ -80,6 +85,8 @@ int main(int argc, char **argv)
 
     def records(instance: str):
         packet = subprocess.check_output([binary, instance], timeout=5)
+        for secret in (b"private-api-token", b"private-api-file-token", b"private-maintenance-token"):
+            assert secret not in packet
         incoming = DNSIncoming(packet)
         assert incoming.valid
         return incoming.answers()
@@ -94,6 +101,7 @@ int main(int argc, char **argv)
     ]
     before, = [record for record in first if isinstance(record, DNSText)]
     after, = [record for record in second if isinstance(record, DNSText)]
+    assert b"id=c300x-0123456789ab" in before.text
     assert before != after  # A non-identical cached TXT record yields Updated.
     assert before.text.replace(b"instance=" + b"1" * 32, b"instance=" + b"2" * 32) == after.text
 

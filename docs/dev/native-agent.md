@@ -194,7 +194,10 @@ Token-based maintenance keeps working when noAuth maintenance is off.
 The optional mDNS responder (`mdns.enabled`, HA mDNS maintenance switch)
 advertises `_bticino-c300x-agent._tcp.local` (C300X) or
 `_bticino-c100x-agent._tcp.local` (C100X) with the station id as TXT `id` and
-host name. The station id is `c300x-` and the MAC address of `wlan0`, made at
+host name. This ID is public on the local link for discovery; it is not an
+authentication credential. The announcement does not contain API or
+maintenance tokens. Disable mDNS if local discovery is not wanted.
+The station id is `c300x-` and the MAC address of `wlan0`, made at
 the agent's first start and kept in the config (`device.stationId`); `usb0`
 carries the same address on every station and `eth0` a random one, so no
 other interface stands in, and a first start without a usable `wlan0` address

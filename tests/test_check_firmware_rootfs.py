@@ -129,6 +129,16 @@ def test_links_never_leave_the_root_file_system(tmp_path: Path) -> None:
     assert checker.resolve(root, "alias/libm.so.6") == root / "real/libm.so.6"
 
 
+def test_candidate_must_include_the_dashboard_touch_tls_runtime(tmp_path: Path) -> None:
+    checker = _load()
+    baseline = _rootfs(tmp_path / "a", checker)
+    candidate = _rootfs(tmp_path / "b", checker)
+    library = "usr/lib/libgnutls.so.30"
+    (candidate / library).unlink(missing_ok=True)
+    failures, _ = checker.compare(baseline, candidate, {ROUTING_SHA})
+    assert failures == [f"candidate lacks {library}"]
+
+
 def test_a_tool_whose_link_target_is_absent_counts_as_missing(tmp_path: Path) -> None:
     checker = _load()
     baseline = _rootfs(tmp_path / "a", checker)

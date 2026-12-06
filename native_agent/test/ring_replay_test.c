@@ -4627,6 +4627,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (!strncmp(argv[1], "scoped_neg_first_audio_", 23)) scoped_neg_first_audio(!strcmp(argv[1], "scoped_neg_first_audio_declined"));
+    else if (!strcmp(argv[1], "scoped_neg_late_listener")) scoped_neg_late_listener();
+    else if (!strcmp(argv[1], "scoped_neg_late_camera")) scoped_neg_late_camera();
     else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
     else if (strcmp(argv[1], "scoped_audio_unit_camera") == 0) scoped_audio_unit_camera();
     else if (strcmp(argv[1], "audio_unit_other_indoor") == 0) audio_unit_other_indoor();

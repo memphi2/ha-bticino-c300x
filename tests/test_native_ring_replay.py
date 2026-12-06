@@ -39,6 +39,7 @@ CASES = {
     "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
     "scoped_bad_video_key": 1,
     "scoped_neg_first_audio_declined": 1, "scoped_neg_first_audio_accepted": 1,
+    "scoped_neg_late_listener": 1, "scoped_neg_late_camera": 1,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
@@ -157,10 +158,11 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'
                                        '<ist where="1" descr="Atrio"/><ist where="3" descr="Scala A"/></obj></archive>')
         # The station itself at 112 (dev 1, address 12), as in its view frames.
+        default = 3 if case == "scoped_neg_late_listener" else 0
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><dev>1</dev><address>12</address>"
-                                       "<p_default><dev>2</dev><address>0</address></p_default>"
+                                       f"<p_default><dev>2</dev><address>{default}</address></p_default>"
                                        "</communication></vdes></setup></configuratore>")
-        if case == "scoped_audio_unit_camera":
+        if case in {"scoped_audio_unit_camera", "scoped_neg_late_camera"}:
             (cwd / "outdoor-units-media").write_text("23 0\n")
     if case in {"ring_audio_invite", "ring_video_invite"}:
         # The same units; this station's default unit is 23, without a camera.

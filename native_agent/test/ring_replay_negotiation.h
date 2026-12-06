@@ -41,3 +41,55 @@ static void scoped_neg_first_audio(bool declines) {
     close(fd);
     wait_byes(1);
 }
+
+/* A station or same-unit listener arriving after the SIP answer inherits
+ * the dialog's receive tracks, but never its owner's microphone. */
+static void scoped_neg_late_listener(void) {
+    const char *unit = "/outdoor-units/23/video";
+    atomic_store(&station_busy, 0);
+    atomic_store(&decline_video, 1);
+    int clients[3] = {rtsp_open(), -1, -1};
+    join_play(clients[0], unit, false);
+    const char *paths[] = {unit, "/doorbell"};
+    for (int i = 0; i < 2; ++i) {
+        int fd = clients[i + 1] = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", paths[i], "") == 200);
+        assert(strstr(rtsp_response, "a=control:streamid=0\r\n") && !strstr(rtsp_response, "m=video ")
+               && !strstr(rtsp_response, "streamid=2") && !strstr(rtsp_response, "sendonly"));
+        assert(neg_setup(fd, paths[i], 1, 2) == 461 && neg_setup(fd, paths[i], 2, 4) == 461);
+        assert(neg_setup(fd, paths[i], 0, 0) == 200);
+        assert(rtsp_request(fd, "PLAY", paths[i], "") == 200 && strstr(rtsp_response, "/streamid=0;"));
+        rtsp_playing(fd, paths[i]);
+    }
+    expect_audio_run(clients, 3, 0x62, 3);
+    close(clients[1]);
+    wait_disconnects(1);
+    int video = rtsp_open();
+    assert(rtsp_request(video, "DESCRIBE", "/doorbell-video", "") == 453);
+    assert(strstr(rtsp_response, "X-C300X-Refusal: incompatible_path"));
+    close(video);
+    close(clients[0]);
+    wait_byes(1);
+    unsigned char byte;
+    assert(recv(clients[2], &byte, 1, 0) == 0);
+    close(clients[2]);
+}
+
+/* The reverse case: the first client's SDP was audio only, but SIP accepted
+ * video. A late listener can select it without sending it to the owner. */
+static void scoped_neg_late_camera(void) {
+    const char *unit = "/outdoor-units/23/video";
+    atomic_store(&station_busy, 0);
+    int clients[] = {rtsp_open(), -1};
+    assert(rtsp_request(clients[0], "DESCRIBE", unit, "") == 200 && !strstr(rtsp_response, "m=video "));
+    assert(neg_setup(clients[0], unit, 0, 0) == 200 && rtsp_request(clients[0], "PLAY", unit, "") == 200);
+    rtsp_playing(clients[0], unit);
+    clients[1] = rtsp_open();
+    join_play(clients[1], unit, true);
+    send_video_payload(atomic_load(&scoped_port), 98, 2, (const unsigned char[]){0x65, 0x23}, 2, false);
+    expect_video(clients[1], 0x23);
+    expect_audio_run(clients, 2, 0x67, 2);
+    close(clients[0]);
+    wait_byes(1);
+    close(clients[1]);
+}

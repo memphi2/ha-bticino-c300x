@@ -15,9 +15,11 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import issue_registry as ir
 
 from custom_components.bticino_c300x.config_flow_tiles import (
     tile_field_errors,
@@ -53,7 +55,7 @@ from custom_components.bticino_c300x.live_cameras import (
     async_sync_live_cameras,
     configured_live_cameras,
 )
-from tests.test_config_flow_helpers import _options_flow
+from tests.test_config_flow_helpers import _options_flow as _base_options_flow
 
 ROOT = Path(__file__).resolve().parents[1]
 STREAM = "rtsp://viewer:s3cr3t-pass@192.0.2.30:8554/dashboard"
@@ -118,6 +120,13 @@ def _entry(capabilities: Any = None, **options: Any) -> SimpleNamespace:
             display_image_base_url="http://192.0.2.10:8123",
         ),
     )
+
+
+def _options_flow(entry: Any) -> Any:
+    flow = _base_options_flow(entry)
+    # HA caches the issue registry per (hashable) HomeAssistant instance.
+    flow.hass = Mock(**vars(flow.hass), data={ir.DATA_REGISTRY: Mock()})
+    return flow
 
 
 def _step(flow: Any, step_id: str, user_input: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -386,3 +395,14 @@ def test_every_language_has_page_0_its_fields_and_the_errors():
             assert "8" in texts[flow]["error"]["too_many_live_streams"], path.name
         assert " 0" in texts["options"]["error"]["ha_dashboard_address_missing"], path.name
     assert len(labels) == 5
+
+def test_touch_repair_is_cleared_only_after_an_actual_page_save():
+    entry = _entry()
+    flow = _options_flow(entry)
+    _step(flow, "dashboard_page_list")
+    _step(flow, "ha_dashboard_page")
+    registry = flow.hass.data[ir.DATA_REGISTRY]
+    assert _step(flow, "ha_dashboard_page", {**ON, "touch_url": TOUCH})["errors"]
+    registry.async_delete.assert_not_called()
+    assert _step(flow, "ha_dashboard_page", ON)["type"] == "menu"
+    registry.async_delete.assert_called_once()

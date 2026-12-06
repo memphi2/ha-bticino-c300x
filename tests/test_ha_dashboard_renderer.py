@@ -20,8 +20,7 @@ from homeassistant.components import network
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE
-from tests.test_config_flow_helpers import _options_flow
-from tests.test_ha_dashboard_page import ON, _entry, _shown, _step
+from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _step
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "a0d7b954_c300x_dashboard"

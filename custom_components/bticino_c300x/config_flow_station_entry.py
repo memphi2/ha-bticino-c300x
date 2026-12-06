@@ -1,33 +1,21 @@
-"""A setup whose agent install serves a station that already has an entry.
-
-The keys of an installed agent exist only in the entry that installed it. A
-setup that installs the agent again writes new keys, and which station it
-reached is known only after the install: the duplicate check before it can
-only compare addresses. When the station belongs to an existing entry, for
-example one saved under an older address or a host name, that entry gets the
-new keys and the address the setup used and is reloaded. No second entry is
-created and no keys are lost.
-
-A station set up as new gets a new station id from its agent. Whether the
-station has an entry is therefore asked before the install too: a station
-that proves an entry's identity with that entry's key keeps its id.
-"""
+"""Hand setup credentials to the entry identified by the SSH installer."""
 
 from __future__ import annotations
 
+import asyncio
 import secrets
-from collections.abc import Iterable
+from collections.abc import Callable, Coroutine, Iterable
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 
-from . import config_flow_agent
-from .api_errors import C300XAgentApiError
 from .capabilities import entry_device_ui_configured
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_identity import (
+    entry_identity_connection,
     entry_uses_manual_setup_unique_id,
     stable_unique_id_from_setup_data,
 )
@@ -40,20 +28,22 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
+from .device_installer import C300XDeviceInstallError, C300XDeviceInstallResult
 from .device_profile import QT4_ONDISK, QT5_ONDISK, QT5_RCC, entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
-from .discovery_move import (
-    EntryProofUnavailable,
-    StationEntryProof,
-    async_entry_proven_at,
-    async_identity_proven,
-    async_ipv4_addresses,
-)
+from .discovery_move import async_identity_proven, async_ipv4_addresses
 from .entry_config import entry_config_value
 from .factory_login import login_model
+from .install_identity import (
+    CONF_STATION_WLAN_ID,
+    InstallBinding,
+    InstallIntent,
+    InstallOwner,
+    install_intent,
+)
 from .reinstall_dashboard_touch import async_restore_touch
-from .station_identity import STATION_UNREADABLE, WRONG_STATION, agent_station_id
+from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
@@ -78,25 +68,10 @@ async def async_station_entry(
     unique_id: str | None,
     connection: dict[str, Any],
 ) -> Any | None:
-    """Return the existing entry of the station that holds the keys of ``connection``.
-
-    An entry under the station's identity is it. An entry under an address
-    based identity (an older release) is it when its own address, resolved
-    to IPv4, proves that identity with the keys just written, and so does the
-    address of this setup, which the entry gets with what it keeps (a
-    maintenance key the setup did not get). The proof request carries no
-    key: an address that now belongs to another machine never gets one. A
-    disabled older entry is left alone: the user switched it off, and the
-    setup creates a working entry of its own.
-    """
+    """Find a legacy entry for authenticated, manually supplied credentials only."""
 
     if unique_id is None:
         return None
-    entries = list(entries)
-    for entry in entries:
-        if discovery_matches_entry(unique_id, getattr(entry, "unique_id", None)):
-            return entry
-    # The new agent listens on the port of this setup.
     port = int(connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
     token = connection[CONF_AGENT_TOKEN]
     setup_proven: bool | None = None
@@ -139,7 +114,54 @@ async def _async_identity_free_for(hass: Any, entry: Any, unique_id: str) -> boo
     if getattr(holder, "source", None) != SOURCE_IGNORE:
         return False
     await hass.config_entries.async_remove(holder.entry_id)
-    return True
+    holder = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+    return holder is None or holder is entry
+
+
+@dataclass(frozen=True, slots=True)
+class _Owner:
+    entry: Any = field(repr=False)
+    identity: InstallOwner
+    host: str
+    port: int
+
+    @classmethod
+    def capture(cls, entry: Any, identity: InstallOwner) -> _Owner:
+        connection = entry_identity_connection(entry)
+        return cls(entry, identity, connection[CONF_AGENT_HOST], connection[CONF_AGENT_PORT])
+
+    def require_current(self, hass: Any) -> None:
+        entry = hass.config_entries.async_get_entry(self.identity.entry_id)
+        if (entry is not self.entry or install_intent([entry]).owners != (self.identity,)
+                or _Owner.capture(entry, self.identity) != self):
+            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+
+
+@dataclass(frozen=True, slots=True)
+class _Handoff:
+    """What SSH established; result is absent only for a partially written install."""
+
+    binding: InstallBinding
+    endpoint: tuple[str, int]
+    keys: tuple[str, str] = field(repr=False)
+    owner: _Owner | None
+    result: C300XDeviceInstallResult | None
+
+    def require_current(self, hass: Any) -> None:
+        if self.owner is not None:
+            self.owner.require_current(hass)
+
+
+def _update_entry(hass: Any, entry: Any, data: dict[str, Any], *, unique_id: str | None = None) -> None:
+    updates: dict[str, Any] = {
+        "data": {**entry.data, **data},
+        "options": {key: value for key, value in entry.options.items() if key not in data},
+    }
+    if unique_id is not None:
+        updates["unique_id"] = unique_id
+    had_listeners = bool(entry.update_listeners)
+    changed = hass.config_entries.async_update_entry(entry, **updates)
+    async_ensure_entry_reload(hass, entry, changed=bool(changed), had_listeners=had_listeners, force=True)
 
 
 async def async_hand_keys_to_entry(
@@ -150,7 +172,8 @@ async def async_hand_keys_to_entry(
     unique_id: str | None,
     display_pending: bool,
     pages_owed: bool = False,
-    install_verified: bool | None = None,
+    owner: _Owner | None = None,
+    wlan_id: str | None = None,
 ) -> bool:
     """Save the keys on the station and the address that reached it in the entry.
 
@@ -164,147 +187,52 @@ async def async_hand_keys_to_entry(
     takes_identity = unique_id is not None and entry_uses_manual_setup_unique_id(entry)
     if takes_identity and not await _async_identity_free_for(hass, entry, cast(str, unique_id)):
         return False
+    if owner is not None:
+        owner.require_current(hass)
     data = {key: connection[key] for key in KEYS if connection.get(key)}
+    if wlan_id is not None:
+        data[CONF_STATION_WLAN_ID] = wlan_id
     data[CONF_AGENT_HOST] = connection[CONF_AGENT_HOST]
     data[CONF_AGENT_PORT] = int(connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
     if display_pending or pages_owed:
         # As a reauth reinstall: the core Repair runs the display step it owes.
         data[CONF_DISPLAY_FOLLOWUP_PENDING] = pages_owed or entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING, False)
-    updates: dict[str, Any] = {
-        "data": {**entry.data, **data},
-        # An option of the same name would hide the new value.
-        "options": {key: value for key, value in entry.options.items() if key not in data},
-    }
-    if takes_identity:
-        updates["unique_id"] = unique_id
-    had_listeners = bool(entry.update_listeners)
-    changed = hass.config_entries.async_update_entry(entry, **updates)
-    async_ensure_entry_reload(hass, entry, changed=bool(changed), had_listeners=had_listeners, force=True)
-    if install_verified is not None:
-        await async_restore_touch(hass, entry, connection[CONF_MAINTENANCE_TOKEN], install_verified=install_verified)
+    _update_entry(hass, entry, data, unique_id=unique_id if takes_identity else None)
     return True
 
 
 class StationEntrySteps:
     """Setup steps that keep one entry per station across an agent install."""
 
-    # The station, port and keys of an install that failed after it wrote them.
-    _setup_written_keys: tuple[str, int, str, str] | None = None
-    # The existing entry that got those keys (and the setup's address) then.
-    # It is the station this setup installs, not a duplicate: the retry runs.
-    _setup_keys_entry: str | None = None
-    # The entry at this setup's address whose station answers no agent (a
-    # reflash removed it). The install is for that entry: it proves over SSH,
-    # before any write, that the station is the entry's.
-    _setup_reinstall_entry: str | None = None
+    _setup_expected: _Owner | None = None
+    _setup_handoff: _Handoff | None = None
+    _setup_install_task: asyncio.Task[None] | None = None
 
-    # The station at the setup's address proved, before the install, that an
-    # entry saved under another address is its own.
-    _setup_entry_proof: StationEntryProof | None = None
-    _setup_require_missing_config: bool = False
+    @property
+    def _setup_reinstall_entry(self) -> str | None:
+        return self._setup_expected.identity.entry_id if self._setup_expected else None
+
+    def _setup_expect_entry(self: Any, entry: Any) -> None:
+        self._setup_expected = _Owner.capture(entry, install_intent([entry]).owners[0])
 
     def _setup_reinstall_target(self: Any) -> Any | None:
-        """The entry this setup installs the agent for, None for a new setup.
-
-        When that entry was removed while the setup ran, the setup ends: it
-        does not go on as a new setup, which would have to ask what the
-        entry's setup once confirmed.
-        """
-
-        entry_id = self._setup_reinstall_entry
-        if entry_id is None:
-            return None
-        entry = self.hass.config_entries.async_get_entry(entry_id)
-        if entry is None:
-            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
-        return entry
+        if self._setup_expected is not None:
+            self._setup_expected.require_current(self.hass)
+            return self._setup_expected.entry
+        return None
 
     def _setup_login_model(self: Any) -> str:
-        """The model whose factory login an install tries: the agent's answer, else the reinstalled entry's.
-
-        Empty when neither is known: the installer then tries both.
-        """
-
         if model := login_model(self._setup_agent_info):
             return model
-        entry_id = self._setup_reinstall_entry
-        entry = None if entry_id is None else self.hass.config_entries.async_get_entry(entry_id)
+        entry = self._setup_reinstall_target()
         return (entry_known_model(entry) or "") if entry is not None else ""
 
-    def _setup_install_scope(self: Any) -> dict[str, Any]:
-        """The station an install must reach: the reinstalled entry's, else any.
-
-        The entry's station was accepted at the entry's setup, a Classe 100X
-        with its experimental support confirmed: an install proven to reach
-        that station needs no second confirmation. A new setup confirms it
-        itself, and its station gets a new station id unless it proved to be
-        an entry's (_async_find_entry_of_setup_station).
-        """
-
-        entry = self._setup_reinstall_target()
-        if entry is not None:
-            return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
-        proof = self._setup_entry_proof
-        scope: dict[str, Any] = {
-            "c100x_confirmed": self._c100x_confirmed,
-            "new_station_id": proof is None,
-            "require_missing_config": self._setup_require_missing_config,
-        }
-        if proof is not None:
-            self._setup_proven_target()
-            scope.update(station_id=proof.unique_id, proven_api_token=proof.saved[CONF_AGENT_TOKEN])
-        return scope
-
-    def _setup_proven_target(self: Any) -> Any | None:
-        """Do not install for, or hand the new keys to, a replacement entry."""
-
-        proof = self._setup_entry_proof
-        if proof is not None and (not proof.is_current(self.hass) or proof.endpoint != self._setup_install_endpoint()):
-            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
-        return proof.entry if proof is not None else None
-
-    async def _async_find_entry_of_setup_station(self: Any) -> None:
-        """Note, before an install, whether the station at the setup's address has an entry.
-
-        An entry saved under another address is the station's when the
-        station proves that entry's identity with the entry's own access key
-        (discovery_move). The install then keeps the station id that entry is
-        named after, and the entry gets the new keys once the agent runs.
-        Without a match, an unavailable reply or an uncheckable station
-        entry permits only an install with no existing agent configuration.
-        """
-
-        self._setup_entry_proof = None
-        self._setup_require_missing_config = False
-        if self._setup_reinstall_entry is not None:
-            # The install is for the entry at this address already.
-            return
-        host, port = self._setup_install_endpoint()
-        entries = self._async_current_entries()
-        if not entries:
-            return
-        addresses = await async_ipv4_addresses(host)
-        self._setup_require_missing_config = not addresses
-        for address in addresses:
-            try:
-                match = await async_entry_proven_at(self.hass, entries, address, port)
-            except EntryProofUnavailable:
-                self._setup_require_missing_config = True
-                continue
-            if match is not None:
-                # The agent can only persist a canonical MAC-based station ID.
-                if agent_station_id(match.unique_id) is None:
-                    self._setup_require_missing_config = True
-                    continue
-                # The proof names this address, not every host behind a DNS name.
-                self._setup_connection[CONF_AGENT_HOST] = address
-                self._setup_entry_proof = match
-                self._setup_require_missing_config = False
-                return
+    def _setup_owners(self: Any) -> tuple[InstallIntent, dict[str, _Owner]]:
+        entries = {entry.entry_id: entry for entry in self._async_current_entries()}
+        intent = install_intent(entries.values(), self._setup_reinstall_entry)
+        return intent, {o.entry_id: _Owner.capture(entries[o.entry_id], o) for o in intent.owners}
 
     def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:
-        """End the setup when the install for the entry stopped before any write."""
-
         entry = self._setup_reinstall_target()
         reason = REINSTALL_REFUSALS.get(getattr(err, "reason", ""))
         if entry is None or reason is None:
@@ -313,117 +241,119 @@ class StationEntrySteps:
             reason=reason, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
         ))
 
-    async def _async_hand_keys_to_reinstalled_entry(
-        self: Any, api_token: str, maintenance_token: str, *, display_pending: bool, display_kind: str = "",
-        install_verified: bool = True,
-    ) -> ConfigFlowResult | None:
-        """Give the entry the keys its station now holds and end the setup.
-
-        The install proved the station is the entry's before it wrote, so no
-        read of the new agent decides this.
-
-        The install ran the core display step only. A reflash took the
-        Classe 300X display pages with the agent, and pages still there are
-        those of the earlier agent: with the entry's Display patch on, the
-        entry records the display follow-up, and the core Repair brings the
-        pages of this agent back. The Classe 100X activates its pages
-        separately: its end of the setup tells the user how.
-        """
-
-        entry = self._setup_reinstall_target()
-        if entry is None:
-            entry = self._setup_proven_target()
-            # A successful install at a proven new address still verifies the
-            # restarted agent. On a partial write we already know whose keys they are.
-            if entry is None or install_verified:
-                return None
-        connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
-        await async_hand_keys_to_entry(
-            self.hass, entry, connection, unique_id=None, display_pending=display_pending,
-            pages_owed=display_kind in (QT4_ONDISK, QT5_RCC) and entry_device_ui_configured(entry) is True,
-            install_verified=install_verified,
-        )
-        self._setup_keys_entry = entry.entry_id
-        return cast(ConfigFlowResult, self.async_abort(
-            reason=ENTRY_UPDATED_C100X if display_kind == QT5_ONDISK else ENTRY_UPDATED,
-            description_placeholders={"name": str(getattr(entry, "title", "") or "")},
-        ))
-
-    def _setup_install_endpoint(self: Any) -> tuple[str, int]:
-        connection = self._setup_connection
-        return str(connection[CONF_AGENT_HOST]), int(connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
-
     def _setup_install_keys(self: Any) -> tuple[str, str]:
-        """The keys an install writes: those a failed install left on this station, else new ones.
-
-        A retry then replaces no keys, and nothing the station holds is lost.
-        """
-
-        kept = self._setup_written_keys
-        if kept is not None and kept[:2] == self._setup_install_endpoint():
-            return kept[2], kept[3]
+        prior: _Handoff | None = self._setup_handoff
+        if prior is not None:
+            prior.require_current(self.hass)
+            return prior.keys
         return secrets.token_urlsafe(32), secrets.token_urlsafe(32)
 
-    async def _async_keep_written_keys(self: Any, err: Exception, api_token: str, maintenance_token: str) -> None:
-        """Keep the keys a failed install left on the station; the failure is still shown.
+    async def _async_record_install(
+        self: Any, binding: InstallBinding, result: C300XDeviceInstallResult | None, owners: dict[str, _Owner],
+        endpoint: tuple[str, int], keys: tuple[str, str],
+    ) -> None:
+        owner = owners.get(binding.entry_id) if binding.entry_id is not None else None
+        expected = self._setup_reinstall_entry
+        if ((binding.entry_id is not None and owner is None)
+                or (expected is not None and (expected != binding.entry_id or binding.reuse_existing))
+                or (binding.reuse_existing and (owner is None or result is None))):
+            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+        if owner is not None:
+            owner.require_current(self.hass)
+            if binding.reuse_existing:
+                keys = (owner.identity.api_token, owner.identity.maintenance_token)
+            else:
+                kind = result.display_kind if result is not None else ""
+                connection = {CONF_AGENT_HOST: endpoint[0], CONF_AGENT_PORT: endpoint[1],
+                              CONF_AGENT_TOKEN: keys[0], CONF_MAINTENANCE_TOKEN: keys[1]}
+                if not await async_hand_keys_to_entry(
+                    self.hass, owner.entry, connection, owner=owner, wlan_id=binding.wlan_id,
+                    unique_id=stable_unique_id_from_setup_data({"device_id": binding.station_id}),
+                    display_pending=result is not None and result.display_pending,
+                    pages_owed=kind in (QT4_ONDISK, QT5_RCC) and entry_device_ui_configured(owner.entry) is True,
+                ):
+                    raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+                # Subsequent checks must compare against our committed changes.
+                self._setup_expect_entry(owner.entry)
+                owner = self._setup_expected
+        self._setup_handoff = _Handoff(binding, endpoint, keys, owner, result)
+        if result is None and owner is not None:
+            await async_restore_touch(self.hass, owner.entry, keys[1], install_verified=False)
 
-        The setup uses them again on its retry. An existing entry of the
-        station gets them at once.
-        """
-
-        if not getattr(err, "keys_written", False):
-            return
-        self._setup_written_keys = (*self._setup_install_endpoint(), api_token, maintenance_token)
-        if self._setup_entry_proof is not None or self._setup_reinstall_target() is not None:
-            # Written after the station was proven to be the entry's.
-            await self._async_hand_keys_to_reinstalled_entry(
-                api_token, maintenance_token, display_pending=False, install_verified=False,
-            )
-            return
-        connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
+    async def _async_install_and_record(
+        self: Any, install: Callable[[], Coroutine[Any, Any, C300XDeviceInstallResult]],
+        owners: dict[str, _Owner], endpoint: tuple[str, int], keys: tuple[str, str],
+    ) -> None:
         try:
-            setup = await config_flow_agent.async_agent_setup_data(self.hass, connection, api_token=api_token)
-        except C300XAgentApiError:
-            return
-        unique_id = stable_unique_id_from_setup_data(setup)
-        if unique_id is None:
-            return
-        entry = await async_station_entry(self.hass, self._async_current_entries(), unique_id, connection)
-        if entry is not None and await async_hand_keys_to_entry(
-            self.hass, entry, connection, unique_id=unique_id, display_pending=False, install_verified=False,
-        ):
-            self._setup_keys_entry = entry.entry_id
+            result = await install()
+        except C300XDeviceInstallError as err:
+            if err.keys_written:
+                if err.binding is None:
+                    raise AbortFlow(REINSTALL_ENTRY_REMOVED) from err
+                await self._async_record_install(err.binding, None, owners, endpoint, keys)
+            raise
+        await self._async_record_install(result.binding, result, owners, endpoint, keys)
 
-    async def _async_hand_keys_to_station_entry(
-        self: Any, install_result: object | None = None,
-    ) -> ConfigFlowResult | None:
-        """End the setup at the existing entry of this station, which gets the keys.
+    async def _async_wait_for_install(self: Any, work: Coroutine[Any, Any, None] | None = None) -> None:
+        """Only SSH and its local handoff outlive a disconnected flow submission."""
+        task = self._setup_install_task
+        if work is not None:
+            create = getattr(self.hass, "async_create_task", None)
+            task = self._setup_install_task = create(work, f"{DOMAIN} setup install") if create else asyncio.create_task(work)
+            # A disconnected submit may never return for an exception from its worker.
+            task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        assert task is not None
+        try:
+            await asyncio.shield(task)
+        finally:
+            if task.done():
+                self._setup_install_task = None
 
-        After an install every entry of the station counts. With keys typed
-        in, only an older entry under an address does: the setup creates no
-        second entry for its station. An entry under the station's identity
-        ends such a setup as already configured, unchanged.
-        """
+    async def _async_finish_reattach(self: Any, done: _Handoff) -> ConfigFlowResult:
+        """Prove the HTTP endpoint without disclosing either key. SSH wrote nothing."""
+        owner = done.owner
+        assert owner is not None
+        owner.require_current(self.hass)
+        host, port = done.endpoint
+        if not await async_identity_proven(self.hass, host, port, done.binding.station_id, done.keys[0]):
+            return cast(ConfigFlowResult, self._show_bootstrap_verify_error("reinstall_identity_unavailable"))
+        owner.require_current(self.hass)
+        endpoint: dict[str, Any] = {CONF_AGENT_HOST: host, CONF_AGENT_PORT: port}
+        if done.binding.wlan_id is not None:
+            endpoint[CONF_STATION_WLAN_ID] = done.binding.wlan_id
+        _update_entry(self.hass, owner.entry, endpoint)
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=KEYS_ENTRY_UPDATED, description_placeholders={"name": owner.entry.title},
+        ))
 
-        typed = install_result is None
+    async def _async_finish_written_owner(self: Any, done: _Handoff) -> ConfigFlowResult:
+        owner = done.owner
+        assert owner is not None and done.result is not None
+        owner.require_current(self.hass)
+        await async_restore_touch(self.hass, owner.entry, done.keys[1], install_verified=True)
+        owner.require_current(self.hass)
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=ENTRY_UPDATED_C100X if done.result.display_kind == QT5_ONDISK else ENTRY_UPDATED,
+            description_placeholders={"name": owner.entry.title},
+        ))
+
+    async def _async_hand_keys_to_station_entry(self: Any) -> ConfigFlowResult | None:
+        """Only manually supplied and authenticated keys may adopt a legacy entry."""
         unique_id = self._setup_unique_id
-        if unique_id is None:
+        if unique_id is None or self._setup_handoff is not None:
             return None
-        entry = None if typed else self._setup_proven_target()
-        if entry is None:
-            entries = self._async_current_entries()
-            if typed and any(discovery_matches_entry(unique_id, getattr(e, "unique_id", None)) for e in entries):
-                return None
-            entry = await async_station_entry(self.hass, entries, unique_id, self._setup_connection)
+        entries = list(self._async_current_entries())
+        if any(discovery_matches_entry(unique_id, getattr(e, "unique_id", None)) for e in entries):
+            return None
+        _, owners = self._setup_owners()
+        entry = await async_station_entry(self.hass, entries, unique_id, self._setup_connection)
         if entry is None or not await async_hand_keys_to_entry(
-            self.hass, entry, self._setup_connection, unique_id=unique_id,
-            display_pending=bool(getattr(install_result, "display_pending", False)),
-            install_verified=None if typed else True,
+            self.hass, entry, self._setup_connection, unique_id=unique_id, display_pending=False,
+            owner=owners[entry.entry_id],
         ):
             return None
         return cast(ConfigFlowResult, self.async_abort(
-            reason=KEYS_ENTRY_UPDATED if typed else ENTRY_UPDATED,
-            description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+            reason=KEYS_ENTRY_UPDATED, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
         ))
 
     @callback

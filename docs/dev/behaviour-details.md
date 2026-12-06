@@ -35,9 +35,10 @@ to. What happens next depends on what Home Assistant finds:
   removed and only its entry had the keys): tick **I do not have the keys:
   reinstall the agent** in the same dialog. Setup then runs the SSH install
   step above: it stops the installed agent, writes the bundled agent with newly
-  generated keys and starts it again. The old keys stop working. If this
-  station already has an entry in Home Assistant, that entry gets the new keys
-  and no second entry is created. Display pages, the core media hook and the
+  generated keys and starts it again. The old keys stop working. If Add
+  recognises an existing station by its saved keys and ID on the SSH
+  connection, only its entry address changes; nothing is reinstalled.
+  Display pages, the core media hook and the
   other settings on the station stay; the station is not restarted.
 - **Older agent:** run the **Device agent update required** Repair before
   testing camera or calls.
@@ -131,8 +132,9 @@ is set and its fingerprint, diagnostics only whether it is set. Policy:
   logs in with the factory login (if the station refuses it, it asks for an SSH
   login as described under [SSH](#ssh) and does not store it), stops the
   installed agent, writes the bundled agent with two newly generated keys and
-  starts it again. The entry of this station stores the new keys, also when
-  the reinstall ran from a new setup; the old ones stop working. Display pages,
+  starts it again. If keys were replaced, the identified entry keeps the
+  written keys even if the restarted agent cannot be reached immediately.
+  The old ones stop working. Display pages,
   the core media hook and the other settings on the station stay, and the
   station is not restarted. See [Agent already installed](#setup-and-agent-installation).
 

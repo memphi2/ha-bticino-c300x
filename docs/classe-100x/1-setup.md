@@ -74,6 +74,8 @@ The Classe 100X needs `3.0.0` or newer.
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
 with new keys, after the same confirmation of the Classe 100X support.
+If Home Assistant recognises the configured monitor at a new address with
+both saved keys, it keeps the existing entry without reinstalling anything.
 
 ## Choose Options
 

@@ -28,7 +28,6 @@ import re
 import secrets
 import socket
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
 
@@ -46,7 +45,6 @@ from .config_flow_identity import (
 from .const import CONF_AGENT_HOST, CONF_AGENT_PORT, CONF_AGENT_TOKEN, DOMAIN
 from .discovery import discovery_matches_entry, discovery_model_conflicts
 from .http_body import read_capped_body
-from .station_identity import names_a_station
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -261,10 +259,6 @@ def _next_attempt_in(hass: Any, entry_id: str) -> float:
     return max(0.0, last + MOVE_RETRY_SECONDS - monotonic())
 
 
-class EntryProofUnavailable(Exception):
-    """The lookup could not establish whether this station already has an entry."""
-
-
 def _proof_reply(reply: Any) -> bool:
     return (
         isinstance(reply, dict) and reply.get("ok") is True
@@ -321,56 +315,6 @@ async def async_identity_proven(
     The request carries the nonce only, never the token.
     """
     return await _async_identity_proven(hass, host, port, unique_id, token)
-
-
-@dataclass(frozen=True, slots=True)
-class StationEntryProof:
-    """The entry, credentials and endpoint matched by one nonce reply."""
-
-    entry: Any = field(repr=False)
-    unique_id: str
-    endpoint: tuple[str, int]
-    saved: dict[str, Any] = field(repr=False)
-
-    def is_current(self, hass: Any) -> bool:
-        return (
-            hass.config_entries.async_get_entry(self.entry.entry_id) is self.entry
-            and self.entry.unique_id == self.unique_id
-            and entry_identity_connection(self.entry) == self.saved
-        )
-
-
-async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> StationEntryProof | None:
-    """The entry whose station answers at IPv4 host:port, None when none is proven.
-
-    No known owner or a definite mismatch returns None. Only a verified
-    match can settle a lookup that includes an uncheckable station entry:
-    an old agent can derive a different ID from the same interfaces.
-    """
-    candidates: list[StationEntryProof] = []
-    inconclusive = False
-    for entry in entries:
-        if entry_uses_manual_setup_unique_id(entry):
-            continue
-        saved = entry_identity_connection(entry)
-        token = saved[CONF_AGENT_TOKEN]
-        if isinstance(token, str) and len(token) >= _MIN_TOKEN_LENGTH:
-            candidates.append(StationEntryProof(entry, str(entry.unique_id), (host, port), saved))
-        elif names_a_station(entry.unique_id):
-            inconclusive = True
-    if candidates:
-        nonce = secrets.token_hex(32)
-        status, reply = await _async_request_proof(hass, host, port, nonce)
-        if status != 200 or not _proof_reply(reply):
-            raise EntryProofUnavailable
-        for candidate in candidates:
-            if not candidate.is_current(hass):
-                inconclusive = True
-            elif _proves(reply, candidate.unique_id, candidate.saved[CONF_AGENT_TOKEN], host, port, nonce):
-                return candidate
-    if inconclusive:
-        raise EntryProofUnavailable
-    return None
 
 
 async def _async_identity_proven(

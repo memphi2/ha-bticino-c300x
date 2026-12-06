@@ -161,8 +161,9 @@ def test_the_question_without_a_station_returns_to_the_start(monkeypatch):
 
 
 def test_an_update_of_an_existing_entry_needs_no_question():
-    repairs = (COMPONENT / "repairs.py").read_text(encoding="utf-8")
-    assert repairs.count("c100x_confirmed=True") == 1
+    # The shared entry request used by Repair and reauth always confirms the existing entry's station.
+    builder = (COMPONENT / "config_flow_reinstall.py").read_text(encoding="utf-8")
+    assert builder.count("c100x_confirmed=True") == 1
     flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
     # The setup's install takes the confirmation from its scope: a new setup's
     # own answer, or the existing entry's at its address (config_flow_station_entry).

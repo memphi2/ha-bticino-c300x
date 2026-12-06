@@ -79,7 +79,9 @@ below leave the model out.
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
 with new keys. Display pages, settings and the audio codec on the station
-stay, and the station does not restart.
+stay, and the station does not restart. If Home Assistant recognises an
+already configured station at its new address with both saved keys, it
+keeps the existing entry and keys. Nothing is reinstalled on that monitor.
 
 ## Choose Options
 

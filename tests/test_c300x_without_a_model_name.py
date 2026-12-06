@@ -112,10 +112,9 @@ def _station_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str
 
 
 @pytest.mark.parametrize("qt5", [False, True], ids=["qt4", "qt5"])
-@pytest.mark.parametrize("confirmed", [False, True])
 @pytest.mark.parametrize("case", [*UNREAD, "named"])
 def test_the_installer_admits_the_station_and_offers_its_display_patch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str, qt5: bool, confirmed: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str, qt5: bool,
 ) -> None:
     named = XML.format("C300X").replace("1.7.19", "3.0.6" if qt5 else "1.7.19")
     _station_files(tmp_path, monkeypatch, UNREAD.get(case, named), qt5=qt5)
@@ -124,12 +123,12 @@ def test_the_installer_admits_the_station_and_offers_its_display_patch(
     if qt5 and case != "named":
         assert profile.display == "qt4_ondisk" and not profile.model_confirmed
         with pytest.raises(installer.C300XDeviceInstallError, match="device_model_incompatible"):
-            installer._admit_station_sync(client, None, "/agent", confirmed)  # type: ignore[arg-type]
+            installer._station_kind_sync(client)
         return
     assert profile == (C300X_QT5 if qt5 else C300X_QT4)
     assert profile.model_confirmed
     # A C300X needs neither the package's C100X marks nor a confirmation: no package is read.
-    kind = installer._admit_station_sync(client, None, "/agent", confirmed)  # type: ignore[arg-type]
+    kind = installer._station_kind_sync(client)
     assert kind == ("qt5_rcc" if qt5 else "qt4_ondisk")
     assert len(client.commands) == 3
 
@@ -142,7 +141,7 @@ def test_only_a_contradicting_name_stops_the_installer(tmp_path: Path, monkeypat
     assert profile.model == "C100X"
     assert not profile.model_confirmed
     with pytest.raises(installer.C300XDeviceInstallError, match="device_model_incompatible"):
-        installer._admit_station_sync(client, None, "/agent", True)  # type: ignore[arg-type]
+        installer._station_kind_sync(client)
 
 
 @pytest.mark.parametrize("qt5", [False, True], ids=["qt4", "qt5"])

@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
         }
       },
+      "bootstrap_verify": {
+        "title": "Verify the station",
+        "description": "Submit to check the running agent again. This does not reinstall the agent or change the keys."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: in testing",
         "description": "This station is a Classe 100X. Its support for firmware 1.5.8 is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet, and not every function of the Classe 300X is available. Nothing is changed on the station before you confirm; close this dialog to leave it as it is.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
       "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
       "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
-      "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
+      "reinstall_station_unreadable": "Home Assistant could not confirm that this monitor is {name}. Nothing was changed. Check the monitor's IP address. After a factory reset, a shared USB address alone cannot identify the original monitor.",
       "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",
       "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
@@ -784,7 +788,7 @@
       "device_install_failed": "The SSH install failed. Check SSH access and try again.",
       "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
       "device_install_verify_failed": "The installer finished, but the native agent did not answer with the generated access key.",
-      "reinstall_identity_unavailable": "The station's identity could not be verified. No changes were made to the station or its Home Assistant entry. Check that the agent is running, then try again.",
+      "reinstall_identity_unavailable": "Home Assistant could not match the monitor to an entry. Nothing was changed. Check the monitor's IP address and use its existing entry to reinstall the agent. A shared USB address is not enough to identify it.",
       "invalid_agent_port": "Enter a valid device agent port.",
       "invalid_agent_host": "Enter the device agent host.",
       "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL, or leave it empty.",
@@ -2205,6 +2209,7 @@
           "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
           "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
           "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it.",
+          "reinstall_identity_unavailable": "The station's identity could not be verified. No changes were made to the station or its Home Assistant entry. Check that the agent is running, then try again.",
           "wrong_device": "This address now leads to a different station. Nothing was changed on it."
         },
         "abort": {

@@ -22,7 +22,7 @@ from custom_components.bticino_c300x.const import (
     CONF_STATION_ID,
 )
 from custom_components.bticino_c300x.device_installer import C300XDeviceInstallError
-from tests.test_agent_reinstall import _entry, _reauth_flow, _reinstall
+from tests.test_agent_reinstall import _entry, _installed_for, _reauth_flow, _reinstall
 
 ID = "c300x-001122334455"
 URL = "https://192.0.2.10:8566/touch"
@@ -105,8 +105,9 @@ def test_rotated_maintenance_key_and_existing_touch(monkeypatch, flow_kind, case
     monkeypatch.setattr(dashboard_pairing, "configure_touch", pair)
     error = C300XDeviceInstallError("device_install_verify_failed")
     error.keys_written = True
+    error.binding = _installed_for(entry).binding
     if flow_kind == "reauth":
-        installer = AsyncMock(side_effect=error if case == "written_error" else None)
+        installer = AsyncMock(return_value=_installed_for(entry), side_effect=error if case == "written_error" else None)
         result, _ = _reinstall(monkeypatch, flow, installer)
         assert result.get("reason") == "reauth_successful" or result["errors"] == {"base": error.reason}
     else:
@@ -193,7 +194,7 @@ def test_reinstalled_station_confirms_new_renderer_key(monkeypatch):
     notices = Mock()
     monkeypatch.setattr(ir, "async_create_issue", notices)
     monkeypatch.setattr(ir, "async_delete_issue", Mock())
-    result, _ = _reinstall(monkeypatch, flow, AsyncMock())
+    result, _ = _reinstall(monkeypatch, flow, AsyncMock(return_value=_installed_for(entry)))
     assert result["reason"] == "reauth_successful"
     assert verified == [True]
     addons.restart_addon.assert_awaited_once_with(renderer.slug)

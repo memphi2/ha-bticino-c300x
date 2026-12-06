@@ -12,8 +12,10 @@ that no key went to an address that did not prove it is the station.
 from __future__ import annotations
 
 import asyncio
+import json
 import secrets
 import socket
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -63,6 +65,8 @@ UNIQUE_ID = "c300x0003504a1b2c"
 KEYS = (secrets.token_urlsafe(32), secrets.token_urlsafe(32))
 SSH_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"
 LOGINS = ["factory", "typed_password", "typed_key", "not_root"]
+WLAN_ID = "station_wlan_id"
+PROOF = "/api/v1/identity/proof"
 
 
 @pytest.fixture
@@ -77,12 +81,12 @@ def network(monkeypatch, tmp_path) -> Network:
 
 def _station(network: Network, tmp_path, firmware: str, *names: str, login: str = "factory",
              ip: str = IP, device_id: str = DEVICE, keys: tuple[str, str] = KEYS, wifi: str = "",
-             legacy_identity: bool = False) -> Station:
+             legacy_identity: bool = False, current_bundle: Path | None = None) -> Station:
     """A station with a running agent whose keys HA may or may not have."""
 
     station = network.add(
         Station.with_agent(tmp_path, firmware, ip=ip, device_id=device_id, keys=keys, wifi=wifi,
-                           legacy_identity=legacy_identity), *names,
+                           legacy_identity=legacy_identity, current_bundle=current_bundle), *names,
     )
     if login != "factory":
         # Rooted with a login of its own: the factory login is refused.
@@ -213,7 +217,7 @@ def _assert_keys_only_to(network: Network, *hosts: str) -> None:
     assert {item.host for item in network.requests if item.token or item.maintenance} <= set(hosts)
     # A proof request carries the nonce only.
     assert all(not (item.token or item.maintenance) for item in network.requests
-               if item.path == "/api/v1/identity/proof")
+               if item.path == PROOF)
 
 
 def _assert_reinstalled(station: Station, *, old_keys: tuple[str, str] = KEYS) -> None:
@@ -239,7 +243,7 @@ def _assert_display_kept(station: Station) -> None:
 def _nothing_written(station: Station, files: dict[str, Any], *, keys: tuple[str, str] = KEYS) -> None:
     assert station.files() == files
     assert station.held_keys() == keys and station.loaded() is not None
-    assert station.log("init") == ["start"] and station.log("display") == []
+    assert station.log("init") == ["start"] and station.log("display") == [] and station.log("firewall") == []
 
 
 def _check_confirmation(ha: HA, station: Station, files: dict[str, Any]) -> None:
@@ -256,7 +260,7 @@ def _check_confirmation(ha: HA, station: Station, files: dict[str, Any]) -> None
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_fresh_ha_with_the_keys_creates_the_entry_without_ssh(network, tmp_path, firmware):
-    station = _station(network, tmp_path, firmware)
+    station = _station(network, tmp_path, firmware, current_bundle=network.component)
     files = station.files()
     ha = HA()
     ha.station = station
@@ -321,10 +325,11 @@ def test_fresh_ha_without_the_keys_reinstalls_a_station_added_by_its_name(networ
     _flow, result = asyncio.run(ha.setup("door.local"))
     assert result["type"] == "create_entry"
     assert len(ha.entries) == 1
-    _assert_entry_holds_the_station_keys(ha.entries[0], station, "door.local")
+    _assert_entry_holds_the_station_keys(ha.entries[0], station, IP)
+    assert ha.entries[0].data[WLAN_ID] == DEVICE
     _assert_reinstalled(station)
-    assert set(network.ssh_hosts) == {"door.local"}
-    _assert_keys_only_to(network, "door.local")
+    assert set(network.ssh_hosts) == {IP}
+    _assert_keys_only_to(network, IP)
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
@@ -359,7 +364,7 @@ def _reflash(station: Station) -> None:
 
 @pytest.fixture
 def installs(monkeypatch) -> list[Any]:
-    """The requests the setup hands the real installer."""
+    """Observe SSH submissions without replacing the real installer."""
 
     requests: list[Any] = []
     install = config_flow.async_install_device_agent
@@ -390,9 +395,9 @@ def _assert_installed_for_the_entry(ha: HA, flow: Any, installs: list[Any]) -> N
 
     assert ha.c100x_asked == 0
     assert flow._c100x_confirmed is False
+    assert len(ha.entries) == 1
     assert installs and all(
-        (request.station_id, request.require_station, request.c100x_confirmed, request.new_station_id)
-        == (UNIQUE_ID, True, True, False)
+        request.c100x_confirmed and request.host == IP and request.identity.expected_entry_id == ha.entries[0].entry_id
         for request in installs
     )
 
@@ -440,6 +445,7 @@ def test_another_reflashed_station_at_the_address_of_an_entry_gets_nothing(netwo
     _reflash(station)
     files = station.files()
     entry = _saved_entry(UNIQUE_ID, IP)
+    entry.data[WLAN_ID] = DEVICE
     before = (dict(entry.data), dict(entry.options), entry.unique_id)
     ha = HA([entry])
 
@@ -470,11 +476,7 @@ def test_a_reflashed_station_without_ssh_ends_with_the_reason(network, tmp_path,
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_reflashed_station_that_cannot_be_identified_gets_nothing(network, tmp_path, firmware, installs):
-    """No MAC address can be read: the station is not proven to be the entry's, so nothing is written.
-
-    A new setup would go ahead here (nothing proves another station); the
-    install for the entry requires the proof.
-    """
+    """The agent is gone and the physical WLAN cannot be read. An IP is not owner evidence."""
 
     station = _station(network, tmp_path, firmware)
     _reflash(station)
@@ -558,39 +560,40 @@ def test_reauth_reinstall_gives_the_same_entry_the_new_keys(network, tmp_path, f
 @pytest.mark.parametrize("keys_known", [False, True])
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_legacy_entry_of_the_station_is_proven_and_gets_the_keys(network, tmp_path, firmware, keys_known):
-    station = _station(network, tmp_path, firmware, "door.local")
+    station = _station(network, tmp_path, firmware, "door.local", current_bundle=network.component if keys_known else None)
     files = station.files()
     legacy = _saved_entry(f"{DOMAIN}:door.local:{PORT}", "door.local")
+    if not keys_known:
+        # Add may rediscover this entry by its two effective keys and the SSH pin.
+        legacy.options[CONF_AGENT_TOKEN], legacy.data[CONF_MAINTENANCE_TOKEN] = KEYS
+    before = (legacy.unique_id, dict(legacy.data), dict(legacy.options))
     ha = HA([legacy])
     ha.station = station
     _flow, result = asyncio.run(ha.setup(keys=KEYS if keys_known else None))
-    reason = "station_entry_updated" if keys_known else "reinstall_entry_updated"
-    assert (result["type"], result["reason"]) == ("abort", reason)
+    assert (result["type"], result["reason"]) == ("abort", "station_entry_updated")
     assert result["description_placeholders"]["name"] == "Door"
     assert ha.entries == [legacy]
-    _assert_entry_holds_the_station_keys(legacy, station)
-    assert legacy.data["shared_secret"] == "kept"
     assert ha.registry.reloaded == [legacy.entry_id]
+    proofs = [(item.host, item.port) for item in network.requests if item.path == PROOF]
     if keys_known:
-        # The typed keys work: nothing on the station changes.
-        assert station.held_keys() == KEYS and network.ssh_hosts == []
-        _nothing_written(station, files)
+        _assert_entry_holds_the_station_keys(legacy, station)
+        assert legacy.data["shared_secret"] == "kept" and WLAN_ID not in legacy.data
+        assert network.ssh_hosts == [] and proofs == [(IP, PORT), (IP, PORT)]
+        _assert_keys_only_to(network, IP)
+        _check_confirmation(ha, station, files)
     else:
-        _assert_reinstalled(station)
-    # The saved name was resolved to the station's IPv4 address, which proved
-    # the identity; no request ever went to the name, none with a key to it.
-    # The setup's address proved it first.
-    proofs = [item for item in network.requests if item.path == "/api/v1/identity/proof"]
-    assert [(item.host, item.port) for item in proofs] == [(IP, PORT), (IP, PORT)]
+        assert (legacy.unique_id, legacy.data, legacy.options) == (
+            before[0], {**before[1], CONF_AGENT_HOST: IP, WLAN_ID: DEVICE}, before[2],
+        )
+        assert set(network.ssh_hosts) == {IP} and proofs == [(IP, PORT)]
+        _assert_keys_only_to(network)
+    _nothing_written(station, files)
     assert [item for item in network.requests if item.host == "door.local"] == []
-    _assert_keys_only_to(network, IP)
-    # A Classe 100X was confirmed before anything was written; a Classe 300X was not asked.
-    _check_confirmation(ha, station, files)
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_legacy_entry_proven_with_the_access_key_alone_keeps_its_maintenance_key(network, tmp_path, firmware):
-    station = _station(network, tmp_path, firmware, "door.local")
+    station = _station(network, tmp_path, firmware, "door.local", current_bundle=network.component)
     legacy = _saved_entry(f"{DOMAIN}:door.local:{PORT}", "door.local")
     kept = legacy.data[CONF_MAINTENANCE_TOKEN]
     ha = HA([legacy])
@@ -609,13 +612,14 @@ def test_a_legacy_entry_proven_with_the_access_key_alone_keeps_its_maintenance_k
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_an_unproven_legacy_entry_is_left_alone_and_a_new_entry_created(network, tmp_path, firmware, other,
                                                                         keys_known):
-    station = _station(network, tmp_path, firmware)
+    station = _station(network, tmp_path, firmware, current_bundle=network.component if keys_known else None)
     host = {"ipv6": "fd00::5", "unknown_name": "gone.local"}.get(other, "door-old.local")
     network.names["door-old.local"] = "192.0.2.99"
     if other == "another_station":
         _station(network, tmp_path, "2.0.2", ip="192.0.2.99", device_id="c300x-0003504affff")
     files = station.files()
     legacy = _saved_entry(f"{DOMAIN}:{host}:{PORT}", host, title="Other")
+    legacy.data[WLAN_ID] = "c300x-0003504affff"
     before = (dict(legacy.data), dict(legacy.options), legacy.unique_id)
     ha = HA([legacy])
     ha.station = station
@@ -631,41 +635,32 @@ def test_an_unproven_legacy_entry_is_left_alone_and_a_new_entry_created(network,
     assert ha.registry.reloaded == []
     # Only the nonce went to the other address.
     _assert_keys_only_to(network, IP)
-    proofs = [(item.host, item.port) for item in network.requests if item.path == "/api/v1/identity/proof"]
-    # The setup's address proved the station first; an address without IPv4 asks nothing.
-    assert proofs == ([(IP, PORT), ("192.0.2.99", PORT)] if host == "door-old.local" else [])
+    proofs = [(item.host, item.port) for item in network.requests if item.path == PROOF]
+    if keys_known:
+        assert proofs == ([(IP, PORT), ("192.0.2.99", PORT)] if host == "door-old.local" else [])
+    else:
+        # SSH Add must not look for an owner on any stored entry's endpoint.
+        assert {item.host for item in network.requests} == {IP}
     # A Classe 100X was confirmed before anything was written; a Classe 300X was not asked.
     _check_confirmation(ha, station, files)
 
 
-@pytest.mark.parametrize("how", ["keys_known", "reinstall", "reinstall_restart_fails"])
 @pytest.mark.parametrize("firmware", FIRMWARES)
-def test_an_ignored_discovery_of_the_station_gives_way_to_its_legacy_entry(network, tmp_path, firmware, how):
-    """The dismissed announcement holds the station's identity; the proven entry takes it over."""
+def test_typed_keys_can_reclaim_an_ignored_discovery_for_its_proven_legacy_entry(network, tmp_path, firmware):
+    """Only the authenticated manual flow migrates the address-based identity."""
 
-    station = _station(network, tmp_path, firmware, "door.local")
+    station = _station(network, tmp_path, firmware, "door.local", current_bundle=network.component)
     files = station.files()
     legacy = _saved_entry(f"{DOMAIN}:door.local:{PORT}", "door.local")
     ignored = station_flow_harness.entry("entry-ignored", UNIQUE_ID, {}, title="Ignored", source=SOURCE_IGNORE)
     ha = HA([legacy, ignored])
     ha.station = station
-    if how == "reinstall_restart_fails":
-        station.fail_next("restart")
-
-    async def run() -> dict[str, Any]:
-        flow, result = await ha.setup(keys=KEYS if how == "keys_known" else None)
-        if how == "reinstall_restart_fails":
-            assert result["errors"] == {"base": "device_install_failed"}
-            # The entry got the keys the station holds at once, and the identity.
-            assert ha.entries == [legacy] and legacy.unique_id == UNIQUE_ID
-            result = await ha.wizard(flow, await ha.step(flow, "bootstrap_install", {}))
-        return result
-
-    result = asyncio.run(run())
-    reason = "station_entry_updated" if how == "keys_known" else "reinstall_entry_updated"
-    assert (result["type"], result["reason"]) == ("abort", reason)
+    _flow, result = asyncio.run(ha.setup(keys=KEYS))
+    assert (result["type"], result["reason"]) == ("abort", "station_entry_updated")
     assert ha.entries == [legacy] and ha.registry.removed == ["entry-ignored"]
     _assert_entry_holds_the_station_keys(legacy, station)
+    assert network.ssh_hosts == []
+    _nothing_written(station, files)
     _assert_keys_only_to(network, IP)
     # A Classe 100X was confirmed before anything was written; a Classe 300X was not asked.
     _check_confirmation(ha, station, files)
@@ -688,26 +683,32 @@ def test_an_entry_holding_the_station_identity_keeps_it_and_the_older_entry_stay
 @pytest.mark.parametrize("keys_known", [False, True])
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_disabled_legacy_entry_of_the_station_is_left_alone(network, tmp_path, firmware, keys_known):
-    """The user switched it off: the setup creates a working entry of its own, as before."""
+    """A disabled legacy entry is not adopted by typing keys or reinstalled through Add."""
 
-    station = _station(network, tmp_path, firmware, "door.local")
+    station = _station(network, tmp_path, firmware, "door.local", current_bundle=network.component if keys_known else None)
     files = station.files()
     legacy = _saved_entry(f"{DOMAIN}:door.local:{PORT}", "door.local")
     legacy.disabled_by = "user"
+    legacy.options[CONF_AGENT_TOKEN], legacy.data[CONF_MAINTENANCE_TOKEN] = KEYS
     before = (dict(legacy.data), dict(legacy.options), legacy.unique_id)
     ha = HA([legacy])
     ha.station = station
     _flow, result = asyncio.run(ha.setup(keys=KEYS if keys_known else None))
-    assert result["type"] == "create_entry"
-    assert len(ha.entries) == 2 and ha.entries[0] is legacy
+    if keys_known:
+        assert result["type"] == "create_entry"
+        assert len(ha.entries) == 2 and ha.entries[0] is legacy
+        _assert_entry_holds_the_station_keys(ha.entries[1], station)
+        assert network.ssh_hosts == []
+        _assert_keys_only_to(network, IP)
+        _check_confirmation(ha, station, files)
+    else:
+        assert result["step_id"] == "bootstrap_install" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+        assert ha.entries == [legacy] and set(network.ssh_hosts) == {IP}
+        _assert_keys_only_to(network)
     assert (legacy.data, legacy.options, legacy.unique_id) == before
-    _assert_entry_holds_the_station_keys(ha.entries[1], station)
     assert ha.registry.reloaded == []
-    # The switched-off entry was not even asked about.
-    assert [item for item in network.requests if item.path == "/api/v1/identity/proof"] == []
-    _assert_keys_only_to(network, IP)
-    # A Classe 100X was confirmed before anything was written; a Classe 300X was not asked.
-    _check_confirmation(ha, station, files)
+    assert not any(item.path == PROOF for item in network.requests)
+    _nothing_written(station, files)
 
 
 @pytest.mark.parametrize("keys", ["both", "access_only", "lost"])
@@ -717,26 +718,34 @@ def test_a_legacy_entry_is_not_handed_to_a_setup_address_that_does_not_prove_the
 ):
     """A relay in front of the station: the older entry's keys never move to its address."""
 
-    station = _station(network, tmp_path, firmware, "door.local")
+    station = _station(network, tmp_path, firmware, "door.local", current_bundle=network.component if keys != "lost" else None)
     network.relay(RELAY, station)
     files = station.files()
     legacy = _saved_entry(f"{DOMAIN}:door.local:{PORT}", "door.local")
+    if keys == "lost":
+        legacy.options[CONF_AGENT_TOKEN], legacy.data[CONF_MAINTENANCE_TOKEN] = KEYS
     before = (dict(legacy.data), dict(legacy.options), legacy.unique_id)
     ha = HA([legacy])
     ha.station = station
     typed = {"both": KEYS, "access_only": (KEYS[0], ""), "lost": None}[keys]
     _flow, result = asyncio.run(ha.setup(RELAY, keys=typed))
-    assert result["type"] == "create_entry"
-    assert len(ha.entries) == 2 and ha.entries[0] is legacy
+    if typed is None:
+        assert result["step_id"] == "bootstrap_verify" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+        assert ha.entries == [legacy] and set(network.ssh_hosts) == {RELAY}
+        _assert_keys_only_to(network)
+    else:
+        assert result["type"] == "create_entry"
+        assert len(ha.entries) == 2 and ha.entries[0] is legacy
+        assert network.ssh_hosts == []
+        _assert_keys_only_to(network, RELAY)
+        _check_confirmation(ha, station, files)
     assert (legacy.data, legacy.options, legacy.unique_id) == before
     assert ha.registry.reloaded == []
     # The relay's address was asked first and gave no proof: the older entry was not asked.
-    proofs = [(item.host, item.port) for item in network.requests if item.path == "/api/v1/identity/proof"]
+    proofs = [(item.host, item.port) for item in network.requests if item.path == PROOF]
     assert proofs == [(RELAY, PORT)]
     assert [item for item in network.requests if item.host == "door.local"] == []
-    _assert_keys_only_to(network, RELAY)
-    # A Classe 100X was confirmed before anything was written; a Classe 300X was not asked.
-    _check_confirmation(ha, station, files)
+    _nothing_written(station, files)
 
 
 # 5. A failure after the new keys were written: HA keeps them, the agent
@@ -747,17 +756,17 @@ def test_a_legacy_entry_is_not_handed_to_a_setup_address_that_does_not_prove_the
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_setup_whose_restart_failed_keeps_the_keys_and_its_retry_ends_cleanly(network, tmp_path, firmware,
                                                                               existing):
-    station = _station(network, tmp_path, firmware, "door.local")
-    entries = [_saved_entry(UNIQUE_ID, "door.local")] if existing else []
+    station = _station(network, tmp_path, firmware)
+    entries = [_saved_entry(UNIQUE_ID, IP)] if existing else []
     if existing:
-        # A usable but retired key permits a definite mismatch before the simulated restart failure.
-        entries[0].options[CONF_AGENT_TOKEN] = SECOND_KEYS[0]
+        # Confirm recovery of this specific entry. Add at another address is read-only.
+        _reflash(station)
     ha = HA(entries)
     ha.station = station
     station.fail_next("restart")
 
     async def run() -> None:
-        flow, result = await ha.setup()
+        flow, result = await (_readd_with_install(ha) if existing else ha.setup())
         assert result["step_id"] == "bootstrap_install"
         assert result["errors"] == {"base": "device_install_failed"}
         written = station.held_keys()
@@ -773,7 +782,8 @@ def test_a_setup_whose_restart_failed_keeps_the_keys_and_its_retry_ends_cleanly(
         # The retry wrote no other keys.
         assert station.held_keys() == written
         if existing:
-            assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+            reason = "reinstall_entry_updated_c100x" if station.profile["model"] == "C100X" else "reinstall_entry_updated"
+            assert (result["type"], result["reason"]) == ("abort", reason)
         else:
             assert result["type"] == "create_entry"
 
@@ -850,6 +860,8 @@ def test_a_failed_display_step_is_recorded_per_display_kind(network, tmp_path, f
 
 SHARED = "c300x-000350810210"
 SHARED_UNIQUE_ID = "c300x000350810210"
+FIRST_WIFI = "00:03:50:9d:00:01"
+FIRST = "c300x-0003509d0001"
 SECOND_IP = "192.0.2.20"
 SECOND_WIFI = "00:03:50:9d:00:02"
 SECOND = "c300x-0003509d0002"
@@ -866,7 +878,7 @@ def _entry_with_the_keys(host: str, keys: tuple[str, str] = KEYS) -> Any:
 
 
 @pytest.mark.parametrize("reply", [(503, {}), (200, {"ok": True}), None], ids=["unavailable", "incomplete", "offline"])
-def test_moved_monitor_waits_for_identity_before_reinstall(network, tmp_path, monkeypatch, reply):
+def test_moved_monitor_waits_for_its_read_only_endpoint_verification(network, tmp_path, monkeypatch, reply):
     station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
     entry = _entry_with_the_keys(IP)
     before = (dict(entry.data), dict(entry.options), entry.unique_id)
@@ -875,40 +887,43 @@ def test_moved_monitor_waits_for_identity_before_reinstall(network, tmp_path, mo
     answer = station.answer
 
     def unavailable(method, path, *args):
-        return reply if path == "/api/v1/identity/proof" else answer(method, path, *args)
+        if path == PROOF:
+            assert network.ssh_hosts == [SECOND_IP]
+            return reply
+        return answer(method, path, *args)
 
     async def run():
         with monkeypatch.context() as patch:
             patch.setattr(station, "answer", unavailable)
             flow, stopped = await ha.setup(SECOND_IP)
-        assert stopped["type"] == "form" and stopped["step_id"] == "bootstrap_install"
+        assert stopped["type"] == "form" and stopped["step_id"] == "bootstrap_verify"
         assert stopped["errors"] == {"base": "reinstall_identity_unavailable"}
         assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
         assert ha.registry.reloaded == []
         _nothing_written(station, files)
-        network.ssh_hosts.clear()
-        result = await ha.step(flow, "bootstrap_install", {})
-        assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+        result = await ha.step(flow, "bootstrap_verify", {})
+        assert (result["type"], result["reason"]) == ("abort", "station_entry_updated")
 
     asyncio.run(run())
-    assert network.ssh_hosts and set(network.ssh_hosts) == {SECOND_IP}
-    _assert_keys_only_to(network, SECOND_IP)
-    assert ha.entries == [entry] and (entry.unique_id, station.config()["device"]["stationId"]) == (
-        SHARED_UNIQUE_ID, SHARED,
+    assert network.ssh_hosts == [SECOND_IP]
+    assert [(r.host, r.port) for r in network.requests if r.path == PROOF] == [(SECOND_IP, PORT)] * 2
+    _assert_keys_only_to(network)
+    _nothing_written(station, files)
+    assert ha.entries == [entry] and ha.registry.reloaded == [entry.entry_id]
+    assert (entry.data, entry.options, entry.unique_id) == (
+        {**before[0], CONF_AGENT_HOST: SECOND_IP, WLAN_ID: SECOND}, before[1], before[2],
     )
-    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
 
 
-@pytest.mark.parametrize("legacy_identity", [False, True], ids=["stored", "derived-v3.0.0"])
-def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path, monkeypatch, legacy_identity):
+def test_multihomed_name_must_be_replaced_by_a_literal_even_if_one_station_could_prove_ownership(
+    network, tmp_path, monkeypatch,
+):
     other_ip, name = "192.0.2.77", "hall.local"
     other = _station(network, tmp_path, "1.7.19", name, ip=other_ip, device_id=SHARED, keys=SECOND_KEYS)
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
-                      legacy_identity=legacy_identity)
-    if legacy_identity:
-        assert "stationId" not in target.config()["device"] and "stationId" not in target.loaded()["device"]
-    files = other.files()
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    files, target_files = other.files(), target.files()
     entry = _entry_with_the_keys(IP)
+    before = dict(entry.data), dict(entry.options), entry.unique_id
     ha = HA([entry])
     resolve = socket.getaddrinfo
 
@@ -919,66 +934,103 @@ def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path,
 
     monkeypatch.setattr(socket, "getaddrinfo", addresses)
     _flow, result = asyncio.run(ha.setup(name))
-    assert target.config()["device"]["stationId"] == SHARED
-    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
-    assert network.ssh_hosts and set(network.ssh_hosts) == {SECOND_IP}
-    _assert_keys_only_to(network, SECOND_IP)
+    assert result["step_id"] == "bootstrap_install" and result["errors"] == {"base": "invalid_device_host"}
+    assert network.ssh_hosts == [] and not any(r.path == PROOF for r in network.requests)
+    assert other.logins == target.logins == [] and ha.registry.reloaded == []
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    _assert_keys_only_to(network)
     _nothing_written(other, files, keys=SECOND_KEYS)
-    assert ha.entries == [entry] and (entry.unique_id, entry.data[CONF_AGENT_HOST]) == (SHARED_UNIQUE_ID, SECOND_IP)
-    assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == target.held_keys()
-    _assert_reinstalled(target)
+    _nothing_written(target, target_files)
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert (result["type"], result["reason"]) == ("abort", "station_entry_updated")
+    assert entry.data == {**before[0], CONF_AGENT_HOST: SECOND_IP, WLAN_ID: SECOND}
+    assert ha.registry.reloaded == [entry.entry_id]
+    assert set(network.ssh_hosts) == {SECOND_IP} and ha.entries == [entry]
+    _assert_keys_only_to(network)
+    _nothing_written(other, files, keys=SECOND_KEYS)
+    _nothing_written(target, target_files)
 
 
+@pytest.mark.parametrize("boundary", ["ssh", "nonce"])
 @pytest.mark.parametrize("change", ["remove", "replace", "rotate"])
-def test_a_stale_entry_proof_cannot_authorize_install(network, tmp_path, monkeypatch, change):
+def test_reattach_does_not_update_an_owner_changed_during_verification(network, tmp_path, monkeypatch, change, boundary):
     target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
     files = target.files()
     entry = _entry_with_the_keys(IP)
+    replacement = _entry_with_the_keys(IP, SECOND_KEYS)
     ha = HA([entry])
-    answer = target.answer
 
-    def reply(method, path, *args):
-        response = answer(method, path, *args)
-        if path == "/api/v1/identity/proof":
-            if change == "rotate":
-                entry.options[CONF_AGENT_TOKEN] = SECOND_KEYS[0]
-            else:
-                ha.entries[:] = [] if change == "remove" else [_entry_with_the_keys(IP, SECOND_KEYS)]
-        return response
+    def change_owner():
+        if change == "rotate":
+            entry.options[CONF_AGENT_TOKEN] = SECOND_KEYS[0]
+        else:
+            ha.entries[:] = [] if change == "remove" else [replacement]
 
-    monkeypatch.setattr(target, "answer", reply)
+    if boundary == "ssh":
+        install = config_flow.async_install_device_agent
+
+        async def after_ssh(request, **keys):
+            result = await install(request, **keys)
+            change_owner()
+            return result
+
+        monkeypatch.setattr(config_flow, "async_install_device_agent", after_ssh)
+    else:
+        answer = target.answer
+
+        def after_nonce(method, path, *args):
+            response = answer(method, path, *args)
+            if path == PROOF:
+                change_owner()
+            return response
+
+        monkeypatch.setattr(target, "answer", after_nonce)
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
     _nothing_written(target, files)
-    assert ha.registry.reloaded == []
-    assert len(ha.entries) == (0 if change == "remove" else 1)
-    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_removed")
+    assert ha.registry.reloaded == [] and set(network.ssh_hosts) == {SECOND_IP}
+    assert ha.entries == {"remove": [], "replace": [replacement], "rotate": [entry]}[change]
+    assert all(e.data[CONF_AGENT_HOST] == IP and WLAN_ID not in e.data for e in (entry, replacement))
+    assert (replacement.data[CONF_AGENT_TOKEN], replacement.data[CONF_MAINTENANCE_TOKEN]) == SECOND_KEYS
+    if change == "rotate":
+        assert entry.options[CONF_AGENT_TOKEN] == SECOND_KEYS[0]
+    _assert_keys_only_to(network)
 
 
 def test_entry_removed_while_install_dependencies_load_is_not_installed(network, tmp_path, monkeypatch):
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED)
+    target = _station(network, tmp_path, "1.7.19")
+    _reflash(target)
     files = target.files()
-    entry = _entry_with_the_keys(IP)
+    entry = _saved_entry(UNIQUE_ID, IP)
     ha = HA([entry])
 
     async def remove_entry(hass):
         await hass.config_entries.async_remove(entry.entry_id)
 
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", remove_entry)
-    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    _flow, result = asyncio.run(_readd_with_install(ha))
     assert network.ssh_hosts == [] and ha.entries == []
     assert result["type"] == "abort" and result["reason"] == "reinstall_entry_removed"
-    _nothing_written(target, files)
+    assert target.files() == files and target.loaded() is None
+    assert target.log("init") == ["start", "stop"] and not target.logins
+    _assert_keys_only_to(network)
 
 
 @pytest.mark.parametrize("changed", ["key", "stored_id"])
-def test_another_monitor_at_the_proven_ip_gets_no_install(network, tmp_path, monkeypatch, changed):
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+def test_ssh_reads_the_actual_monitor_even_if_the_initial_http_probe_reached_another(
+    network, tmp_path, monkeypatch, changed,
+):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                      current_bundle=network.component)
     keys, device_id = (SECOND_KEYS, SHARED) if changed == "key" else (KEYS, SECOND)
-    other = Station.with_agent(tmp_path / "replacement", "1.7.19", ip=SECOND_IP, device_id=device_id, keys=keys)
+    other = Station.with_agent(tmp_path / "replacement", "1.7.19", ip=SECOND_IP, device_id=device_id, keys=keys,
+                               wifi=FIRST_WIFI, current_bundle=network.component)
     before = target.files(), other.files()
     install = config_flow.async_install_device_agent
 
     async def replaced(request, **kwargs):
+        assert not any(item.path == PROOF for item in network.requests)
         network.add(other)
         return await install(request, **kwargs)
 
@@ -989,16 +1041,22 @@ def test_another_monitor_at_the_proven_ip_gets_no_install(network, tmp_path, mon
     _nothing_written(target, before[0])
     _nothing_written(other, before[1], keys=keys)
     assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert set(network.ssh_hosts) == {SECOND_IP} and not target.logins and any(ok for _, _, ok in other.logins)
     assert ha.entries == [entry] and ha.registry.reloaded == []
     assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == KEYS
+    _assert_keys_only_to(network)
 
 
 @pytest.mark.parametrize("restart_fails", [False, True])
 def test_install_does_not_hand_proven_keys_to_replacement_entry(network, tmp_path, monkeypatch, restart_fails):
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, legacy_identity=True)
+    target = _station(network, tmp_path, "1.7.19", device_id=SHARED, wifi=SECOND_WIFI)
+    _reflash(target)
     if restart_fails:
         target.fail_next("restart")
     entry, replacement = _entry_with_the_keys(IP), _entry_with_the_keys(IP, SECOND_KEYS)
+    entry.data[WLAN_ID] = SECOND
+    replacement.data[WLAN_ID] = FIRST
+    before = dict(replacement.data), dict(replacement.options), replacement.unique_id
     ha = HA([entry])
     install = config_flow.async_install_device_agent
 
@@ -1009,46 +1067,53 @@ def test_install_does_not_hand_proven_keys_to_replacement_entry(network, tmp_pat
             ha.entries[:] = [replacement]
 
     monkeypatch.setattr(config_flow, "async_install_device_agent", replaced)
-    _flow, result = asyncio.run(ha.setup(SECOND_IP))
-    assert (replacement.data[CONF_AGENT_TOKEN], replacement.data[CONF_MAINTENANCE_TOKEN]) == SECOND_KEYS
+    _flow, result = asyncio.run(_readd_with_install(ha))
+    assert (replacement.data, replacement.options, replacement.unique_id) == before
     assert result["type"] == "abort" and result["reason"] == "reinstall_entry_removed"
     assert ha.entries == [replacement] and ha.registry.reloaded == []
-    assert target.config()["device"]["stationId"] == SHARED and target.held_keys() != KEYS
+    assert target.config()["device"]["stationId"] == SHARED and target.held_keys() not in (KEYS, SECOND_KEYS)
+    assert target.log("init") == ["start", "stop", "restart", "start" if restart_fails else "status"]
+    _assert_keys_only_to(network)
 
 
-def test_moved_entry_requires_the_restarted_agent_to_report_the_same_identity(network, tmp_path, monkeypatch):
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED)
+def test_moved_entry_keeps_its_endpoint_when_a_different_current_agent_answers_after_ssh(network, tmp_path, monkeypatch):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                      current_bundle=network.component)
+    other = Station.with_agent(tmp_path / "replacement", "1.7.19", ip=SECOND_IP, device_id=SECOND,
+                               keys=KEYS, current_bundle=network.component)
+    files = target.files(), other.files()
     entry = _entry_with_the_keys(IP)
+    before = dict(entry.data), dict(entry.options), entry.unique_id
     ha = HA([entry])
-    answer = target.answer
+    install = config_flow.async_install_device_agent
 
-    def reply(method, path, *args):
-        response = answer(method, path, *args)
-        if path == "/api/v1/capabilities" and response[0] == 200 and "restart" in target.log("init"):
-            response[1]["device"]["id"] = SECOND
-        return response
+    async def replaced(request, **kwargs):
+        result = await install(request, **kwargs)
+        network.add(other)
+        return result
 
-    monkeypatch.setattr(target, "answer", reply)
+    monkeypatch.setattr(config_flow, "async_install_device_agent", replaced)
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
-    assert result["type"] == "abort" and result["reason"] == "unique_id_mismatch"
+    assert result["step_id"] == "bootstrap_verify" and result["errors"] == {"base": "reinstall_identity_unavailable"}
     assert ha.entries == [entry] and ha.registry.reloaded == []
-    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (IP, KEYS[0])
+    assert (entry.data, entry.options, entry.unique_id) == before
+    assert [r.host for r in network.requests if r.path == PROOF] == [SECOND_IP]
+    assert target.logins and other.logins == []
+    _nothing_written(target, files[0])
+    _nothing_written(other, files[1])
+    _assert_keys_only_to(network)
 
 
 @pytest.mark.parametrize("weak_key", ["short", None], ids=["short-override", "missing"])
-@pytest.mark.parametrize(("mixed", "first_interface"), [(False, "usb0"), (True, "usb0"), (True, "wlan0")],
-                         ids=["only-owner", "mixed-saved-id", "mixed-different-id"])
-def test_uncheckable_station_owner_blocks_reinstall(network, tmp_path, weak_key, mixed, first_interface):
-    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
-                       legacy_identity=True)
-    station.legacy_first_interface = first_interface
-    response = station.answer("POST", "/api/v1/identity/proof", {}, {"nonce": "0" * 64}, (SECOND_IP, PORT))
-    assert response[1]["id"] == (SECOND if first_interface == "wlan0" else SHARED)
+@pytest.mark.parametrize("missing", [CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_add_requires_both_effective_owner_keys_even_with_a_pinned_id(network, tmp_path, weak_key, mixed, missing):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
     owner = _entry_with_the_keys(IP)
     if weak_key is None:
-        del owner.data[CONF_AGENT_TOKEN]
+        del owner.data[missing]
     else:
-        owner.options[CONF_AGENT_TOKEN] = weak_key
+        owner.options[missing] = weak_key
     other = _saved_entry(UNIQUE_ID, "192.0.2.77")
     other.options.clear()  # A different station with a proof-length key.
     entries = [other, owner] if mixed else [owner]
@@ -1058,17 +1123,16 @@ def test_uncheckable_station_owner_blocks_reinstall(network, tmp_path, weak_key,
 
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
     _nothing_written(station, files)
-    assert "stationId" not in station.config()["device"]
     assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
     assert ha.entries == entries and [(e.unique_id, e.data, e.options) for e in ha.entries] == before
     assert ha.registry.reloaded == []
-    assert sum(r.path == "/api/v1/identity/proof" for r in network.requests) == int(mixed)
+    assert not any(r.path == PROOF for r in network.requests) and set(network.ssh_hosts) == {SECOND_IP}
     _assert_keys_only_to(network)
 
 
 def test_unrelated_uncheckable_entry_does_not_block_a_proven_owner(network, tmp_path):
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
-                      legacy_identity=True)
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    files = target.files()
     weak = _saved_entry(UNIQUE_ID, "192.0.2.77")
     weak.options[CONF_AGENT_TOKEN] = "short"
     before = dict(weak.data), dict(weak.options)
@@ -1077,30 +1141,52 @@ def test_unrelated_uncheckable_entry_does_not_block_a_proven_owner(network, tmp_
 
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
     assert (weak.data, weak.options) == before
-    assert result["type"] == "abort" and result["reason"] == "reinstall_entry_updated"
+    assert result["type"] == "abort" and result["reason"] == "station_entry_updated"
     assert ha.entries == [weak, owner] and target.config()["device"]["stationId"] == SHARED
-    assert owner.data[CONF_AGENT_HOST] == SECOND_IP
+    assert (owner.data[CONF_AGENT_HOST], owner.data[WLAN_ID]) == (SECOND_IP, SECOND)
     assert (owner.data[CONF_AGENT_TOKEN], owner.data[CONF_MAINTENANCE_TOKEN]) == target.held_keys()
+    assert ha.registry.reloaded == [owner.entry_id]
+    _nothing_written(target, files)
+    _assert_keys_only_to(network)
 
 
-def test_retired_key_cleared_during_lookup_cannot_rule_out_its_entry(network, tmp_path, monkeypatch):
+def test_add_cannot_reattach_with_both_keys_but_no_pin_in_the_ssh_configuration(network, tmp_path):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                       current_bundle=network.component)
+    config = station.config()
+    del config["device"]["stationId"]
+    station.write(f"{AGENT_DIR}/config.json", json.dumps(config), mode=0o600)
+    assert station.loaded()["device"]["stationId"] == SHARED
+    files = station.files()
+    owner = _entry_with_the_keys(IP)
+    before = dict(owner.data), dict(owner.options), owner.unique_id
+    ha = HA([owner])
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert result["step_id"] == "bootstrap_install" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert ha.entries == [owner] and (owner.data, owner.options, owner.unique_id) == before
+    assert ha.registry.reloaded == [] and set(network.ssh_hosts) == {SECOND_IP}
+    assert not any(r.path == PROOF for r in network.requests)
+    _nothing_written(station, files)
+    _assert_keys_only_to(network)
+
+
+def test_owner_key_cleared_during_dependency_loading_cannot_authorize_ssh(network, tmp_path, monkeypatch):
     station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
-    owner = _entry_with_the_keys(IP, SECOND_KEYS)
+    owner = _entry_with_the_keys(IP)
     ha = HA([owner])
     files = station.files()
-    answer = station.answer
+    async def loading(hass):
+        assert hass is ha.hass
+        del owner.data[CONF_AGENT_TOKEN]
 
-    def reply(method, path, *args):
-        response = answer(method, path, *args)
-        if path == "/api/v1/identity/proof":
-            del owner.data[CONF_AGENT_TOKEN]
-        return response
-
-    monkeypatch.setattr(station, "answer", reply)
+    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", loading)
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
     _nothing_written(station, files)
-    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_removed")
     assert ha.entries == [owner] and CONF_AGENT_TOKEN not in owner.data and ha.registry.reloaded == []
+    assert not network.ssh_hosts and not any(r.path == PROOF for r in network.requests)
+    _assert_keys_only_to(network)
 
 
 @pytest.mark.parametrize(("saved_token", "mixed"), [(KEYS[0], False), ("short", False), ("", False), ("short", True)],
@@ -1109,6 +1195,7 @@ def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_pa
     station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SECOND, wifi=SECOND_WIFI)
     _reflash(station)
     entry = _entry_with_the_keys(IP)
+    entry.data[WLAN_ID] = FIRST
     entry.data[CONF_AGENT_TOKEN] = saved_token
     entries = [entry]
     if mixed:
@@ -1131,80 +1218,117 @@ def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_pa
     assert (ha.entries[-1].data[CONF_AGENT_TOKEN], ha.entries[-1].data[CONF_MAINTENANCE_TOKEN]) == station.held_keys()
 
 
+@pytest.mark.parametrize("original_wlan_known", [True, False], ids=["known-distinct", "uncertain"])
 @pytest.mark.parametrize("firmware", FIRMWARES)
-def test_a_second_station_under_the_shared_id_is_set_up_under_its_own(network, tmp_path, firmware, installs):
-    """The first station's entry carries the shared id; the second station is neither refused nor given that entry."""
+def test_two_stations_with_the_same_legacy_pin_need_independent_hardware_evidence(
+    network, tmp_path, firmware, installs, original_wlan_known,
+):
+    """Rotated keys and a common USB label do not distinguish two monitors."""
 
-    first = _station(network, tmp_path, "1.7.19", device_id=SHARED, wifi="00:03:50:9d:00:01")
+    first = _station(network, tmp_path, "1.7.19", device_id=SHARED, wifi=FIRST_WIFI)
     second = _station(network, tmp_path, firmware, ip=SECOND_IP, device_id=SHARED, keys=SECOND_KEYS,
                       wifi=SECOND_WIFI)
-    first_files = first.files()
+    first_files, second_files = first.files(), second.files()
     entry = _entry_with_the_keys(IP)
+    if original_wlan_known:
+        entry.data[WLAN_ID] = FIRST
     before = (dict(entry.data), dict(entry.options), entry.unique_id)
     ha = HA([entry])
     ha.station = second
 
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert installs and set(network.ssh_hosts) == {SECOND_IP}
+    assert {item.host for item in network.requests} == {SECOND_IP}
+    assert (entry.data, entry.options, entry.unique_id) == before and not ha.registry.reloaded
+    _nothing_written(first, first_files)
+    if not original_wlan_known:
+        assert result["step_id"] == "bootstrap_install" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+        assert ha.entries == [entry] and not any(r.path == PROOF for r in network.requests)
+        _nothing_written(second, second_files, keys=SECOND_KEYS)
+        _assert_keys_only_to(network)
+        return
     assert result["type"] == "create_entry"
-    assert [request.new_station_id for request in installs] == [True] * len(installs)
-    assert len(ha.entries) == 2 and (entry.data, entry.options, entry.unique_id) == before
+    assert len(ha.entries) == 2 and ha.entries[0] is entry
     created = ha.entries[1]
-    assert (created.unique_id, created.data["station_id"]) == (SECOND.replace("-", ""), SECOND)
-    assert (created.data[CONF_AGENT_HOST], created.data[CONF_AGENT_TOKEN]) == (SECOND_IP, second.held_keys()[0])
-    # The agent made the id from its Wi-Fi address and stored it.
+    assert (created.unique_id, created.data["station_id"], created.data[WLAN_ID]) == (SECOND.replace("-", ""), SECOND, SECOND)
+    assert (created.data[CONF_AGENT_HOST], created.data[CONF_AGENT_PORT]) == (SECOND_IP, PORT)
+    assert (created.data[CONF_AGENT_TOKEN], created.data[CONF_MAINTENANCE_TOKEN]) == second.held_keys()
     assert second.config()["device"]["stationId"] == SECOND
     _assert_reinstalled(second, old_keys=SECOND_KEYS)
-    assert first.files() == first_files and first.config()["device"]["stationId"] == SHARED
-    assert ha.registry.reloaded == []
-    # Only the station being set up was asked whether it is an entry's.
-    assert {item.host for item in network.requests if item.path == "/api/v1/identity/proof"} == {SECOND_IP}
+    _check_confirmation(ha, second, second_files)
     _assert_keys_only_to(network, SECOND_IP)
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
-def test_a_station_that_proves_to_be_an_entry_s_keeps_its_id_when_added_at_a_new_address(
+def test_adding_an_owned_station_at_a_new_address_reattaches_without_installing(
     network, tmp_path, firmware, installs,
 ):
-    """The entry still has the address the station left: the reinstall is for that entry, not a new station."""
+    """SSH finds both saved keys and the pin; only the endpoint and WLAN are handed back."""
 
     station = _station(network, tmp_path, firmware, ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    files = station.files()
     entry = _entry_with_the_keys(IP)
+    before = dict(entry.data), dict(entry.options), entry.unique_id
     ha = HA([entry])
     ha.station = station
 
     _flow, result = asyncio.run(ha.setup(SECOND_IP))
-    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
-    assert [request.new_station_id for request in installs] == [False] * len(installs)
-    assert ha.entries == [entry] and entry.unique_id == SHARED_UNIQUE_ID
-    assert station.config()["device"]["stationId"] == SHARED
-    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
-    _assert_reinstalled(station)
-    # The proof request carried no key; the old address got none either.
-    _assert_keys_only_to(network, SECOND_IP)
+    assert (result["type"], result["reason"]) == ("abort", "station_entry_updated")
+    assert installs and set(network.ssh_hosts) == {SECOND_IP}
+    assert ha.entries == [entry] and ha.registry.reloaded == [entry.entry_id]
+    assert (entry.data, entry.options, entry.unique_id) == (
+        {**before[0], CONF_AGENT_HOST: SECOND_IP, WLAN_ID: SECOND}, before[1], before[2],
+    )
+    assert [(r.host, r.path) for r in network.requests] == [(SECOND_IP, "/api/v1/capabilities"), (SECOND_IP, PROOF)]
+    _nothing_written(station, files)
+    _assert_keys_only_to(network)
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
-def test_a_reflashed_station_gets_back_the_id_its_entry_is_named_after(network, tmp_path, firmware, installs):
-    """The reflash took the stored id: the agent would make another one, and the entry would no longer name it."""
+@pytest.mark.parametrize("wlan_recorded", [False, True], ids=["shared-usb-only", "recorded-wlan"])
+def test_recovering_a_reset_legacy_station_requires_its_previously_recorded_wlan(
+    network, tmp_path, firmware, installs, wlan_recorded,
+):
+    """The same USB identity survives a reset on multiple monitors. It is not owner evidence."""
 
     station = _station(network, tmp_path, firmware, device_id=SHARED, wifi=SECOND_WIFI)
     _reflash(station)
+    station.write("/sys/class/net/usb0/address", "00:03:50:81:02:10\n")
+    files = station.files()
     entry = _saved_entry(SHARED_UNIQUE_ID, IP)
+    if wlan_recorded:
+        entry.data[WLAN_ID] = SECOND
+    before = dict(entry.data), dict(entry.options), entry.unique_id
     ha = HA([entry])
     ha.station = station
 
-    _flow, result = asyncio.run(_readd_with_install(ha))
-    assert result["type"] == "abort" and result["reason"].startswith("reinstall_entry_updated")
+    flow, result = asyncio.run(_readd_with_install(ha))
     assert ha.entries == [entry] and entry.unique_id == SHARED_UNIQUE_ID
+    assert set(network.ssh_hosts) == {IP}
+    if not wlan_recorded:
+        assert (result["type"], result["reason"]) == ("abort", "reinstall_station_unreadable")
+        _assert_installed_for_the_entry(ha, flow, installs)
+        assert (entry.data, entry.options, entry.unique_id) == before and ha.registry.reloaded == []
+        assert station.files() == files and station.loaded() is None
+        assert station.log("init") == ["start", "stop"] and not station.log("firewall") and not station.log("display")
+        _assert_keys_only_to(network)
+        return
+    reason = "reinstall_entry_updated_c100x" if station.profile["model"] == "C100X" else "reinstall_entry_updated"
+    assert (result["type"], result["reason"]) == ("abort", reason)
+    _assert_installed_for_the_entry(ha, flow, installs)
     loaded = station.loaded()
     assert loaded is not None and loaded["device"]["stationId"] == SHARED
     assert station.config()["device"]["stationId"] == SHARED
+    assert entry.data[WLAN_ID] == SECOND and ha.registry.reloaded == [entry.entry_id]
+    assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == station.held_keys()
+    _assert_keys_only_to(network, IP)
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_reauth_reinstall_keeps_the_station_id_of_the_entry(network, tmp_path, firmware):
     station = _station(network, tmp_path, firmware, device_id=SHARED, wifi=SECOND_WIFI)
     entry = _saved_entry(SHARED_UNIQUE_ID, IP)
+    entry.data[WLAN_ID] = SECOND
     ha = HA([entry])
 
     _flow, result = asyncio.run(ha.reauth(entry))

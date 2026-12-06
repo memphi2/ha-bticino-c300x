@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 
 from custom_components.bticino_c300x import device_installer as installer
 
@@ -32,6 +33,8 @@ class ReadOnlyClient:
         self.writes = []
 
     def run(self, command, input_data=None):
+        if command == WLAN_READ and input_data is None:
+            return WLAN_MAC
         if "libQt5Core" in command and input_data is None:
             return self.identity
         if command == "test -d /home/bticino && echo station || echo other" and input_data is None:
@@ -154,7 +157,8 @@ def test_a_c100x_is_refused_before_any_write_until_the_user_confirmed(package, m
     assert client.writes == [] and client.closed
     # With the confirmation the complete package is admitted, still without a write.
     client = ReadOnlyClient(identity)
-    assert installer._admit_station_sync(client, bundle, "/agent", True) == "qt5_ondisk"
+    assert installer._station_kind_sync(client) == "qt5_ondisk"
+    installer._admit_c100x_install(bundle, "/agent", True)
     assert client.writes == []
 
 
@@ -171,7 +175,7 @@ def test_a_station_with_a_contradictory_model_is_left_alone(package, monkeypatch
 @pytest.mark.parametrize("identity", C300X_STATIONS)
 @pytest.mark.parametrize("confirmed", [False, True])
 @pytest.mark.parametrize("damage", [None, "deleted", "invalid-json", "unmarked"])
-def test_a_c300x_is_admitted_as_before_whatever_the_c100x_marks_say(package, identity, confirmed, damage):
+def test_a_c300x_is_admitted_as_before_whatever_the_c100x_marks_say(package, monkeypatch, identity, confirmed, damage):
     """Release 2.10.0 had no admission step: a C300X passes without one."""
 
     bundle = installer._resolve_bundle("/agent")
@@ -184,7 +188,16 @@ def test_a_c300x_is_admitted_as_before_whatever_the_c100x_marks_say(package, ide
         document = json.loads(manifest.read_text())
         document.pop("c100x_compatible")
         manifest.write_text(json.dumps(document))
-    client = ReadOnlyClient(identity)
-    expected = "qt5_rcc" if identity.startswith("qt5") else "qt4_ondisk"
-    assert installer._admit_station_sync(client, bundle, "/agent", confirmed) == expected
+    client = connect(monkeypatch, identity)
+    run = client.run
+
+    def until_first_write(command, input_data=None):
+        if command == "mkdir -p /agent":
+            raise RuntimeError("reached first write")
+        return run(command, input_data)
+
+    monkeypatch.setattr(client, "run", until_first_write)
+    with pytest.raises(RuntimeError, match="reached first write"):
+        installer._install_device_agent_sync(replace(request(confirmed=confirmed), apply_firewall_patch=False),
+                                             bundle, b"{}")
     assert client.writes == []

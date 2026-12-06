@@ -10,12 +10,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from homeassistant.config_entries import SOURCE_ZEROCONF
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .agent_contracts import OutdoorUnit
+from .agent_update import AgentUpdateState
 from .const import CONF_STATION_ID, DOMAIN
+from .discovery import discovery_unique_id
 from .entry_types import BticinoC300XConfigEntry
 from .identity import (
     ACCESSORY_MARK,
@@ -25,6 +28,12 @@ from .identity import (
     unit_device_identifier,
     unit_unique_id,
     valid_station_id,
+)
+from .legacy_registry_identity import (
+    USB_ID,
+    LegacyRegistryProof,
+    bundle_matches,
+    uses_usb_id,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,7 +60,40 @@ def identity_migration_needed(entry: BticinoC300XConfigEntry, agent_station_id: 
     """True until the entry carries the station id the agent reports."""
 
     new = valid_station_id(agent_station_id)
+    if uses_usb_id(entry):
+        state = getattr(getattr(entry, "runtime_data", None), "agent_update_state", None)
+        if not bundle_matches(state):
+            return False
+        if new is not None and new != USB_ID:
+            return True  # May need just the config-entry UID after an earlier registry migration.
     return new is not None and (new != _current_id(entry) or entry.version < ENTRY_VERSION)
+
+
+def async_migrate_reported_identity(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, reported: str, default_unit: OutdoorUnit,
+    proof: LegacyRegistryProof | None, state: AgentUpdateState | None,
+) -> None:
+    """Commit a USB-to-WLAN registry change only for this proven current agent."""
+    if proof is not None or uses_usb_id(entry):
+        if not bundle_matches(state):
+            return  # The existing agent update Repair owns a mismatched bundle.
+        if proof is not None or reported != USB_ID:
+            if proof is None or proof.owner.entry is not entry or proof.reported != reported or not proof.is_current(hass):
+                return
+            uid = discovery_unique_id({"id": reported})
+            if _current_id(entry) == reported and entry.version >= ENTRY_VERSION:
+                # A previous HA setup already moved the devices and entities.
+                hass.config_entries.async_update_entry(entry, unique_id=uid)
+            else:
+                async_migrate_entry_identity(hass, entry, reported, default_unit, unique_id=uid)
+            flows = hass.config_entries.flow
+            for pending in flows.async_progress_by_handler(
+                DOMAIN, include_uninitialized=True, match_context={"source": SOURCE_ZEROCONF, "unique_id": uid},
+            ):
+                flows.async_abort(pending["flow_id"])
+            return
+    if identity_migration_needed(entry, reported):
+        async_migrate_entry_identity(hass, entry, reported, default_unit)
 
 
 def _move_unit_devices(devices: Any, entry: BticinoC300XConfigEntry, old: str, new: str) -> None:
@@ -73,6 +115,8 @@ def async_migrate_identity(
     entry: BticinoC300XConfigEntry,
     agent_station_id: str,
     default_unit: OutdoorUnit,
+    *,
+    unique_id: str | None = None,
 ) -> dict[str, list[str]]:
     """Rename and move the registry entries; safe to run again.
 
@@ -90,6 +134,7 @@ def async_migrate_identity(
 
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_STATION_ID: new}, version=ENTRY_VERSION,
+        unique_id=unique_id if unique_id is not None else entry.unique_id,
     )
     station = devices.async_get_device_by_identifier(old_identifier, entry.entry_id)
     if station is not None and old != new:
@@ -148,6 +193,8 @@ def async_migrate_entry_identity(
     entry: BticinoC300XConfigEntry,
     agent_station_id: str,
     default_unit: OutdoorUnit,
+    *,
+    unique_id: str | None = None,
 ) -> dict[str, list[str]]:
     """Migrate, and tell an entry from before 3.1.0 once what to redo.
 
@@ -156,7 +203,7 @@ def async_migrate_entry_identity(
     """
 
     from_2x = entry.version < ENTRY_VERSION
-    result = async_migrate_identity(hass, entry, agent_station_id, default_unit)
+    result = async_migrate_identity(hass, entry, agent_station_id, default_unit, unique_id=unique_id)
     if from_2x and (result["moved"] or result["removed"]):
         from .repair_issues import async_create_breaking_change_issue
 

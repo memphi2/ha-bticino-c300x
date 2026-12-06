@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 
 from custom_components.bticino_c300x import device_installer as installer
 from custom_components.bticino_c300x.agent_update import compare_agent_bundle
@@ -16,7 +17,8 @@ from custom_components.bticino_c300x.agent_update import compare_agent_bundle
 def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     # Keep shared Qt4 transaction/failure coverage; C100X package admission is
     # exercised without this double in test_c100x_ssh_admission.py.
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_: "qt4_ondisk")
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_: "qt4_ondisk")
+    monkeypatch.setattr(installer, "_admit_c100x_install", lambda *_: None)
     component = tmp_path / "component"
     manifest = {
         "agent_version": "same-version", "api_version": "1",
@@ -71,6 +73,11 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             return self.run(command)
 
         def run(self, command: str, input_data: bytes | None = None) -> str:
+            if command == WLAN_READ:
+                return WLAN_MAC
+            if command.startswith("if [ -e "):
+                config = self.files.get(f"{remote_dir}/config.json")
+                return "M" if config is None else "F" + config.decode()
             if command.startswith("p=") and "printf absent" in command:
                 self.stage("firewall-preflight")
                 return "absent" if self.failure == "missing-hook" else ""
@@ -102,7 +109,6 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     client = Client()
     monkeypatch.setattr(installer, "_connect_device_client", lambda _request: client)
-    monkeypatch.setattr(installer, "_read_remote_config_sync", lambda *_args: {})
 
     def write_config(_client, path, data, **_kwargs):
         client.stage("config")
@@ -123,14 +129,14 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(installer, "_apply_firewall_patch_sync", firewall)
     monkeypatch.setattr(installer, "_verify_startup_sync", lambda *_args: client.stage("verify"))
 
-    def install(*, apply_gui_patch: bool, display: installer._DisplaySteps | None = None):
+    def install(*, apply_gui_patch: bool):
         client.closed = False
         return installer._install_device_agent_sync(
             installer.C300XDeviceInstallRequest(
                 host="unused.invalid", ssh_username="unused", ssh_password="unused",
                 remote_dir=remote_dir, apply_gui_patch=apply_gui_patch,
             ),
-            bundle, b"{}", display,
+            bundle, b"{}",
         )
 
     def update_required() -> bool:
@@ -168,14 +174,14 @@ def test_failed_install_preserves_manifest_and_retry_is_idempotent(
 
     client.failure = None
     client.operations.clear()
-    changed = transaction.install(apply_gui_patch=apply_gui_patch)
+    changed = transaction.install(apply_gui_patch=apply_gui_patch).changed_files
     assert client.closed
     assert changed[-1] == transaction.manifest_path
     assert client.operations[-1] == "manifest"
     assert ("apply" in client.operations) is apply_gui_patch
     assert not transaction.update_required()
     writes = client.writes.copy()
-    assert transaction.install(apply_gui_patch=apply_gui_patch) == ()
+    assert transaction.install(apply_gui_patch=apply_gui_patch).changed_files == ()
     assert client.writes == writes
     assert client.writes.count(transaction.manifest_path) == 1
 
@@ -195,7 +201,7 @@ QT5_FAILURES = {
 def test_a_failed_qt5_install_preserves_the_manifest_and_its_retry_is_idempotent(
     transaction, monkeypatch, kind, failure,
 ) -> None:
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_: kind)
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_: kind)
     client = transaction.client
     client.qt5 = True
     client.failure = failure
@@ -210,12 +216,11 @@ def test_a_failed_qt5_install_preserves_the_manifest_and_its_retry_is_idempotent
 
     client.failure = None
     client.operations.clear()
-    display = installer._DisplaySteps()
-    changed = transaction.install(apply_gui_patch=False, display=display)
-    assert changed[-1] == transaction.manifest_path
+    result = transaction.install(apply_gui_patch=False)
+    assert result.changed_files[-1] == transaction.manifest_path
     assert client.operations[-1] == "manifest"
     assert ("core-apply" in client.operations) is (kind == "qt5_rcc")
-    assert (display.kind, display.pending) == (kind, False)
+    assert (result.display_kind, result.display_pending) == (kind, False)
     assert not transaction.update_required()
     # The C100X adapter goes only to the C100X.
     adapter = f"/synthetic/custom-agent/{installer.C100X_ADAPTER_NAME}"
@@ -227,25 +232,24 @@ def test_a_failed_qt5_install_preserves_the_manifest_and_its_retry_is_idempotent
     else:
         assert config is None
     writes = client.writes.copy()
-    assert transaction.install(apply_gui_patch=False) == ()
+    assert transaction.install(apply_gui_patch=False).changed_files == ()
     assert client.writes == writes
 
 
 def test_a_failed_3_0_6_display_step_is_owed_and_the_manifest_published(transaction, monkeypatch) -> None:
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_: "qt5_rcc")
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_: "qt5_rcc")
     transaction.client.qt5 = True
     transaction.client.failure = "bad-core-apply"
-    display = installer._DisplaySteps()
-    changed = transaction.install(apply_gui_patch=True, display=display)
-    assert display.pending is True
+    result = transaction.install(apply_gui_patch=True)
+    assert result.display_pending is True
     # The full patch waits for the core step it needs; the core Repair runs both.
     assert "apply" not in transaction.client.operations
-    assert changed[-1] == transaction.manifest_path
+    assert result.changed_files[-1] == transaction.manifest_path
     assert not transaction.update_required()
 
 
 def test_the_c100x_refuses_the_display_patch_before_any_write(transaction, monkeypatch) -> None:
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_: "qt5_ondisk")
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_: "qt5_ondisk")
     with pytest.raises(installer.C300XDeviceInstallError, match="device_install_verify_failed"):
         transaction.install(apply_gui_patch=True)
     assert transaction.client.writes == []
@@ -253,7 +257,7 @@ def test_the_c100x_refuses_the_display_patch_before_any_write(transaction, monke
 
 
 def test_missing_hook_leaves_firewall_alone_and_completes_install(transaction, monkeypatch) -> None:
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_: "qt5_ondisk")
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_: "qt5_ondisk")
     transaction.client.failure = "missing-hook"
     transaction.install(apply_gui_patch=False)
     assert "firewall-preflight" in transaction.client.operations
@@ -313,7 +317,7 @@ def test_full_patch_failure_does_not_publish_manifest(transaction) -> None:
     assert "manifest" not in transaction.client.operations
     assert transaction.update_required()
     transaction.client.failure = None
-    assert transaction.install(apply_gui_patch=True)[-1] == transaction.manifest_path
+    assert transaction.install(apply_gui_patch=True).changed_files[-1] == transaction.manifest_path
     assert not transaction.update_required()
 
 

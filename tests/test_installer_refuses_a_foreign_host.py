@@ -18,6 +18,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 from test_agent_reinstall import _entry, _reauth_flow, _reinstall, _setup_flow
 from test_agent_update_repairs import (
     DeviceAgentUpdateRepairFlow,
@@ -49,6 +50,8 @@ class _Host:
 
     def run(self, command: str, input_data: bytes | None = None) -> str:
         self.commands.append(command)
+        if command == WLAN_READ and input_data is None:
+            return WLAN_MAC
         reads = (
             command.startswith(f"if [ -e {self.remote_dir}/config.json ]"),
             command.startswith("test -d "),
@@ -125,7 +128,7 @@ def test_a_station_without_a_model_file_still_installs(package, tmp_path, monkey
         _install(tmp_path, confirmed=confirmed)
     # Admitted as the Classe 300X it always was: the first write follows the probes.
     assert host.writes == [f"mkdir -p {tmp_path / 'remote-agent'}"]
-    assert len(host.commands) == 4
+    assert host.commands[-2] == WLAN_READ
 
 
 def test_an_unread_answer_admits_no_host():

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from installer_station import WLAN_ID, WLAN_MAC, WLAN_READ
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -280,7 +281,7 @@ def test_bootstrap_install_uses_python_ssh_client(
     monkeypatch: Any,
 ) -> None:
     # Exercise shared Qt4 installation mechanics, not C100X branch admission.
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: "qt4_ondisk")
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: "qt4_ondisk")
     remote_dir = "/home/bticino/cfg/extra/custom-agent"
 
     class FakeSshClient:
@@ -295,6 +296,9 @@ def test_bootstrap_install_uses_python_ssh_client(
                 assert len(self.commands) == 1
                 assert not self.uploads
                 return "M"
+            if command == WLAN_READ:
+                assert not self.uploads and input_data is None
+                return WLAN_MAC
             if command == f"readlink {device_installer.REMOTE_INIT_LINK}":
                 return f"{device_installer.REMOTE_INIT_SCRIPT}\n"
             if "qml_patch.sh " in command:
@@ -411,6 +415,9 @@ def test_bootstrap_install_uses_python_ssh_client(
         command for command in fake_client.commands if command[1] and b"api-token" in command[1]
     )
     assert f"{remote_dir}/config.json.c300x-" in config_write[0]
+    assert json.loads(config_write[1])["device"]["stationId"] == WLAN_ID
+    assert result.binding.entry_id is None
+    assert result.binding.station_id == result.binding.wlan_id == WLAN_ID
     assert any(command[0] == "/etc/init.d/c300x-native-agent restart" for command in fake_client.commands)
     assert any(command[0] == f"readlink {device_installer.REMOTE_INIT_LINK}" for command in fake_client.commands)
     assert any(command[0] == f"{device_installer.REMOTE_INIT_SCRIPT} status" for command in fake_client.commands)
@@ -451,13 +458,15 @@ def test_bootstrap_install_fails_when_startup_link_is_missing(
     monkeypatch: Any,
 ) -> None:
     # Admission has its own real-stager tests; inject failure after that boundary.
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: "qt4_ondisk")
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: "qt4_ondisk")
     remote_dir = "/home/bticino/cfg/extra/custom-agent"
 
     class FakeSshClient:
         def run(self, command: str, input_data: bytes | None = None) -> str:
             if command.startswith("if [ -e "):
                 return "M"
+            if command == WLAN_READ:
+                return WLAN_MAC
             if command == f"readlink {device_installer.REMOTE_INIT_LINK}":
                 return ""
             return ""
@@ -1383,41 +1392,13 @@ def test_bootstrap_firewall_logic_lives_in_project_script() -> None:
     assert "# c300x-native-agent ipv6 firewall begin" in script
 
 
-def test_reinstall_preserves_station_id_without_preserving_old_device_metadata() -> None:
+def test_only_the_authorized_station_id_is_merged_with_current_device_metadata() -> None:
     template = b'{"device":{"model":"C300X","firmware":"2.0.2"}}'
     existing = {"device": {"stationId": "c300x-021122334455", "firmware": "1.7.19"}}
-    merged = json.loads(device_installer._merge_existing_device_config(template, existing))
+    merged = json.loads(device_installer._merge_existing_device_config(template, existing, station_id=WLAN_ID))
     assert merged["device"] == {
-        "model": "C300X", "firmware": "2.0.2", "stationId": "c300x-021122334455",
+        "model": "C300X", "firmware": "2.0.2", "stationId": WLAN_ID,
     }
-
-
-@pytest.mark.parametrize(("stored", "request_fields", "written"), [
-    # A new setup carries no stored id over: the agent makes its own.
-    ("c300x-000350810210", {"new_station_id": True}, None),
-    (None, {"new_station_id": True}, None),
-    # An install for an entry keeps what the station stored.
-    ("c300x-000350810210", {"station_id": "c300x0003504a1b2c"}, "c300x-000350810210"),
-    ("c300x-000350810210", {}, "c300x-000350810210"),
-    # A station that stored none gets the id of an entry named after a MAC address.
-    (None, {"station_id": "c300x0003504a1b2c"}, "c300x-0003504a1b2c"),
-    (None, {"station_id": "c300x-00:03:50:4A:1B:2C"}, "c300x-0003504a1b2c"),
-    (None, {"station_id": "c300x-BTicino"}, None),
-    (None, {"station_id": "bticino_c300x:192.0.2.10:8091"}, None),
-    (None, {}, None),
-])
-def test_the_station_id_of_the_written_config_follows_the_request(stored, request_fields, written) -> None:
-    template = device_installer._device_config_json(api_token="a", maintenance_token="m", agent_port=8091).encode()
-    existing = {"device": {"stationId": stored}} if stored else {}
-    request = device_installer.C300XDeviceInstallRequest(
-        host="192.0.2.10", ssh_username="root", ssh_password="pw", **request_fields,
-    )
-    merged = device_installer._merge_existing_device_config(template, existing)
-    config = json.loads(device_installer._apply_station_id(merged, request))
-    assert config["device"].get("stationId") == written
-    assert {key: value for key, value in config["device"].items() if key != "stationId"} == (
-        json.loads(template)["device"]
-    )
 
 
 def test_merge_existing_device_config_keeps_device_owned_sections() -> None:
@@ -1431,16 +1412,18 @@ def test_merge_existing_device_config_keeps_device_owned_sections() -> None:
         "maintenance": {"adminToken": "old-maint"},
     }
 
-    merged = json.loads(device_installer._merge_existing_device_config(template, existing))
+    merged = json.loads(device_installer._merge_existing_device_config(template, existing, station_id=WLAN_ID))
 
     assert merged["mqtt"] == existing["mqtt"]
     assert merged["displayBridge"] == {"enabled": True}
     assert merged["api"]["token"] == "new-api"
     assert merged["maintenance"]["adminToken"] == "new-maint"
     assert merged["memos"]["enabled"] is True
-    for odd in (None, [], "x", {"mqtt": "nope"}):
-        result = json.loads(device_installer._merge_existing_device_config(template, odd))
-        assert result == json.loads(template)
+    expected = json.loads(template)
+    expected["device"]["stationId"] = WLAN_ID
+    for existing in (None, {"mqtt": "nope"}):
+        result = json.loads(device_installer._merge_existing_device_config(template, existing, station_id=WLAN_ID))
+        assert result == expected
 
 
 @pytest.mark.parametrize(("kind", "existing", "expected"), [
@@ -1457,9 +1440,14 @@ def test_bootstrap_firewall_uses_final_device_video_config(monkeypatch, kind, ex
     from types import SimpleNamespace
 
     commands, configs = [], []
-    client = SimpleNamespace(run=lambda command, *_: commands.append(command), close=lambda: None)
+    def run(command, *_):
+        commands.append(command)
+        return WLAN_MAC if command == WLAN_READ else ""
+
+    client = SimpleNamespace(run=run, close=lambda: None)
     monkeypatch.setattr(device_installer, "_connect_device_client", lambda _: client)
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: kind)
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: kind)
+    monkeypatch.setattr(device_installer, "_admit_c100x_install", lambda *_: None)
     monkeypatch.setattr(device_installer, "_read_remote_config_sync", lambda *_: existing)
     monkeypatch.setattr(device_installer, "_firewall_hook_present_sync", lambda *_: True)
     monkeypatch.setattr(device_installer, "_write_remote_file_sync",
@@ -1508,7 +1496,7 @@ def test_install_reads_remote_config_and_writes_merged_result(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Isolate configuration preservation from the C100X package admission test.
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: "qt4_ondisk")
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: "qt4_ondisk")
     old = json.dumps({"mqtt": {"enabled": True, "host": "broker.lan"}})
 
     class FakeSshClient:
@@ -1518,6 +1506,8 @@ def test_install_reads_remote_config_and_writes_merged_result(
         def run(self, command: str, input_data: bytes | None = None) -> str:
             if command.startswith("if [ -e "):
                 return "F" + old
+            if command == WLAN_READ:
+                return WLAN_MAC
             if input_data and b"api-token" in input_data:
                 self.writes.append(input_data)
             if "qml_patch.sh " in command:

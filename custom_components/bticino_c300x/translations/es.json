@@ -912,7 +912,7 @@
           "init": "Volver"
         },
         "menu_option_descriptions": {
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el {model}.",
           "audio_codec": "Speex o PCMU para el sonido de la estación. Un cambio reinicia la estación.",
           "video_resolution": "High o Low para la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores y las llamadas del timbre.",
           "camera_quality_high": "Para las vistas en High en Resolución de vídeo: la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores (Vista en directo) y las llamadas del timbre.",

@@ -29,6 +29,7 @@ LANGUAGES = {
     "base": INTEGRATION / "strings.json",
     **{lang: INTEGRATION / "translations" / f"{lang}.json" for lang in ("en", "de", "it", "fr")},
 }
+ALL_LANGUAGES = {**LANGUAGES, "es": INTEGRATION / "translations" / "es.json"}
 
 
 def _leaves(value: object, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], str]:
@@ -42,7 +43,7 @@ def _leaves(value: object, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], 
 
 
 def _load(lang: str) -> dict:
-    return json.loads(LANGUAGES[lang].read_text(encoding="utf-8"))
+    return json.loads(ALL_LANGUAGES[lang].read_text(encoding="utf-8"))
 
 
 def text(lang: str, *path: str, model: str) -> str:
@@ -923,6 +924,56 @@ def test_a_c300x_reads_the_texts_of_2_10_0():
         # The declared additions and changes exist; nothing is listed for nothing.
         assert paths >= ADDED_SINCE_2_10_0 | CHANGED_SINCE_2_10_0, lang
         assert not paths & REMOVED_SINCE_2_10_0, lang
+
+
+# Texts that name the other model on purpose. A C300X never sees the C100X
+# issue, and the SSH key fields list the firmware each key type works on.
+C300X_MAY_NAME_C100X = frozenset({
+    "config/step/bootstrap_install/data_description/bootstrap_ssh_key",
+    "config/step/reauth_reinstall/data_description/bootstrap_ssh_key",
+    "issues/c100x_display_rolled_back/description",
+})
+# A C100X does not reach Page 0 or the C300X core display hook; "C300X" is
+# the status page's internal name on both; the callback texts cite where a
+# behaviour was proven.
+C100X_MAY_NAME_C300X = frozenset({
+    "config/error/dashboard_page_name_reserved",
+    "options/error/dashboard_page_name_reserved",
+    "options/step/dashboard_page_list/menu_option_descriptions/ha_dashboard_page",
+    "options/step/ha_dashboard_page/description",
+    "issues/device_display_followup_pending/fix_flow/abort/core_patch_unsupported",
+    "issues/callback_address_unavailable/description",
+    "issues/callback_https_unreachable/description",
+})
+
+
+def _twinned(path: tuple[str, ...], paths: set[tuple[str, ...]]) -> bool:
+    """A C100X reads the ``_c100x`` twin of a step or key instead of this one."""
+
+    return any(
+        any(other[:i] == path[:i] and other[i] == f"{path[i]}_c100x" for other in paths)
+        for i in range(len(path))
+    )
+
+
+def test_each_model_reads_only_its_own_name():
+    for lang in ALL_LANGUAGES:
+        texts = _leaves(_load(lang))
+        paths = set(texts)
+        for path, value in texts.items():
+            key = "/".join(path)
+            if any(part.endswith("_c100x") for part in path):
+                c100x = value
+                c300x = None
+            else:
+                c300x = value
+                c100x = None if _twinned(path, paths) else value
+            if c300x is not None and key not in C300X_MAY_NAME_C100X:
+                assert "C100X" not in c300x.replace("C300X/C100X", ""), (lang, key)
+            if c100x is not None and key not in C100X_MAY_NAME_C300X:
+                assert "C300X" not in c100x.replace("C300X/C100X", ""), (lang, key)
+    for exempt in C300X_MAY_NAME_C100X | C100X_MAY_NAME_C300X:
+        assert tuple(exempt.split("/")) in _leaves(_load("base")), exempt
 
 
 def _setup_flow(monkeypatch, info=None, hint=""):

@@ -912,7 +912,7 @@
           "init": "Back"
         },
         "menu_option_descriptions": {
-          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "features": "Live picture, talking, volumes and the video and audio access on the {model}.",
           "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
           "video_resolution": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
           "camera_quality_high": "For the views set to High under Video resolution: the station camera and, where supported, the outdoor-unit cameras (Live view) and doorbell calls.",

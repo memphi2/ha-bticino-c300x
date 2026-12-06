@@ -912,7 +912,7 @@
           "init": "Zurück"
         },
         "menu_option_descriptions": {
-          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
+          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem {model}.",
           "audio_codec": "Speex oder PCMU für den Ton der Station. Eine Änderung startet die Station neu.",
           "video_resolution": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für die Kameras der Außenstellen und Klingelrufe.",
           "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera und, sofern die Station es unterstützt, die Kameras der Außenstellen (Live-Ansicht) und Klingelrufe.",

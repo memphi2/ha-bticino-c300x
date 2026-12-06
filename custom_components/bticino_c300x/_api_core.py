@@ -239,6 +239,10 @@ class _C300XApiCore:
         if status == 404 and _agent_error_field(text, "error") == "unknown_unit":
             raise C300XUnknownUnitError(_http_error_text(status, text), http_status=404,
                                         agent_state="unknown_unit")
+        if status == 404 and (refusal := _agent_error_field(text, "error")) in ("unknown_peer", "not_configured"):
+            # The route exists; the station has no such intercom unit, general call or pager.
+            raise C300XAgentApiConnectionError(_http_error_text(status, text), http_status=404,
+                                               agent_state=refusal)
         if status in (404, 501):
             # 501 is the agent's answer for an /api/v1 route it does not have.
             if (

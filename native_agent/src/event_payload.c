@@ -176,9 +176,8 @@ int c300x_event_payload_build_doorbell_state(
     return written >= 0 && (size_t)written < out_len;
 }
 
-/* The view as status names it now: the event only says it changed. */
-static void build_view_changed_json(const struct c300x_config *config, struct c300x_video *video,
-                                    char *out, size_t out_len)
+/* Include the current view also when the event carries a caller media proof. */
+static void build_view_fields(const struct c300x_config *config, struct c300x_video *video, char *out, size_t out_len)
 {
     struct c300x_video_status status;
     char view[256];
@@ -188,7 +187,7 @@ static void build_view_changed_json(const struct c300x_config *config, struct c3
         c300x_video_status(video, &status);
     }
     c300x_view_source_json(config, &status, view, sizeof(view));
-    snprintf(out, out_len, "{\"view\":%s}", view);
+    snprintf(out, out_len, "\"view\":%s", view);
 }
 
 void c300x_event_payload_build_data_json(
@@ -199,23 +198,20 @@ void c300x_event_payload_build_data_json(
     char *out,
     size_t out_len
 ) {
-    char doorbell_json[2304];
+    char fields[2304];
     const char *source = data_json != NULL ? data_json : "{}";
     size_t source_len;
     size_t used = 0;
 
     if (event_type != NULL && strcmp(event_type, C300X_VIEW_CHANGED_EVENT) == 0) {
-        build_view_changed_json(config, video, out, out_len);
-        return;
-    }
-    if (
-        !c300x_event_payload_needs_doorbell_state(event_type)
+        build_view_fields(config, video, fields, sizeof(fields));
+    } else if (!c300x_event_payload_needs_doorbell_state(event_type)
         || !c300x_event_payload_build_doorbell_state(
             config,
             video,
             event_type,
-            doorbell_json,
-            sizeof(doorbell_json)
+            fields,
+            sizeof(fields)
         )
     ) {
         c300x_copy_string(out, out_len, source);
@@ -234,7 +230,7 @@ void c300x_event_payload_build_data_json(
         (int)(source_len - 1),
         source,
         source_len == 2 ? "" : ",",
-        doorbell_json
+        fields
     )) {
         c300x_copy_string(out, out_len, source);
     }

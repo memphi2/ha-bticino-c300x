@@ -208,6 +208,6 @@ def test_agent_update_keeps_the_saved_power_save_setting() -> None:
         api_token="new-api", maintenance_token="new-maint", agent_port=8089
     ).encode()
     merged = json.loads(device_installer._merge_existing_device_config(
-        template, {"wifi": {"powerSave": False}},
+        template, {"wifi": {"powerSave": False}}, station_id="c300x-0003504a1b2c",
     ))
     assert merged["wifi"] == {"powerSave": False}

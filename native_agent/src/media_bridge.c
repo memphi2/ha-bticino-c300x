@@ -4900,6 +4900,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
     bool ring_preview = false;
     struct c300x_scoped_view scoped = {0};
     int joined = 0; /* C300X_VIEW_JOIN_*: this connection joined a view it did not start. */
+    bool joined_audio_only = false;
     int auth_rejections = 0;
     long long unauth_deadline = c300x_monotonic_ms() + (long long)RTSP_UNAUTH_LIFETIME_SECONDS * 1000LL;
 
@@ -5050,6 +5051,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         if (strcmp(method, "DESCRIBE") == 0) {
             pthread_mutex_lock(&g_bridge.mutex);
             bool wants_audio = view_wants_audio_locked(&g_bridge, joined, uri);
+            /* The SIP answer, not the owner's track selection or saved unit metadata. */
+            joined_audio_only = joined == C300X_VIEW_JOIN_FIXED && g_bridge.ondemand_video_declined;
             bool ring_audio = ring_call_active_locked(&g_bridge);
             /* The ring of a unit without a camera: no video track to wait for. */
             bool ring_no_video = ring_audio && g_bridge.ring_audio_only;
@@ -5089,6 +5092,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 );
             bool ondemand_describe_context =
                 !ring_audio && !home_call_audio && !recorder;
+            if (joined_audio_only && !wants_audio) allow_shared_path = false;
             bool stop_in_progress_guard =
                 ondemand_describe_context && g_bridge.stop_in_progress;
             bool explicit_stop_guard =
@@ -5119,9 +5123,12 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             if (allow_shared_path) {
                 slot->audio_enabled = wants_audio;
                 slot->recorder = recorder;
+                if (!ring_preview || !slot->described) {
+                    /* A preview has no video destination until streamid=1 SETUP. */
+                    slot->video_interleaved_channel = ring_preview ? -1 : (wants_audio ? 2 : 0);
+                    slot->audio_interleaved_channel = 0;
+                }
                 slot->described = true;
-                slot->video_interleaved_channel = wants_audio ? 2 : 0;
-                slot->audio_interleaved_channel = 0;
                 slot->backchannel_enabled = false;
                 slot->backchannel_interleaved_channel = -1;
                 sync_rtsp_audio_enabled_locked(&g_bridge);
@@ -5220,7 +5227,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 "a=control:streamid=1\r\n";
             const char *sdp = ring_preview ? C300X_RING_PREVIEW_SDP : sdp_video;
             if (wants_audio && joined) {
-                sdp = C300X_SCOPED_SDP; /* Listen only: no backchannel track. */
+                sdp = joined_audio_only ? C300X_SCOPED_AUDIO_SDP : C300X_SCOPED_SDP;
             } else if (wants_audio) {
                 sdp = home_call_audio ? sdp_home_call_audio
                     : ring_no_video ? sdp_ring_audio
@@ -5249,7 +5256,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     strstr(uri, "streamid=2") != NULL
                     || strstr(uri, "backchannel") != NULL
                 );
-            if (is_backchannel && joined) {
+            const char *track = strrchr(uri, '/');
+            if ((is_backchannel && joined) || (joined_audio_only && (!track || strcmp(track, "/streamid=0")))) {
                 send_rtsp_response(writer, fd, 461, cseq, NULL, NULL);
                 continue;
             }
@@ -5306,6 +5314,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             send_rtsp_response(writer, fd, 200, cseq, headers, NULL);
         } else if (strcmp(method, "PLAY") == 0) {
             bool rtsp_audio_enabled = false;
+            int play_track = joined_audio_only ? 0 : 1;
             pthread_mutex_lock(&g_bridge.mutex);
             rtsp_client_slot_t *slot = rtsp_client_slot_for_fd_locked(
                 &g_bridge,
@@ -5314,6 +5323,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             );
             if (slot != NULL) {
                 rtsp_audio_enabled = slot->audio_enabled;
+                if (ring_preview && slot->video_interleaved_channel < 0)
+                    play_track = slot->ring_silence ? 0 : -1;
                 slot->played = false;
                 if (!c300x_rtsp_writer_retired(writer)) slot->parked = false;
                 snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
@@ -5326,6 +5337,11 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 rtsp_note_play_failure(&g_bridge, "play_client_slot_lost");
                 send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);
                 break;
+            }
+            if (play_track < 0) {
+                rtsp_note_play_failure(&g_bridge, "preview_track_not_setup");
+                send_rtsp_response(writer, fd, 455, cseq, NULL, NULL);
+                continue;
             }
             bool home_call_session = !ring_preview && request_home_call_media_if_active(&g_bridge, rtsp_audio_enabled);
             bool ring_session = !home_call_session && ring_session_active(&g_bridge);
@@ -5375,7 +5391,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 "Session: %s\r\nRTP-Info: url=%s/streamid=%d;seq=0;rtptime=0\r\n",
                 session_id,
                 uri,
-                home_call_session ? 0 : 1
+                home_call_session ? 0 : play_track
             );
             send_rtsp_response(writer, fd, 200, cseq, headers, NULL);
             bool resume_view = false;

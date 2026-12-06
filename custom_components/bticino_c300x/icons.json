@@ -41,6 +41,18 @@
       },
       "assist_listen": {
         "default": "mdi:microphone-message"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-outgoing"
+      },
+      "intercom_hangup": {
+        "default": "mdi:phone-hangup"
+      },
+      "intercom_general_call": {
+        "default": "mdi:phone-ring"
+      },
+      "intercom_pager_call": {
+        "default": "mdi:bullhorn"
       }
     },
     "camera": {
@@ -63,6 +75,9 @@
       },
       "stair_light": {
         "default": "mdi:stairs"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-in-talk"
       }
     },
     "select": {

@@ -1,5 +1,75 @@
 # Changelog
 
+## v3.3.0 - 2026-12-06
+
+New:
+
+- **Intercom calls:** the indoor station has a new event **Intercom call**
+  for calls between the station and other indoor units. It fires `incoming`
+  or `outgoing` when a call starts, `answered` and `ended`, with the
+  direction, the kind of call (internal, external, general, pager) and the
+  address of the other indoor unit, for use in automations;
+  `peer_identified` fires when the other unit becomes known after the start.
+  An internal or external intercom unit the station lists with its own bus
+  address has a **Call** button on its device: the station calls that unit
+  and you talk at the station; a refused call names the reason, for example
+  that the station is busy. Two stations with the same address, which both
+  ring for the door, can call each other this way. External units (indoor
+  units of other apartments) need an apartment interface in the
+  installation: without one, the station makes the call as an internal call
+  to the same number, the event shows it with `requested_kind: external`
+  once it is answered, and a call hung up before it is answered can keep the
+  other unit ringing for up to 30 seconds, as when hanging up at the
+  station's display. The indoor station's buttons **General call** and
+  **Pager call** call every indoor unit at once, as the display's general
+  call and pager do, and **Hang up intercom call** ends its intercom call,
+  ringing or in conversation, as if you hung up at the station. The
+  **Intercom** card of such a unit shows whether it is an internal or an
+  external intercom and its calls (calling, incoming, in conversation, or
+  the last call with direction, answer and time, and when an answered
+  external call rang as an internal call), calls it with its call button,
+  which waits while the station is in a call, and hangs up a call with this
+  unit. If another call replaces the one shown, **Hang up** does not end
+  the new call. Run the agent update Repair after the update.
+
+Changes:
+
+- **Outdoor units without a camera:** you can start a call from the audio-only
+  card before the station knows whether the entrance has a camera. Answering
+  an audio-only ring switches from the preview to sound without ending the
+  call. If the entrance is still unidentified, the station card shows
+  **Connected, audio only** when the answered call has sound but no video.
+  The default entrance's media type does not override the actual caller's.
+  While a known audio-only entrance rings, HomeKit gets no preview stream
+  from that entrance.
+- **Outdoor unit discovery:** the agent ignores caller messages on the shared
+  bus outside a doorbell ring, so those messages do not add entrances to
+  Home Assistant.
+- **Station call state:** while the station places a call itself, for
+  example an intercom call, the sensor shows the new state **Calling**
+  instead of "Unknown"; while it plays a stored message or a stream to the
+  app, it shows **Playback**. Run the agent update Repair after the update.
+- **Live camera tiles on the station display** (Classe 300X with firmware
+  1.7.19 or 2.0.2): a camera tile with a **Live stream address** no longer
+  falls seconds behind the camera. Run the agent update Repair after the
+  update.
+- **Two stations in one Home Assistant:** a new station gets an ID based on
+  its own Wi-Fi hardware address. Adding a known station at a new address
+  with its saved keys keeps the existing entry and does not reinstall the
+  agent. After reinstalling the agent, if it is still starting, retry
+  verification without reinstalling again or entering the SSH login again.
+  If adding a second station is refused, delete the first station,
+  add it again, then add the second one.
+- **Repairs** now say which station they belong to: each title starts with
+  the station's name, so with two stations the two agent update Repairs, for
+  example, can be told apart. A second station set up with the default name
+  gets a number: **BTicino C300X 2**.
+- **Card editor with two stations:** the device list of the outdoor unit,
+  audio unit, camera, intercom and actuator cards shows the devices of every
+  station, named with their station. Before, a card showed only the devices
+  of the station it was set up with, so a device of the other station could
+  not be chosen.
+
 ## v3.2.3 - 2026-12-05
 
 Changes:

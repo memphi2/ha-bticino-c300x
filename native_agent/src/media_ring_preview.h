@@ -66,8 +66,8 @@ static inline bool c300x_ring_preview_matches(media_bridge_t *b, const char *pat
     if (!len || !b->ring_media_active || b->ring_call_stop || b->ring_answered || b->ring_answer_requested
         || strncmp(path, b->ring_preview_path, len)) return false;
     const char *suffix = path + len;
-    if (!*suffix) return true;
     if (!strcmp(method, "SETUP")) return !strcmp(suffix, "/streamid=1") || !strcmp(suffix, "/streamid=0");
+    if (!*suffix) return true;
     /* Clients can use the advertised Content-Base for aggregate commands. */
     return !strcmp(suffix, "/") && (!strcmp(method, "PLAY") || !strcmp(method, "TEARDOWN")
         || !strcmp(method, "GET_PARAMETER"));

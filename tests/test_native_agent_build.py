@@ -146,6 +146,7 @@ def test_the_agent_is_checked_against_every_firmware_it_runs_on(tmp_path):
     [
         ({"drop": ("memcpy@GLIBC_2.4",)}, "lacks memcpy@GLIBC_2.4"),
         ({"lacks_runtime": "srtp_protect"}, "libsrtp.so.1 lacks srtp_protect"),
+        ({"lacks_runtime": "gnutls_transport_set_int2"}, "libgnutls.so.30 lacks gnutls_transport_set_int2"),
     ],
 )
 def test_a_firmware_without_a_symbol_the_agent_uses_fails_the_check(tmp_path, change, message):
@@ -154,10 +155,11 @@ def test_a_firmware_without_a_symbol_the_agent_uses_fails_the_check(tmp_path, ch
         abi.check_sysroot("agent", tool, root)
 
 
-def test_a_firmware_without_a_library_the_agent_needs_fails_the_check(tmp_path):
+@pytest.mark.parametrize("library", ["libspeex.so.1", "libgnutls.so.30"])
+def test_a_firmware_without_a_library_the_agent_needs_fails_the_check(tmp_path, library):
     abi, root, tool = _fake_firmware(tmp_path)
-    (root / "usr/lib/libspeex.so.1").unlink()
-    with pytest.raises(ValueError, match="lacks libspeex.so.1"):
+    (root / "usr/lib" / library).unlink(missing_ok=True)
+    with pytest.raises(ValueError, match=f"lacks {library}"):
         abi.check_sysroot("agent", tool, root)
 
 
@@ -166,9 +168,15 @@ def test_the_checked_runtime_functions_are_the_ones_the_agent_loads():
 
     sources = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "native_agent/src").glob("*.c"))
     loaded = set(re.findall(r'"((?:srtp|speex)_[a-z_]+)"', sources))
-    # The curl names come from a macro; its own definition is no function.
-    loaded |= {f"curl_{name}" for name in re.findall(r"\bLOAD\(([a-z_]+)\)", sources) if name != "name"}
-    checked = {name for functions in _abi_module().RUNTIME_SYMBOLS.values() for name in functions}
+    runtime = _abi_module().RUNTIME_SYMBOLS
+    for module, prefix, library in (("https_client.c", "curl", "libcurl.so.4"),
+                                    ("touch_psk.c", "gnutls", "libgnutls.so.30")):
+        source = (ROOT / "native_agent/src" / module).read_text()
+        calls = re.sub(r"^#define LOAD.*$", "", source, flags=re.MULTILINE)
+        functions = {f"{prefix}_{name}" for name in re.findall(r"\bLOAD\((\w+)\)", calls)}
+        assert functions == set(runtime.get(library, ()))
+        loaded |= functions
+    checked = {name for functions in runtime.values() for name in functions}
     assert checked == loaded
 
 

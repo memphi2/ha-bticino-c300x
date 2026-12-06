@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=be6d68743eceb74f";
+} from "./c300x-entity-resolver.js?v=76993ac84eb08fd6";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=76993ac84eb08fd6";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -197,7 +197,9 @@ export function unitAudioOnly(card, id) {
 // camera (unitAudioOnly).
 export function callUnitAudioOnly(card) {
   const a = card._cameraEntity()?.attributes || {};
-  if (!validCall(a.call_id) || !validUnit(a.call_unit) || !["ringing", "answered", "viewing"].includes(a.call_state)) {
+  // The legacy caller/action target may be the first of several entrances.
+  if (a.call_media_unit_confirmed !== true || a.call_attribution !== "caller_frame" || !validCall(a.call_id)
+    || !validUnit(a.call_unit) || !["ringing", "answered", "viewing"].includes(a.call_state)) {
     return false;
   }
   const cameras = stationCameras(card._hass, {...card._config, entity: card._resolvedCameraEntityId()});

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 
 from custom_components.bticino_c300x import device_installer as installer
 
@@ -27,6 +28,8 @@ class FakeClient:
         self.qt5 = False
 
     def run(self, command: str) -> str:
+        if command == WLAN_READ:
+            return WLAN_MAC
         if "qml_patch.sh " in command:
             action = command.rsplit(" ", 1)[1]
             self.actions.append(action)
@@ -49,9 +52,9 @@ def client(monkeypatch: pytest.MonkeyPatch) -> FakeClient:
     monkeypatch.setattr(installer, "_connect_device_client", lambda _r: client)
     # This fixture exercises the display steps after admission, which has its
     # own tests; the kind is the one the fake station answers.
-    monkeypatch.setattr(installer, "_admit_station_sync",
+    monkeypatch.setattr(installer, "_station_kind_sync",
                         lambda *_a: "qt5_rcc" if client.qt5 else "qt4_ondisk")
-    monkeypatch.setattr(installer, "_read_remote_config_sync", lambda *_a: {})
+    monkeypatch.setattr(installer, "_read_remote_config_sync", lambda *_a: None)
     monkeypatch.setattr(installer, "_write_remote_file_sync", lambda *_a, **_k: False)
     monkeypatch.setattr(installer, "_install_startup_script_sync", lambda *_a: [])
     return client
@@ -64,7 +67,7 @@ def _install(*, apply_gui_patch: bool = True) -> tuple[str, ...]:
     )
     return installer._install_device_agent_sync(
         request, installer._ResolvedBundle((), Path("unused-init")), b"{}"
-    )
+    ).changed_files
 
 
 @pytest.mark.parametrize("action", ["core-apply", "apply"])
@@ -160,14 +163,13 @@ def test_a_failed_display_step_on_qt5_is_owed_not_an_install_failure(
     for name in client.responses:
         client.responses[name] = json.dumps({**json.loads(_success(name)), "qt5_overlay": "active"})
     client.responses[action] = response
-    display = installer._DisplaySteps()
     request = installer.C300XDeviceInstallRequest(
         host="unused.local", ssh_username="root", ssh_password="unused",
         apply_firewall_patch=False, apply_gui_patch=True,
     )
-    assert installer._install_device_agent_sync(
-        request, installer._ResolvedBundle((), Path("unused-init")), b"{}", display) == ()
-    assert display.pending is True
+    result = installer._install_device_agent_sync(request, installer._ResolvedBundle((), Path("unused-init")), b"{}")
+    assert result.changed_files == ()
+    assert result.display_pending is True
     assert client.closed
     assert client.actions == (["core-apply"] if action == "core-apply" else ["core-apply", "apply"])
 

@@ -115,6 +115,23 @@ def test_a_lost_piece_drops_its_picture_only(reader: Path, camera: Camera, tmp_p
     assert said == "error=closed dropped=1"
 
 
+def test_the_end_of_a_picture_is_marked_for_the_decoders_parser(reader: Path, camera: Camera,
+                                                                 tmp_path: Path) -> None:
+    """The RTP marker ends a picture; without a delimiter the parser keeps it until the next one."""
+
+    pieces = fragments(KEY_FRAME, 1000)
+    packets = [rtp(index, piece, marker=index == len(pieces) - 1) for index, piece in enumerate(pieces)]
+    camera.stream = [*(interleaved(0, packet) for packet in packets),
+                     interleaved(0, rtp(len(pieces), SLICE, marker=True)),
+                     interleaved(0, rtp(len(pieces) + 1, SLICE)), None]
+
+    said, units = read(reader, camera.url(), tmp_path)
+
+    delimiter = START + b"\x09\xf0"
+    assert units == START + KEY_FRAME + delimiter + START + SLICE + delimiter + START + SLICE
+    assert said == "error=closed dropped=0"
+
+
 def test_a_picture_larger_than_the_limit_is_dropped(reader: Path, camera: Camera, tmp_path: Path) -> None:
     huge = b"\x65" + b"\x55" * (600 * 1024)
     camera.stream = [*(interleaved(0, rtp(index, piece)) for index, piece in enumerate(fragments(huge, 60000))),

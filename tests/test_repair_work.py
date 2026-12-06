@@ -26,6 +26,7 @@ from test_agent_update_repairs import (
 from custom_components.bticino_c300x import repair_work, repairs
 from custom_components.bticino_c300x.device_installer import C300XDeviceInstallError
 from custom_components.bticino_c300x.factory_login import LOGIN_REFUSED
+from custom_components.bticino_c300x.install_identity import InstallBinding
 from custom_components.bticino_c300x.repair_work import (
     OTHER_FLOW_FINISHED,
     RepairStepWork,
@@ -67,7 +68,8 @@ class _Installer:
             await self.gate.wait()
             if request.ssh_password != "second":
                 raise C300XDeviceInstallError(LOGIN_REFUSED)
-            return types.SimpleNamespace(changed_files=())
+            return types.SimpleNamespace(changed_files=(), binding=InstallBinding(request.identity.expected_entry_id,
+                                                                                 "c300x-0003504a1b2c"))
 
         async def nothing(*_args: Any, **_kwargs: Any) -> None:
             return None

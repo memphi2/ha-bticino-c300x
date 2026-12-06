@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
         }
       },
+      "bootstrap_verify": {
+        "title": "Verify the station",
+        "description": "Submit to check the running agent again. This does not reinstall the agent or change the keys."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: in testing",
         "description": "This station is a Classe 100X. Its support for firmware 1.5.8 is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet, and not every function of the Classe 300X is available. Nothing is changed on the station before you confirm; close this dialog to leave it as it is.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
       "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
       "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
-      "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
+      "reinstall_station_unreadable": "Home Assistant could not confirm that this monitor is {name}. Nothing was changed. Check the monitor's IP address. After a factory reset, a shared USB address alone cannot identify the original monitor.",
       "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",
       "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
@@ -784,6 +788,7 @@
       "device_install_failed": "The SSH install failed. Check SSH access and try again.",
       "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
       "device_install_verify_failed": "The installer finished, but the native agent did not answer with the generated access key.",
+      "reinstall_identity_unavailable": "Home Assistant could not match the station to an entry. Nothing was changed. If the station has an entry, check its IP address and reinstall the agent from that entry. If adding a second station is refused, delete the first station, add it again, then add the second one.",
       "invalid_agent_port": "Enter a valid device agent port.",
       "invalid_agent_host": "Enter the device agent host.",
       "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL, or leave it empty.",
@@ -805,6 +810,7 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -906,7 +912,7 @@
           "init": "Back"
         },
         "menu_option_descriptions": {
-          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "features": "Live picture, talking, volumes and the video and audio access on the {model}.",
           "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
           "video_resolution": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
           "camera_quality_high": "For the views set to High under Video resolution: the station camera and, where supported, the outdoor-unit cameras (Live view) and doorbell calls.",
@@ -1127,8 +1133,9 @@
       },
       "dashboard_page_list": {
         "title": "Display pages",
-        "description": "Pick a page to change it. The list follows the order of the display. A page without a number is not shown: it is switched off or has no entities.",
+        "description": "Pick a page to change it. The list follows the order of the display: Page 0 first, then the pages from 1. A page without a number is not shown: it is switched off or has no entities. While Page 0 is on, it is the only page: the display cannot reach other pages from it, so they are hidden; their settings stay.",
         "menu_options": {
+          "ha_dashboard_page": "Page 0: HA dashboard",
           "page_1": "Page{page_1_position}: Status page",
           "page_2": "Page{page_2_position}{page_2_name}",
           "page_3": "Page{page_3_position}{page_3_name}",
@@ -1145,8 +1152,41 @@
           "display": "Back"
         },
         "menu_option_descriptions": {
+          "ha_dashboard_page": "Show a full-screen Home Assistant dashboard from the C300X Dashboard Renderer app or a standalone renderer. Off by default.",
           "page_new": "Up to seven pages of your own.",
           "display": "Back to the Display menu."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Page 0: HA dashboard",
+        "description": "For a standalone renderer, enter the stream and still picture addresses for view-only use. Touch requires Home Assistant with Supervisor and the running C300X Dashboard Renderer app.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "Leave empty for a standalone renderer. If touch was already set up, keep the saved address and wait for the renderer app to start before saving."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Page 0: HA dashboard",
+        "description": "Home Assistant found the renderer app **{addon}** at {host} and filled in the stream and still picture addresses. Keep the renderer running to show the dashboard.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "For encrypted touch, enable Touch input in the renderer app and save with its detected addresses unchanged, including the HTTPS touch address. Leave empty for view-only use."
         }
       },
       "dashboard_alarm": {
@@ -1424,6 +1464,15 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
+      "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "dashboard_touch_unmanaged": "For touch, start the installed renderer and use its detected addresses. For a view-only display, clear the touch address.",
+      "dashboard_touch_credential": "Check the station ID and maintenance key in the integration. A valid station ID and a maintenance key of at least 32 bytes are required.",
+      "dashboard_touch_assigned": "This renderer is already assigned to another monitor. Select its monitor or clear the touch address for a view-only display.",
+      "dashboard_touch_update": "Update the renderer to a version that supports encrypted monitor touch, then save again.",
+      "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
+      "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
+      "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -1508,6 +1557,18 @@
       },
       "assist_listen": {
         "name": "Talk to Assist"
+      },
+      "intercom_call": {
+        "name": "Call"
+      },
+      "intercom_general_call": {
+        "name": "General call"
+      },
+      "intercom_pager_call": {
+        "name": "Pager call"
+      },
+      "intercom_hangup": {
+        "name": "Hang up intercom call"
       }
     },
     "camera": {
@@ -1566,6 +1627,64 @@
             "state": {
               "activated": "Activated",
               "deactivated": "Deactivated"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Intercom call",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Incoming call",
+              "outgoing": "Outgoing call",
+              "peer_identified": "Other unit identified",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "incoming": "Incoming",
+              "outgoing": "Outgoing"
+            }
+          },
+          "kind": {
+            "name": "Kind",
+            "state": {
+              "internal": "Internal",
+              "external": "External",
+              "general": "General call",
+              "pager": "Pager"
+            }
+          },
+          "requested_kind": {
+            "name": "Requested kind",
+            "state": {
+              "external": "External (ran as an internal call: no apartment interface answered)"
+            }
+          },
+          "peer": {
+            "name": "Other unit"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ringing",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "answered": {
+            "name": "Answered"
+          },
+          "reason": {
+            "name": "Reason for the end",
+            "state": {
+              "end_frame": "End of the call",
+              "station_idle": "Station idle",
+              "timeout": "No end seen"
             }
           }
         }
@@ -1714,10 +1833,12 @@
           "ringing": "Ringing",
           "viewing": "Viewing",
           "waiting": "Waiting",
+          "calling": "Calling",
           "conversation": "Conversation",
           "answering_machine": "Answering machine",
           "greeting": "Greeting",
-          "recording": "Recording"
+          "recording": "Recording",
+          "playback": "Playback"
         }
       }
     },
@@ -1998,31 +2119,71 @@
     },
     "assist_mic_unsupported": {
       "message": "This station's agent cannot capture the microphone."
+    },
+    "intercom_call_busy": {
+      "message": "The station is in a call, is ringing, shows a camera or has just started an intercom call. Try again when it is idle."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "The station does not list a matching intercom unit at bus address {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "The station cannot verify a unique intercom target at bus address {peer}. Check the station's inventory for missing or conflicting entries."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "The station's own bus address is not known, so it cannot place or end an intercom call."
+    },
+    "intercom_call_state_unknown": {
+      "message": "The station did not report its call state. Try again in a moment."
+    },
+    "intercom_call_failed": {
+      "message": "The {model} could not start the intercom call to bus address {peer}: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_general_not_configured": {
+      "message": "The station has no general call set up."
+    },
+    "intercom_pager_not_configured": {
+      "message": "The station has no pager set up."
+    },
+    "intercom_every_unit_failed": {
+      "message": "The {model} could not start the call to every indoor unit: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_hangup_no_call": {
+      "message": "The station has no intercom call to hang up."
+    },
+    "intercom_hangup_busy": {
+      "message": "The station is busy with a door call, a camera view or another bus request. No hang-up command was sent."
+    },
+    "intercom_hangup_failed": {
+      "message": "The {model} could not end the intercom call: the agent could not be reached or the bus did not accept the command."
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Restore touch on Page 0",
+      "description": "After reinstallation the station could not confirm encrypted touch. Start the renderer, then open Display → Display pages in this station’s settings and save Page 0 again. For view-only use, clear the touch address before saving."
+    },
     "c100x_display_boot_check_failed": {
-      "title": "C100X display check failed at the station start",
+      "title": "{entry_title}: Display check failed at the station start",
       "description": "{entry_title}: when the station started, the device agent could not check the pending display activation (its display package was missing or the check failed, for example after a firmware update). The agent started anyway. Display activation stays off and the backups of the original pages are kept. Press Restore original display to go back to it; if that fails, update the device agent with its repair first. If it happens again, report it with the agent diagnostics."
     },
     "c100x_display_rolled_back": {
-      "title": "C100X display pages were rolled back",
+      "title": "{entry_title}: Display pages were rolled back",
       "description": "{entry_title}: the Home Assistant pages did not start on the C100X display after the reboot, so the station went back to its original display at the following boot. Nothing else was changed. Press Activate display pages to try again. If it rolls back again, report it with the agent diagnostics."
     },
     "agent_capability_mismatch": {
-      "title": "{model} device agent capabilities are missing",
+      "title": "{entry_title}: Device agent capabilities are missing",
       "description": "The configured {model} device agent for {entry_title} answered without usable capabilities. Update or reconfigure the local device agent, then reload the integration."
     },
     "device_agent_update_required": {
-      "title": "{model} device agent update required",
+      "title": "{entry_title}: Device agent update required",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Update {model} device agent",
+            "title": "{entry_title}: Update the device agent",
             "description": "Home Assistant will upload the packaged native agent through the currently configured maintenance API. SSH credentials are not needed. Active display and firewall patches are checked read-only first and refreshed only if they were already active and the packaged patch source changed. If you use local Ring Call handling, also verify the Home Assistant media-user setup in the integration options after the update.\n\nInstalled: {installed_version} (API {installed_api_version}, bundle {installed_bundle_hash})\nPackaged: {available_version} (API {available_api_version}, bundle {available_bundle_hash})\nUpdate path: {update_path}\nDisplay patch status: {qml_patch_status}\nReason: {reason}"
           },
           "ssh_install": {
-            "title": "Reinstall {model} device agent over SSH",
+            "title": "{entry_title}: Reinstall the device agent over SSH",
             "description": "This installed agent cannot update itself yet. Home Assistant will log in with the factory login of the {model}, or with the SSH credentials or private key entered here once the device refused it, to install the packaged agent, then refresh only active display and firewall patches when the packaged patch source changed. The SSH credentials and the key are not stored. If you use local Ring Call handling, also verify the Home Assistant media-user setup in the integration options after the update.\n\nInstalled: {installed_version} (API {installed_api_version}, bundle {installed_bundle_hash})\nPackaged: {available_version} (API {available_api_version}, bundle {available_bundle_hash})\nUpdate path: {update_path}\nDisplay patch status: {qml_patch_status}\nReason: {reason}",
             "data": {
               "bootstrap_ssh_username": "SSH username",
@@ -2048,6 +2209,7 @@
           "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
           "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
           "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it.",
+          "reinstall_identity_unavailable": "The station's identity could not be verified. No changes were made to the station or its Home Assistant entry. Check that the agent is running, then try again.",
           "wrong_device": "This address now leads to a different station. Nothing was changed on it."
         },
         "abort": {
@@ -2056,31 +2218,31 @@
       }
     },
     "device_agent_startup_disabled": {
-      "title": "{model} device agent does not start after reboot",
+      "title": "{entry_title}: Device agent does not start after reboot",
       "description": "{entry_title} can reach the {model} device agent now, but the device startup link is missing or invalid. The agent will stop working again after the next {model} reboot. Run the device-agent repair/update action or reinstall the agent over SSH to recreate the startup link."
     },
     "device_agent_self_test_failed": {
-      "title": "{model} device agent self-test found a problem",
+      "title": "{entry_title}: Device agent self-test found a problem",
       "description": "{entry_title} reached the {model} device agent, but the read-only self-test reported a failed setup check. Failed checks: {failed_checks}. Reasons: {reasons}. What to do: {actions}. No automatic repair was run. IPv6 firewall is optional unless this HA instance reaches the device over IPv6."
     },
     "firewall_blocked_before_block": {
-      "title": "{model} firewall rule blocks the media ports",
+      "title": "{entry_title}: Firewall rule blocks the media ports",
       "description": "{entry_title}: the {model} firewall boot script has a rule of its own before the integration's rules that blocks incoming traffic, so the video, API and talkback ports stay closed. Turning on or applying the \"API firewall patch\" switch cannot change this: it only adds the integration's rules after that rule. Remove the rule from the station's firewall boot script, or limit it so it no longer blocks these ports, then refresh the self-test."
     },
     "device_agent_ui_event_watchdog": {
-      "title": "{model} display event watcher was protected",
+      "title": "{entry_title}: Display event watcher was protected",
       "description": "{entry_title} detected too many simultaneous {model} display event watchers. The device agent rejected the extra watcher to prevent a local display polling loop that can overload the {model}. Active watchers: {waiters}/{capacity}. Rejected watchers: {overflows}. Reload the {model} display GUI from the integration if the display dashboard or memo view no longer updates, then refresh diagnostics."
     },
     "device_display_unsupported": {
-      "title": "C300X display pages are not available on this station",
+      "title": "{entry_title}: Display pages are not available",
       "description": "{entry_title}: the device agent does not know the display program or the display start script of this station ({reason}). It left the display as shipped and runs without the display pages: the station shows no Home Assistant pages or buttons, and the Display patch stays off. The other features of the agent work as they did before the integration offered display pages for firmware 3.0.x. Applying the Display patch again checks the station once more."
     },
     "device_core_qml_hook_required": {
-      "title": "{model} core media hook is missing",
+      "title": "{entry_title}: Core media hook is missing",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Apply {model} core media hook",
+            "title": "{entry_title}: Apply the core media hook",
             "description": "Home Assistant will apply only the minimal core media hook required to detect when the {model} display or another media client closes a media session. This is separate from the optional dashboard display patch.\n\nCurrent core hook state: {qml_patch_status}"
           }
         },
@@ -2096,11 +2258,11 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "C300X display pages still have to be applied",
+      "title": "{entry_title}: Display pages still have to be applied",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Apply the C300X display pages again",
+            "title": "{entry_title}: Apply the display pages again",
             "description": "{entry_title}: the agent was updated or installed, and the display steps that follow are not done on the station's display yet. The display pages of this agent are not applied yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs these display steps now: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
           }
         },
@@ -2116,15 +2278,15 @@
       }
     },
     "device_qml_transaction_stuck": {
-      "title": "{model} display write left unfinished",
+      "title": "{entry_title}: Display write left unfinished",
       "description": "A Display patch write on {entry_title} was interrupted (power loss, crash or a forced stop) and the device agent could not finish it automatically. The display files were left as they are; nothing is lost: the files from before that write are kept on the device in a hidden folder `.c300x-qml-transaction.*` inside /home/bticino/bin/gui/skins/default.\n\nWhat to do: check the {model} display. If it works, apply the Display patch again from the integration (switch it off and on), which rebuilds every display file from the stock backups. If the warning stays, reboot the {model} so the agent tries again at start. If it still stays, the agent cannot restore that folder safely and leaves it alone: once the display works, remove that folder over SSH (see Troubleshooting, Display problems, in the documentation)."
     },
     "device_user_required": {
-      "title": "{model} media user setup required",
+      "title": "{entry_title}: Media user setup required",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Create Home Assistant media user",
+            "title": "{entry_title}: Create the Home Assistant media user",
             "description": "Home Assistant will ask the device agent to create or repair the dedicated `homeassistant` {model} media user. Existing media users are kept. The agent writes only the required device-side user and routing state."
           }
         },
@@ -2140,23 +2302,23 @@
       }
     },
     "foreign_active_route": {
-      "title": "{model} call routing was replaced by another tool",
+      "title": "{entry_title}: Call routing was replaced by another tool",
       "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
     },
     "foreign_active_route_c100x": {
-      "title": "{model} call routing was replaced by another tool",
+      "title": "{entry_title}: Call routing was replaced by another tool",
       "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the {model}."
     },
     "unsupported_active_route": {
-      "title": "{model} call routing cannot be read",
+      "title": "{entry_title}: Call routing cannot be read",
       "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
     },
     "media_setup_repair_required": {
-      "title": "{model} media setup checks failed: {failed_checks}",
+      "title": "{entry_title}: Media setup checks failed ({failed_checks})",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Repair {model} media setup",
+            "title": "{entry_title}: Repair the media setup",
             "description": "Home Assistant can run the matching repair for the failed media-readiness checks now. Depending on the failed checks, this can re-check agent reachability, refresh agent setup metadata, apply the IPv4 media firewall, or repair the Home Assistant media-user/routing setup. Ring Call forwarding is never changed by this repair. IPv6 is optional and is not changed by this repair.\n\nFailed checks: {failed_checks}\nFixable checks: {fixable_checks}\nRecommended action: {recommended_action}"
           }
         },
@@ -2171,27 +2333,27 @@
       }
     },
     "invalid_action_map": {
-      "title": "{model} dashboard action allowlist is invalid",
+      "title": "{entry_title}: Dashboard action allowlist is invalid",
       "description": "The action allowlist for {entry_title} cannot be parsed: {error}. Fix the configured action map, then reload the integration."
     },
     "missing_alarm_entity": {
-      "title": "Configured {model} alarm entity is missing",
+      "title": "{entry_title}: Configured alarm entity is missing",
       "description": "{entry_title} references {entity_id}, but Home Assistant does not know that entity. Pick an existing alarm control panel entity in the integration options or clear the alarm setting."
     },
     "media_watchdog_timeout": {
-      "title": "{model} media watchdog stopped a high-load session",
+      "title": "{entry_title}: Media watchdog stopped a high-load session",
       "description": "{entry_title} reported sustained device CPU load for at least {duration_seconds} seconds ({cpu_percent}%). Home Assistant closed its active {model} media sessions to avoid keeping the device under load. Reason: {reason}."
     },
     "view_unit_no_answer": {
-      "title": "Outdoor unit at address {address} does not answer the station camera",
+      "title": "{entry_title}: Outdoor unit at address {address} does not answer the station camera",
       "description": "The station camera of {entry_title} got no picture ({time}): the {model} asked the outdoor unit at bus address {address} for its picture and the unit did not answer. Either no outdoor unit has this address, or the unit was not reachable or was busy with another call. Check the outdoor unit's address in the station's configuration and that the outdoor unit has power and is connected to the bus. This message disappears once the station camera shows a picture again."
     },
     "frontend_card_setup_hint": {
-      "title": "Add the {model} Lovelace card",
+      "title": "{entry_title}: Add the Lovelace card",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Set up the {model} Lovelace card",
+            "title": "{entry_title}: Set up the Lovelace card",
             "description": "Ring once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices. If the station later detects another entrance, Home Assistant offers this Repair again. It does not add cards automatically.\n\nChoose a dashboard and view for the {model} station card (suggested: {dashboard_path}). You can include a card for each additional entrance. Nothing changes until you confirm.",
             "menu_options": {
               "confirm": "Create or refresh card",
@@ -2199,7 +2361,7 @@
             }
           },
           "confirm": {
-            "title": "Create or refresh the {model} Lovelace card",
+            "title": "{entry_title}: Create or refresh the Lovelace card",
             "description": "Additional entrances: {additional_units}. Cameras with live video: {named_cameras}. Other devices: {equipment_count}. {target_names}\n\nSelect a storage-mode dashboard for the {model} station card for {entry_title}. Additional cards are included by default. Cameras and intercoms without a live source show device details, not a video player.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
             "data": {
               "dashboard_path": "Dashboard",
@@ -2220,11 +2382,11 @@
       }
     },
     "unsupported_callback_url": {
-      "title": "{model} callback URL is not usable by the device agent",
+      "title": "{entry_title}: Callback URL is not usable by the device agent",
       "fix_flow": {
         "step": {
           "configure": {
-            "title": "Configure local callback URL",
+            "title": "{entry_title}: Configure the local callback URL",
             "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback base URL (HTTP or HTTPS)"
@@ -2240,23 +2402,23 @@
       }
     },
     "callback_certificate_untrusted": {
-      "title": "{model} does not trust Home Assistant's certificate",
+      "title": "{entry_title}: Station does not trust Home Assistant's certificate",
       "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Either enter a local http address of Home Assistant, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or give Home Assistant a certificate from a public certificate authority that is valid for the host name in that address. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
     },
     "callback_certificate_untrusted_https_only": {
-      "title": "{model} does not trust Home Assistant's certificate",
+      "title": "{entry_title}: Station does not trust Home Assistant's certificate",
       "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Home Assistant only answers on https, so give it a certificate from a public certificate authority that is valid for a host name the {model} can resolve, and use that host name, not an IP address, as Address of Home Assistant for the {model} under Configure > Connection to the {model} or as Home Assistant's internal URL. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
     },
     "callback_address_unavailable": {
-      "title": "{model} has no local https address for Home Assistant",
+      "title": "{entry_title}: Station has no local https address for Home Assistant",
       "description": "Home Assistant only answers on https, and no local address with a valid certificate is known for the {model} of {entry_title}, so rings and other events cannot reach Home Assistant. An https address with an IP address fails the certificate check, and the external or Home Assistant Cloud address is never used. Either enter Home Assistant's address with a host name its certificate is valid for, for example {https_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or set Home Assistant's internal URL (Settings > System > Network) to such a host name. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19), so a public name is the safe choice; it then reaches your router's public address, which must forward it back to Home Assistant (NAT loopback). An internal URL with the same host name as the external URL (for example a DuckDNS name or split DNS) is not used automatically either; to use it, enter it by hand as Address of Home Assistant for the {model}: an address entered there is used exactly as entered. Once a usable address exists, this message disappears at the next check within a few minutes, or at once after reloading the integration."
     },
     "callback_https_unreachable": {
-      "title": "{model} cannot reach Home Assistant over https",
+      "title": "{entry_title}: Station cannot reach Home Assistant over https",
       "description": "The {model} of {entry_title} could not deliver to the https address it uses for Home Assistant (name not found, no connection or no answer), so rings and other events do not arrive. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19): a name known only in your network may then not work, and a public name leads to your router's public address, which must forward it back to Home Assistant (NAT loopback). If Home Assistant also answers on http in your network, enter its local http address, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}. Otherwise use a public host name with a valid certificate that reaches Home Assistant from the {model}. This message disappears once the {model} delivers events again."
     },
     "outdoor_units_breaking_change": {
-      "title": "Ring event and door button on the default outdoor unit",
+      "title": "{entry_title}: Ring event and door button on the default outdoor unit",
       "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture, Ring capture and Wyoming transcription) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },

@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.2.3`
+- Current agent version: `3.3.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -248,6 +248,9 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls/doorbell` | API | None. |
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
+| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#<kind>#2#<own where>*<target>##`: the station calls one of its internal (kind 6) or external (kind 7) intercom units, or every indoor unit with the general call (kind 6, target 4) or the pager (kind 14, target 4). |
+| `POST` | `/api/v1/intercom/actions/hangup` | API | While the agent follows a live intercom call, sends `*8*3#<kind>#2*4<own where>##`: the station ends it. |
+| `POST` | `/api/v1/intercom/calls/{intercom_call_id}/actions/hangup` | API | Ends only that live intercom call. A stale call ID cannot end its replacement. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current ring matching `press_seq` in the JSON body. Optional `unit` also requires that entrance to be confirmed by a caller frame. |
@@ -357,7 +360,13 @@ Important top-level fields:
 - `api_version`
 - `agent.version`
 - `agent.implementation`
-- `device.id`
+- `device.id`: `c300x-` and the twelve hex digits of the MAC address of
+  `wlan0`, made at the first start and kept as `device.stationId` in the
+  config. No other interface stands in (`usb0` has the same address on every
+  station, `eth0` a random one): without `wlan0` or with a locally
+  administered, group or zero address there, a first start ends with
+  `fatal: station_id_unavailable`. The agent never replaces a stored id; the
+  installer of a new setup writes the config without one.
 - `device.model`: `C300X` or `C100X`, read on the device, not taken from the
   agent config. The station names it in `<webserver_type>` of
   `/home/bticino/sp/dbfiles_ws.xml`; the display program (`BtClass100` on the
@@ -1349,6 +1358,17 @@ off after the station's usual time without a touch, counted from then; the
 screen going off ends the view (`stopped`). The agent does not touch the
 backlight.
 
+The reserved `ha_dashboard` view does not keep the screen on. Only while
+this view is playing does the loopback touch relay accept gestures.
+
+`POST /api/v1/display/dashboard-touch/check` requires the configured API bearer
+even in no-auth mode. The JSON body contains the renderer `url` and a 64-character
+hex `proof`. The agent verifies the proof before sending a non-gesture
+`pair_check` to the renderer. The URL must be HTTPS with a numeric IPv4 host
+and path `/touch`. Never send the maintenance credential in this request.
+Success returns `200 {"ok":true}`; missing or invalid bearer returns `401`,
+invalid proof or target `403`, busy relay `409`, and relay failure `502`.
+
 The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
 and feeds the station's own decoder, which draws on the video plane
 `/dev/fb0`.
@@ -1357,7 +1377,9 @@ and feeds the station's own decoder, which draws on the video plane
 
 ```json
 {"ok": true, "supported": true, "state": "idle", "camera": null, "plane": null,
- "result": "", "max_cameras": 8, "cameras": ["camera.front_door"]}
+ "result": "", "player": {"queued": 0, "queued_max": 0, "lag_ms": 0, "lag_max_ms": 0,
+ "dropped": 0, "skips": 0, "key_frames": 0}, "max_cameras": 8,
+ "cameras": ["camera.front_door"]}
 ```
 
 `state` is `idle`, `starting` (the camera is being reached, no picture yet) or
@@ -1372,6 +1394,15 @@ ended with: `unreachable`, `timeout`, `auth_failed`, `not_found`, `refused`,
 `no_h264_video`, `invalid_response`, `send_failed`, `closed`, `stalled` (no
 packet for six seconds), `out_of_memory`. `cameras` lists the names only; an
 address is never sent back, on no route, because it may hold a password.
+
+`player` tells how far the decoder is behind the camera, in numbers only:
+`queued` is the bytes in the decoder's pipe that it has not read yet and
+`lag_ms` how long the oldest of them has waited there, both now and 0 without
+a view; `queued_max` and `lag_max_ms` are the most since the view's start,
+`dropped` the units left out because the pipe was full, `skips` the times
+the agent took unread pictures back out for a newer key frame, `key_frames`
+the key frames passed on. The maxima and counters keep their values after
+the view's end until the next start.
 
 `POST /api/v1/display/live-cameras` with
 `{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
@@ -1392,8 +1423,16 @@ returns the status.
 The stream must be H.264 that the station's hardware decoder takes; the
 display has 800x480 pixels and the picture is stretched to it. A stream
 description without H.264 video ends the view as `no_h264_video`. Pictures
-are passed on from the first key frame; a decoder that falls behind loses
-pictures up to the next key frame.
+are passed on from the first key frame. The display stays close to the
+camera: when a key frame arrives while the decoder has not read pictures that
+are older than 300 ms (it started late, or it decodes slower than the camera
+sends), the agent takes them back out of the pipe and passes the key frame on
+with the stream's parameter sets, so the decoder jumps to the present. A
+camera with key frames far apart can lag up to that distance plus 300 ms
+before the jump; the agent never holds pictures back. A full pipe (1 MiB)
+loses pictures up to the next key frame. After the packet that ends a picture
+(RTP marker) the agent writes an access unit delimiter, so the decoder's
+parser passes the picture on at once instead of with the next one.
 
 How the video becomes visible: the video plane lies behind the GUI's plane
 `/dev/fb1`, which is opaque. With `plane` `alpha` (the default of a start) the
@@ -2232,7 +2271,15 @@ specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
-are true with configured video.
+are true with configured video. `capabilities.intercom_calls` is
+`{"supported": true, "call": true, "call_external": true, "call_peer_kind": true, "call_general": true, "call_pager": true, "hangup": true, "hangup_instance": true}`:
+`supported`, the agent reports the station's intercom calls; `call`, it
+offers `POST /api/v1/intercom/actions/call`; `call_external`, that route also
+calls external intercom units; `call_peer_kind`, it checks a peer's expected
+kind and address before dialing; `call_general` and `call_pager`, it also makes
+the general call and the pager call; `hangup`, `POST
+/api/v1/intercom/actions/hangup` for the manual button; `hangup_instance`,
+the call-bound route for a card displaying one intercom call (see below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
@@ -2253,9 +2300,11 @@ are true with configured video.
   takes it per call from the mode of the bus frames (`4` audio and video,
   `2` audio only; the view, answer and end frames of such a unit carry `2`
   too, for example `*8*1#5#2#23*112##` and `*8*3#5#2*4112##`). The agent
-  learns it only from calls of this station: `false` from a ring whose
-  INVITE has no video, for the unit its call names (the caller frame or the
-  default unit), while it still rings, from a ring's caller
+  learns it only from calls of this station. A ring INVITE without video can
+  fill an unknown capability with `false` only for the uniquely identified
+  caller of the first press. It does not update a default fallback, a later
+  press or a different caller, or override known media capabilities.
+  The agent also learns `false` from an accepted ring's caller
   frame in mode `2` (`*8*9#1#2*<where>##`) and from a mode `2` view frame
   that names the station's own internal unit (`*8*1#5#2#<where>*<own>##`,
   `<own>` from `conf.xml`), `true` from a ring's caller frame in mode `4`,
@@ -2263,6 +2312,15 @@ are true with configured video.
   it declines the video, else `true`, which also corrects a unit kept as
   audio-only. The view frames of another indoor unit and a view's caller
   frame (`*8*9#5#2*<where>##`, it names no indoor unit) count for nothing.
+  Learning from a caller or view frame requires an exact qualified address
+  or a unique plain one. An archive sibling beyond the 16 listed outdoor
+  units still makes its plain address ambiguous. The agent also remembers
+  up to 16 omitted bus-discovered addresses in memory to reject conflicting
+  plain callers. This includes qualifiers folded into a plain archive row
+  even below the table limit (for example `21#2` and `21#3` at archive
+  address `21`). These exclusions do not create units or prove a qualified
+  match. Beyond that bound only qualified addresses can establish
+  media capability from frames or ring audio for the rest of that agent run.
   The agent keeps it in `outdoor-units-media` next to its configuration.
   `500 out_of_memory` when the agent cannot allocate the answer.
 - `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,
@@ -2278,6 +2336,10 @@ are true with configured video.
   ring: a frame of the first press's unit marks a later press of another
   unit. A frame after the call ended no longer counts for it. The agent sees
   every bus frame, also one whose event Home Assistant never received.
+  `media_unit_confirmed` is separate from the action target: only an exact
+  qualified address or a unique plain address confirms that unit for media.
+  A pending or defaulted call has no such proof. Without affirmative proof,
+  use the current dialog's negotiated media, not a selected unit's camera capability.
   `station_state` is the station's own call state from its frame
   `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
@@ -2286,8 +2348,10 @@ are true with configured video.
   null` while none was seen), and a later request asks. `state` by `code`:
   `0` `idle`, `1` `setup` (a ring or view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
   without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
-  and the call still waits), `6` `conversation`, `7` `answering_machine`
-  (it took the call), `8` `greeting`, `9` `recording`; any other code has
+  and the call still waits), `5` `calling` (the station placed a call itself,
+  an intercom call, and waits for the answer), `6` `conversation`, `7` `answering_machine`
+  (it took the call), `8` `greeting`, `9` `recording`, `12` `playback` (it plays
+  a stored message or a stream to an app); any other code has
   `state: null`. A ringing call is answered when the station reports `6`
   or the answer frame `*8*2#1#…` comes (`answered_by` `ha` while Home
   Assistant answered the ring leg, else `station`), when it reports `7`
@@ -2308,7 +2372,10 @@ are true with configured video.
   (`reason: "timeout"`). A call
   the station holds stays live while its state is not `idle`; once it is `idle`, a call that was live
   then and that nothing else ended within 1.5 s ends with
-  `reason: "station_idle"`.
+  `reason: "station_idle"`. `intercom` is the station's intercom call: the
+  live one, else the last one since the agent started, `null` before the
+  first (see Intercom calls below). An intercom call is never in `calls`
+  and never `current_call_id`.
 - `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`: answer or hang
   up the current call: the live ring call, else the live on-demand view, which
   a hang-up stops (an answer of a view gets `409 call_not_ringing`). A
@@ -2420,6 +2487,7 @@ Match the caller event by both fields; duplicate bus frames are not new presses.
 Other events are
 `call.caller_identified`, `call.answered`, `call.view_started`, `call.ended`,
 `station.call_state` (`code`, `state` as above, on every change),
+`intercom.call` (see Intercom calls),
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
 `outdoor_units.changed`) and `outdoor_units.changed` (also when a unit's
@@ -2436,7 +2504,236 @@ belongs to (the ring call, or the newest view), `null` when none is live.
 `attribution`, `raw`) names the ring call's unit: its caller frame
 (`attribution: "caller_frame"`), else 1 s after the ring the default unit
 (`"default_fallback"`, `raw: null`), whether the call still rings or was
-answered before then.
+answered before then. This event and `call.view_started` include the initial
+media proof. If only that proof changes, `video.view_changed` carries
+`call_id`, `press_seq` (0 for a view), `unit` and `media_unit_confirmed`;
+this is not another caller or view start.
+
+### Intercom calls
+
+A call between indoor units (the station's **Intercom** page, or another
+indoor unit calling the station) is no door call: it has audio on the bus
+only, the agent has no media of it, and it creates no ring, no ring preview,
+no view, no snapshot and no entry in `calls`. The agent follows one intercom
+call at a time and sends the event `intercom.call` on every change:
+
+```json
+{"phase": "ringing", "direction": "incoming", "kind": "internal", "requested_kind": null, "peer": "12",
+ "call_seq": 3, "intercom_call_id": "a1b2c3d4-3", "answered": false, "update": true}
+```
+
+- `phase`: `ringing` (the call was placed and nobody answered yet),
+  `answered`, `ended`. An `ended` event also carries `reason`: `end_frame`
+  (the bus end frame), `station_idle` (the station's call state went back to
+  `idle`) or `timeout` (neither came: 90 s while ringing, 30 min once
+  answered).
+- `direction`: `incoming` (another unit calls this station) or `outgoing`
+  (this station calls).
+- `kind`: what the bus did: `internal` (one indoor unit of the same
+  apartment), `external` (another apartment, through an apartment
+  interface), `general` (every indoor unit), `pager`; `null` for an outgoing
+  call whose start frame the agent did not see.
+- `requested_kind`: `external` when the call was placed as an external call
+  and ran as an internal one, else `null`. bt_vct keeps kind `7` only when an
+  active apartment interface takes the call within 220 ms; otherwise it
+  places it as an ordinary internal call, and the answer and end frames of
+  that call say kind `6`. The answer turns `kind` into `internal` and sets
+  `requested_kind`. An unanswered call keeps `kind: "external"`: the calling
+  station sees no kind-`6` frame before an answer.
+- `peer`: the where of the other indoor unit (`1N` is indoor unit `N`; a
+  unit on the public riser, an external intercom, is `1N#2`, as the station's
+  archive names it, and the `#2` is kept), `null` while it is not known. An incoming call starts with `null` and gets
+  its caller up to 10 s later; an outgoing general or pager call has `null`
+  until a unit answers. An event with the same `phase` and the peer filled
+  in follows then (`update: true`); the same content is never sent twice.
+- `call_seq`: counts the intercom calls since the agent started; all events
+  of one call carry the same number.
+- `intercom_call_id`: the agent's boot ID and this intercom sequence. It is
+  unchanged on peer/phase updates and is not an ID in the door call table.
+- `answered`: whether the call was answered, also in its `ended` event: an
+  `ended` call with `answered: false` was missed or not taken.
+- `update`: `false` for the event of a new `phase`, `true` when the phase is
+  the one already reported and only `peer` or `kind` were filled in or
+  changed.
+
+`intercom` of `GET /api/v1/calls` has the same fields without `update`, plus
+`reason` (`null` while the call is live) and `age_ms` since the call started.
+
+What the agent reads (bt_vct call kinds `6` internal and general, `7`
+external, `14` pager, media type `2`; the home call of the app is kind `15`
+and no intercom call):
+
+| Frame or state | Meaning |
+| --- | --- |
+| `*8*1#<kind>#2#<placeholder>*<own>##` on `OPEN` | incoming call; target `4` instead of the own where: general or pager call |
+| `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (`<caller>` with its `#2` for a unit on the public riser) |
+| `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
+| `*8*1#<kind>#2#<own>*<own>##` | a call between two stations at the same address, see below: on `aswm` with call state `5` this station calls (`peer` the own where), on `OPEN` the other station calls this one |
+| call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
+| call state `1` or `2` | an incoming call rings at this station (read only at the own where `125`, see below) |
+| `*8*2#<kind>#<mt>*<where>##` | answered by the expected peer; for an outgoing general or pager call, the first matching responder becomes the peer. State `5` alone does not identify a responder. A matching kind `6` answer to an external call means it runs as an internal call |
+| call state `6` | an incoming call was answered at this station; for an outgoing call it is no answer (the calling station also reports `6` when its user hangs up before an answer) |
+| `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended (kind `6` in a call that started as `external`: as for the answer) |
+
+The station's multicast has two channels: `OPEN`, which the agent reads for
+everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
+agent takes only the display's start frame of an outgoing intercom call, in
+exactly the form above, with the station's own where (from `conf.xml`) in
+front and another where as target; every other `aswm` frame is dropped,
+except at the own where `125` and for a call to the same address.
+A station at address `25` has the own where `125`, the placeholder of an
+incoming internal, external or general call: there a start frame with `125`
+in front and another target can also be the station's outgoing call, so
+the agent waits for the call state. State `5` may identify an outgoing
+call to that target. States `1` or `2` confirm an incoming call only for
+an eligible destination observed on `OPEN`, never another station's unicast.
+A frame waits for the state for up to 5 s. An `aswm` echo does not extend
+the incoming `OPEN` window. Without a fresh start frame, state `5` starts
+the call with `kind` and `peer` `null`.
+Incoming starts require the stock placeholder (`125` for kinds `6` and
+`7`, `21` for pager) and the exact local where, or target `4` for a general
+call or pager. Without a known local where only the latter can be identified.
+Two stations at one address (several stations at one address all ring for
+the door) call each other with `*8*1#6#2#<own>*<own>##`, which names no
+direction. The calling station has it on `aswm` only, then call state `5`:
+the frame waits for the state as at `125`, and the call is outgoing with
+`peer` the own where. The called station has it on `aswm`, call state `1`
+and the same frame on `OPEN`: incoming, its caller follows in `*8*9`. In the
+outgoing call the answer frame `*8*2#6#2*<own>##` is the other station's
+answer; both sides end with `*8*3#6#2*4<own>##` or call state `0`, and the
+hang-up sends that frame on either side.
+`*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
+Assistant call: without a live intercom call they mean nothing. An answer
+frame of an incoming call can also be another unit at the same address
+answering; the end frame follows it at once then.
+
+### `POST /api/v1/intercom/actions/call`
+
+Authentication: normal API token. For one unit, send
+`{"kind": "internal", "address": "18"}` or `{"kind": "external", "address": "18#2"}`.
+The kind and exact address must still match in the archive when the station is
+ready to dial. Home Assistant's individual Call buttons require
+`intercom_calls.call_peer_kind: true` and never retry with an untyped address.
+Older agents cannot dial this form: it has no legacy `peer` field.
+
+Direct clients may still send `{"peer": "18"}` or `{"peer": "18#2"}` to let
+the current archive select the kind. For every unit, use `{"kind": "general"}`
+or `{"kind": "pager"}` alone.
+
+The station calls one of its intercom units, as its display's **Intercom**
+page does: the agent sends `*8*1#<kind>#2#<own where>*<peer>##` on the
+OpenWebNet command port, kind `6` for an internal unit and `7` for an
+external one (the station's display chooses the kind the same way, by the
+unit's class only). The station takes it like the display's own frame
+(it goes to `aswm` as well), reports call state `5` and the unit rings;
+unanswered, the station ends the call after about 30 s. Talking happens at
+the station: the agent has no media of an intercom call. The call is followed
+like any other (`intercom.call` with `direction: "outgoing"`, the kind sent,
+`peer` the requested unit).
+
+`peer` is the where of an indoor unit exactly as the station's `archive.xml`
+lists it as an internal intercom unit (class `10052`, dev `1`) or an external
+one (class `10053`, dev `1`): `1N` is unit `N`; an external unit created on
+the display is on the public riser, `1N#2`, one written by the app may lack
+the `#2` and is `1N` then. The `#2` is sent as it is. An internal and an
+external unit can share `N`: `18` and `18#2` are two units. When the archive
+lists the same where in both classes the agent refuses instead of guessing
+(`ambiguous_peer`). The own where is the station's from `conf.xml`
+(communication dev and address, `11` for dev 1, address 1). It is a peer
+too when the archive lists an intercom unit there: another station at the
+same address (several stations at one address all ring for the door). The
+display calls it with `*8*1#6#2#<own where>*<own where>##`, and so does the
+agent; without such an archive entry the own where is `unknown_peer`.
+Before sending, the agent asks the station for its call state (`*#8**35##`).
+
+`{"kind": "general"}` makes the general call: `*8*1#6#2#<own where>*4##`,
+the frame the display sends for its general intercom item (archive class
+`10052` with where `4`, or dev `4`), and bt_vct rings every internal unit.
+`{"kind": "pager"}` makes the pager call: `*8*1#14#2#<own where>*4##`, the
+frame of the display's pager (`VideoDoorEntryDevice::pagerCall`, archive
+class `10059`). Each is offered only when the station's archive has its
+item, as on the display. The first unit that answers talks with the
+station; the call is followed as `kind: "general"` or `"pager"` with `peer`
+`null` until a unit answers. The firmware has no external general call and
+no external pager: both always reach the units of the own riser, so there
+is no such request.
+
+An external call needs an active apartment interface in the installation:
+without one that takes it within 220 ms, the station places the call as an
+internal one to the same where (bt_vct logs "Turn Interflat call in
+intercom call"); the request still answers `kind: "external"`, and the
+events report the call as it ran once it is answered (`kind: "internal"`,
+`requested_kind: "external"`, see Intercom calls).
+
+```json
+{"ok": true, "kind": "external", "peer": "18#2"}
+```
+
+`kind` is the call sent, `internal`, `external`, `general` or `pager`;
+`peer` is `null` for the general call and the pager.
+
+Errors:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_peer` | the individual address is not a string of the form `1` followed by one or two digits and optionally `#2`, or no target was supplied |
+| 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer` (also for the station's own where) |
+| 400 | `invalid_kind` | the kind is unknown or the request mixes target forms |
+| 409 | `peer_kind_mismatch` | the exact address now has a different kind from the requested one |
+| 404 | `not_configured` | the archive has no general intercom item (`general`) or no pager (`pager`) |
+| 409 | `ambiguous_peer` | the archive lists `peer` both as an internal and as an external intercom unit |
+| 409 | `peer_inventory_incomplete` | an individual peer's kind cannot be verified because the inventory is partial, exceeds 128 rows, or an intercom row has no usable address |
+| 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
+| 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
+| 503 | `station_state_unknown` | the station did not answer the call state query |
+| 502 | `command_refused` | the station answered the command with `*#*0##` |
+| 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
+
+### `POST /api/v1/intercom/actions/hangup`
+
+The card uses a separate, authenticated route:
+`POST /api/v1/intercom/calls/{intercom_call_id}/actions/hangup` with `{}`,
+when `intercom_calls.hangup_instance` is true. Keep the ID of the
+displayed event. A replacement call, even to the same peer, is never
+substituted. A mismatched ID or revocation before the bus write is
+refused with `409 call_not_current`; an ended call is not a target.
+The station button keeps the unqualified action below.
+
+Authentication: normal API token. Body: `{}`.
+
+The station ends its live intercom call, as its display does: the agent
+sends `*8*3#<kind>#2*4<own where>##` on the OpenWebNet command port, with the
+kind the call started with (`7` external, `14` pager, else `6`) and the
+station's own where from `conf.xml`. On a ringing call the station
+answers `*7*55*##` and goes to call state `0`, and the other unit stops
+ringing; the agent reports the end with `intercom.call` as for any other end
+(`reason: "station_idle"` or `"end_frame"`), not from the request. A door
+ring or a view is never ended through this route.
+
+An external call that ran as an internal one (`requested_kind:
+"external"`) is ended with kind `7` as well, the frame the station's display
+sends for it: the calling station ends the call at once, while the other
+unit, which rings an internal call, may ring on until its own timeout
+(about 30 s) when the call was not answered yet, exactly as after a hang-up
+at the display.
+
+```json
+{"ok": true, "kind": "internal"}
+```
+
+`kind` is the kind the call started with, the one sent (`null` for a call
+the station placed without the display's frame).
+
+Errors:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 409 | `no_intercom_call` | the agent follows no live intercom call (none, or it ended) |
+| 409 | `station_busy` | a door ring or a view is live |
+| 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
+| 502 | `openwebnet_busy` | another bus request is running or waiting; this hang-up was neither sent nor queued |
+| 502 | `command_refused` | the station answered the command with `*#*0##` |
+| 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
 
 ### `POST /api/v1/calls/doorbell/actions/capture`
 
@@ -3443,9 +3740,10 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
 | `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
-| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. |
+| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. Page 0 binds `X-C300X-Touch-View` here and repeats it on keepalive and stop. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |
+| `POST` | `/ui/dashboard-touch` | Only on loopback while the bound `ha_dashboard` page is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, and `X-C300X-Gesture: <view>/<finger>`. No query or Origin. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3611,6 +3909,34 @@ livecam_unsupported`, `409 livecam_device_busy` (the station shows a video of
 its own), `502 livecam_plane_failed`, `502 livecam_player_failed`, `502
 livecam_unreachable`, `502 livecam_out_of_memory`. A camera that cannot be
 reached is otherwise told by the view's `result`, not by the start.
+
+For touch, Page 0 starts `ha_dashboard` with `"plane":"page"` and a fresh
+`X-C300X-Touch-View` (32 lowercase hex digits). Its keepalive and stop use
+that same header; a missing or mismatched ID cannot keep or stop the active
+bound view (`409 livecam_replaced`). Starting without a view ID enables no touch.
+
+`POST /ui/dashboard-touch` takes `{"type":"down","x":799,"y":479}`, then
+`move` or `up`; coordinates are integers in 0–799 and 0–479. For each down
+the GUI increases its positive decimal finger number (1–10 digits, no leading
+zero); old numbers cannot reopen a finger. All events for that finger carry `X-C300X-Gesture: <view>/<finger>`
+and the original `X-C300X-Touch-URL`. A `204` means the paired renderer
+accepted the event. Invalid data gives `400`; a stopped/foreign view or
+failed request guard gives `403`; a busy relay or no matching held finger
+gives `409`; renderer failure gives `502`.
+
+While a confirmed finger rests, Page 0 sends `{"type":"hold"}` after 2.4
+seconds without touch traffic. The same view, finger, URL and credentials
+must still own the held connection. The relay sends only a non-input
+`pair_check` on that TLS connection, never a new connection or a synthetic
+move. It does not change the last acknowledged coordinates. There are no
+hold requests before an acknowledged touch or after the finger is lifted.
+
+A ring, page exit, replacement or player stop discards unsent input. If the
+renderer acknowledged down, the relay ends that finger with one ordinary
+`up` at its last acknowledged coordinates on the original TLS connection.
+It waits for an in-flight down or move result, never releases an unconfirmed
+down, and never repeats an attempted up. A lost connection is not reopened
+to finish a gesture on a possibly different renderer.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

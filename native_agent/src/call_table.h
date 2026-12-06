@@ -34,8 +34,10 @@ struct c300x_call {
     enum c300x_call_state state;
     int view;
     int latest_press_identified;     /* a caller frame since the last ring press */
+    int media_unit_confirmed;        /* the observed address uniquely named unit, not just its action target */
     unsigned int press_seq;          /* one-based within this ring session */
     char unit[C300X_UNIT_WHERE_LEN]; /* unit id, empty while not known */
+    char caller_where[C300X_UNIT_WHERE_LEN]; /* address actually received, not a default or a resolved alias */
     const char *attribution;         /* pending, caller_frame, default_fallback */
     const char *answered_by;         /* NULL, ha, station */
     const char *end_reason;
@@ -96,9 +98,13 @@ void c300x_calls_init(struct c300x_calls *calls, const char *boot_id);
 /* A ring the duplicate filter let through: the live ring call, else a new one. */
 const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struct c300x_call_sink *sink,
                                           long long now);
-/* Caller and view frames: they name the unit of a call. */
-void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                       const char *frame, long long now);
+/* The outdoor unit this caller or view frame actually identified; NULL for
+ * ignored frames and camera views. A view is media proof only at the known
+ * local indoor address (own); other views still report their legacy unit. */
+struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                             const char *frame, const char *own, long long now);
+/* Revoke a live media match contradicted by a changed inventory. Only a new frame can confirm it. */
+void c300x_calls_recheck_media(struct c300x_calls *calls, const struct c300x_call_sink *sink);
 /* The station's call state (*#8**35, repeats ignored): its conversation or
  * its answering machine answers the ringing call, the conversation not while
  * the agent's own on-demand view runs without its ring leg (that view

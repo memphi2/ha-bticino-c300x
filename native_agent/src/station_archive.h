@@ -28,6 +28,7 @@ struct c300x_archive_entry {
  * stair light (at the station's own address). Other cids name nothing. */
 struct c300x_station_archive {
     struct c300x_archive_entry units[C300X_ARCHIVE_MAX_ENTRIES];
+    unsigned char omitted_sibling[C300X_ARCHIVE_MAX_ENTRIES]; /* same plain address beyond the table */
     int unit_count;
     struct c300x_archive_entry locks[C300X_ARCHIVE_MAX_ENTRIES];
     int lock_count;
@@ -41,6 +42,8 @@ struct c300x_station_archive {
 };
 
 int c300x_unit_where_valid(const char *where);
+/* Compare valid addresses up to (but not including) the first qualifier. */
+int c300x_unit_same_action(const char *first, const char *second);
 /* Pure: either text may be NULL. */
 void c300x_station_archive_parse(struct c300x_station_archive *archive, const char *archive_xml,
                                  const char *conf_xml);

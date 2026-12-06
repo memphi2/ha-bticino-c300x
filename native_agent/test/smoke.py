@@ -28,6 +28,16 @@ TOKEN = "local-test-token"
 NATIVE_AGENT_DIR = Path(__file__).resolve().parents[1]
 EXPECTED_AGENT_VERSION = (NATIVE_AGENT_DIR / "VERSION").read_text(encoding="utf-8").strip()
 DOORBELL_PRESSED_DEDUPE_SECONDS = 1.1
+# A new station's id comes from wlan0; hosts have none, so agents get this one.
+STATION_WLAN0_MAC = "00:03:50:00:00:01"
+
+
+def fake_station_network(root: Path) -> Path:
+    """A /sys/class/net stand-in with the station's wlan0, for C300X_NET_CLASS_ROOT."""
+
+    (root / "wlan0").mkdir(parents=True, exist_ok=True)
+    (root / "wlan0" / "address").write_text(STATION_WLAN0_MAC + "\n", encoding="ascii")
+    return root
 
 
 class OpenWebNetServer(socketserver.ThreadingTCPServer):
@@ -41,6 +51,10 @@ class OpenWebNetServer(socketserver.ThreadingTCPServer):
         self.ringer_volume_code = 20
         self.text_memos_root: Path | None = None
         self.records_dir: Path | None = None
+        # The station's call state (*#8**35##); None: the query gets only an ACK.
+        self.call_state: int | None = None
+        # Commands the station refuses (*#*0##).
+        self.refused: set[str] = set()
 
     def text_memo_numbers(self) -> list[int]:
         if self.text_memos_root is None:
@@ -146,6 +160,12 @@ def main() -> int:
     if not binary.exists():
         sys.stderr.write(f"missing native agent binary: {binary}\n")
         return 2
+    with tempfile.TemporaryDirectory(prefix="c300x-station-net-") as network:
+        os.environ.setdefault("C300X_NET_CLASS_ROOT", str(fake_station_network(Path(network))))
+        return run_all(binary)
+
+
+def run_all(binary: Path) -> int:
     assert_video_timer_preserves_existing_poll_timeout(binary)
     assert_rtsp_udp_is_rejected(binary)
     assert_overlong_activation_id_is_rejected(binary)
@@ -2168,6 +2188,10 @@ def assert_runtime_bridge_binds_ui_when_disabled(
 
 
 def reply_for_openwebnet_frame(server: OpenWebNetServer, frame: str) -> str:
+    if frame in server.refused:
+        return "*#*0##"
+    if frame == "*#8**35##" and server.call_state is not None:
+        return f"*#8**35*{server.call_state}*0*0##"
     if frame == "*#8**100#3##":
         numbers = server.text_memo_numbers()
         if not numbers:

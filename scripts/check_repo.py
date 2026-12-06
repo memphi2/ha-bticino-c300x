@@ -96,6 +96,9 @@ JWT_PREFIX = "eyJ0" + "eXAiOiJKV1Qi"
 PUBLIC_REPOSITORY_URL = "https://github.com/" + "mem" + "phi2/ha-bticino-c300x"
 PUBLIC_REPOSITORY_URLS = (
     PUBLIC_REPOSITORY_URL,
+    "https://github.com/" + "mem" + "phi2/ha-c300x-dashboard",
+    "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url="
+    + "https%3A%2F%2Fgithub.com%2Fmem" + "phi2%2Fha-c300x-dashboard",
     f"{PUBLIC_REPOSITORY_URL}/issues",
     "https://my.home-assistant.io/redirect/marketplace_repository/?owner="
     + "mem" + "phi2&repository=ha-bticino-c300x&category=integration",

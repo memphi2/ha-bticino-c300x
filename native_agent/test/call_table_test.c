@@ -11,6 +11,7 @@
 #include "../src/activation_discovery.h"
 #include "../src/call_table.h"
 #include "../src/door_contact.h"
+#include "../src/event_payload.h"
 #include "../src/outdoor_units.h"
 #include "call_json_test.h"
 
@@ -101,7 +102,7 @@ static void ring(long long now)
              call->unit, call->attribution);
     record(NULL, "doorbell.pressed", data);
 }
-static void frame(const char *text, long long now) { c300x_calls_frame(&calls, &sink, text, now); }
+static void frame(const char *text, long long now) { c300x_calls_frame(&calls, &sink, text, "11", now); }
 /* A *#8**35 frame on the multicast path, sent three times as the station does. */
 static void station(const char *text, long long now)
 {
@@ -726,6 +727,45 @@ static void hangup_refusals(void)
     assert(refusal("8f3a1c2e-4") == NULL);
 }
 
+static void caller_media_identity(void)
+{
+    char json[2048];
+    reset("<archive><obj cid='10050' dev='2'><ist where='1#2'/><ist where='1#3'/>"
+          "<ist where='2#4'/></obj></archive>");
+    ring(0);
+    const char *type = "call.caller_identified";
+    frame("*8*9#1#4*21##", 100);
+    expect(nth(type, 1), "\"unit\":\"21_2\""); /* The legacy action target is unchanged. */
+    expect(nth(type, 1), "\"attribution\":\"caller_frame\"");
+    expect(nth(type, 1), "\"media_unit_confirmed\":false");
+    assert(c300x_calls_json(&calls, &media, 101, json, sizeof(json)));
+    expect(json, "\"media_unit_confirmed\":false");
+    frame("*8*9#1#4*21#2##", 200);
+    expect(nth("video.view_changed", 1), "\"media_unit_confirmed\":true"); /* same selected ID, now exact */
+    c300x_event_payload_build_data_json(NULL, NULL, "video.view_changed", nth("video.view_changed", 1), json, sizeof(json));
+    expect(json, "\"call_id\":\"8f3a1c2e-1\",\"press_seq\":1,\"unit\":\"21_2\",\"media_unit_confirmed\":true,\"view\":null");
+    frame("*8*9#1#4*21#2##", 210);
+    frame("*8*9#1#4*21##", 300);
+    expect(nth("video.view_changed", 2), "\"media_unit_confirmed\":false");
+    assert(count(type) == 1); /* media updates did not identify another caller */
+    frame("*8*9#1#4*22##", 400);
+    expect(nth(type, 2), "\"unit\":\"22_4\""); /* only one entrance at base 22 */
+    assert(c300x_calls_json(&calls, &media, 401, json, sizeof(json)));
+    expect(json, "\"media_unit_confirmed\":true");
+    frame("*8*1#5#4#22#5*11##", 500); /* Discovery disproves that plain address mid-ring. */
+    expect(nth("video.view_changed", 3), "\"call_id\":\"8f3a1c2e-1\",\"press_seq\":1,\"unit\":\"22_4\",\"media_unit_confirmed\":false");
+    frame("*8*9#1#4*22#4##", 600);
+    expect(nth("video.view_changed", 4), "\"media_unit_confirmed\":true");
+    ring(2000);
+    assert(c300x_calls_json(&calls, &media, 2001, json, sizeof(json)));
+    expect(json, "\"media_unit_confirmed\":false");
+    frame("*8*1#5#4#21*11##", 3000);
+    expect(nth("call.view_started", 2), "\"media_unit_confirmed\":false");
+    frame("*8*1#5#4#21#2*11##", 4000);
+    expect(nth("video.view_changed", 5), "\"press_seq\":0,\"unit\":\"21_2\",\"media_unit_confirmed\":true");
+    assert(count("call.view_started") == 2);
+}
+
 /* A frame that names the plain address of a unit behind an apartment
  * interface (20 for 20#2) is that unit: no phantom unit, no second id. */
 static void plain_address_is_the_qualified_unit(void)
@@ -1054,7 +1094,9 @@ static void station_states(void)
 
     assert(!c300x_station_state_parse("*#8**35##", &code) && !c300x_station_state_parse("*#8**36*1*0*0##", &code));
     assert(!c300x_station_state_parse("*#8**35*1*0*0##x", &code) && !c300x_station_state_parse(NULL, &code));
-    assert(c300x_station_state_name(5) == NULL && c300x_station_state_name(10) == NULL);
+    assert(strcmp(c300x_station_state_name(5), "calling") == 0);
+    assert(c300x_station_state_name(10) == NULL && c300x_station_state_name(11) == NULL);
+    assert(strcmp(c300x_station_state_name(12), "playback") == 0 && c300x_station_state_name(13) == NULL);
     assert(strcmp(c300x_station_state_name(4), "waiting") == 0);
 
     /* c300x-aswm-ring-audio-20260704-143004: nobody answers, the answering
@@ -1147,7 +1189,11 @@ static void station_states(void)
     tick(60000 + C300X_CALL_SETTLE_MS);
     assert(count("call.ended") == 0 && c300x_calls_is_current(&calls, "8f3a1c2e-1"));
     station("*#8**35*5*0*0##", 60100);
-    expect(nth("station.call_state", 2), "{\"code\":5,\"state\":null}");
+    expect(nth("station.call_state", 2), "{\"code\":5,\"state\":\"calling\"}");
+    station("*#8**35*11*0*0##", 60200);
+    expect(nth("station.call_state", 3), "{\"code\":11,\"state\":null}");
+    station("*#8**35*12*0*0##", 60300);
+    expect(nth("station.call_state", 4), "{\"code\":12,\"state\":\"playback\"}");
     assert(calls.idle_ms == -1);
 }
 
@@ -1264,6 +1310,7 @@ int main(int argc, char **argv)
         {"hangup_refusals", hangup_refusals},
         {"recorded_ring_after_hangup", recorded_ring_after_hangup},
         {"plain_address_is_the_qualified_unit", plain_address_is_the_qualified_unit},
+        {"caller_media_identity", caller_media_identity},
         {"seen_units_survive_restart", seen_units_survive_restart},
         {"default_qualifier_survives_restart", default_qualifier_survives_restart},
         {"archive_objects_by_cid", archive_objects_by_cid},

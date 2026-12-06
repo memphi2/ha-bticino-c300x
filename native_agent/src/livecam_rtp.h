@@ -10,7 +10,8 @@
 typedef void (*c300x_livecam_nal_fn)(void *context, const unsigned char *nal, size_t len);
 
 /* RTP packets of one H.264 stream (RFC 6184, single units, STAP-A and FU-A)
- * to the units they carry, in order. */
+ * to the units they carry, in order, and an access unit delimiter after the
+ * packet that ends a picture (RTP marker). */
 struct c300x_livecam_rtp {
     unsigned char *nal; /* a unit that arrives in pieces */
     size_t used;

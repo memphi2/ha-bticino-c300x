@@ -35,6 +35,7 @@ LIBRARIES = (
     "lib/libpthread.so.0",
     "lib/libdl.so.2",
     "usr/lib/libcurl.so.4",
+    "usr/lib/libgnutls.so.30",
     "usr/lib/libsrtp.so.1",
     "usr/lib/libspeex.so.1",
 )

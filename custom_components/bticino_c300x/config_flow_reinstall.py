@@ -15,6 +15,7 @@ import secrets
 from typing import Any, cast
 
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.core import HomeAssistant
 
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_features import current_connection_options
@@ -33,6 +34,7 @@ from .const import (
     DEFAULT_STAIR_LIGHT_N,
     DEFAULT_STAIR_LIGHT_P,
     DEVICE_ACTIVATION_MODE_AUTO,
+    DOMAIN,
 )
 from .device_installer import (
     C300XDeviceInstallError,
@@ -42,14 +44,21 @@ from .device_installer import (
 )
 from .entry_config import entry_config_value
 from .factory_login import install_login, login_model
-from .station_identity import WRONG_STATION
+from .install_identity import (
+    CONF_STATION_WLAN_ID,
+    UNCERTAIN,
+    InstallBinding,
+    install_intent,
+)
+from .reinstall_dashboard_touch import async_restore_touch
+from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 _LOGGER = logging.getLogger(__name__)
 _KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 
 
 def entry_reinstall_request(
-    entry: Any, user_input: dict[str, Any] | None,
+    hass: HomeAssistant, entry: Any, user_input: dict[str, Any] | None, *, apply_firewall_patch: bool = True,
 ) -> C300XDeviceInstallRequest:
     """The install request for the station of an existing entry."""
 
@@ -59,8 +68,9 @@ def entry_reinstall_request(
         **install_login(user_input, model),
         # The entry exists: its station was accepted at setup.
         c100x_confirmed=True,
-        station_id=str(getattr(entry, "unique_id", None) or ""),
+        identity=install_intent(hass.config_entries.async_entries(DOMAIN, include_ignore=False), entry.entry_id),
         agent_port=int(entry_config_value(entry, CONF_AGENT_PORT, DEFAULT_AGENT_PORT)),
+        apply_firewall_patch=apply_firewall_patch,
         apply_gui_patch=False,
         device_activation_mode=str(entry_config_value(
             entry, CONF_DEVICE_ACTIVATION_MODE, DEVICE_ACTIVATION_MODE_AUTO,
@@ -73,6 +83,27 @@ def entry_reinstall_request(
         )),
         device_activations=tuple(entry_config_value(entry, CONF_DEVICE_ACTIVATIONS, []) or []),
     )
+
+
+def written_binding_data(
+    hass: HomeAssistant, entry: Any, request: C300XDeviceInstallRequest | None, binding: InstallBinding | None,
+) -> dict[str, str] | None:
+    """Entry data for the completed write, or None if the target is no longer the same."""
+
+    if (
+        request is None or binding is None or binding.reuse_existing
+        or binding.entry_id != entry.entry_id or request.identity.expected_entry_id != entry.entry_id
+        or hass.config_entries.async_get_entry(entry.entry_id) is not entry
+        or str(entry_config_value(entry, CONF_AGENT_HOST, "")).strip() != request.host
+        or int(entry_config_value(entry, CONF_AGENT_PORT, DEFAULT_AGENT_PORT)) != request.agent_port
+    ):
+        return None
+    original = tuple(owner for owner in request.identity.owners if owner.entry_id == entry.entry_id)
+    if len(original) != 1 or install_intent((entry,)).owners != original:
+        return None
+    if binding.wlan_id and binding.wlan_id != entry.data.get(CONF_STATION_WLAN_ID):
+        return {CONF_STATION_WLAN_ID: binding.wlan_id}
+    return {}
 
 
 def _async_keep_keys(hass: Any, entry: Any, keys: dict[str, str]) -> None:
@@ -99,10 +130,12 @@ class ReinstallSteps:
             self._reinstall_login_tried = True
             connection = current_connection_options(entry)
             keys = {key: secrets.token_urlsafe(32) for key in _KEYS}
+            request = None
             try:
                 await async_ensure_installer_dependencies(self.hass)
+                request = entry_reinstall_request(self.hass, entry, user_input)
                 installed = await async_install_device_agent(
-                    entry_reinstall_request(entry, user_input),
+                    request,
                     api_token=keys[CONF_AGENT_TOKEN],
                     maintenance_token=keys[CONF_MAINTENANCE_TOKEN],
                 )
@@ -111,17 +144,21 @@ class ReinstallSteps:
                     # The address leads to another station now; nothing was written on it.
                     return cast(ConfigFlowResult, self.async_abort(reason="reauth_another_station"))
                 _LOGGER.warning("Reinstalling the device agent failed: %s", err.reason)
-                errors["base"] = err.reason
+                errors["base"] = UNCERTAIN if err.reason == STATION_UNREADABLE else err.reason
                 if err.keys_written and current_connection_options(entry) == connection:
                     # The station holds these keys now: the entry keeps them
                     # while the form shows what failed after they were written.
-                    _async_keep_keys(self.hass, entry, keys)
+                    updates = written_binding_data(self.hass, entry, request, err.binding)
+                    if updates is not None:
+                        _async_keep_keys(self.hass, entry, {**keys, **updates})
+                        await async_restore_touch(self.hass, entry, keys[CONF_MAINTENANCE_TOKEN], install_verified=False)
             else:
-                if current_connection_options(entry) != connection:
+                updates = written_binding_data(self.hass, entry, request, installed.binding)
+                if updates is None or current_connection_options(entry) != connection:
                     # The entry was pointed elsewhere while the install ran.
                     return cast(ConfigFlowResult, self.async_abort(reason="reauth_wrong_device"))
                 # The station holds these keys now; the reloaded entry signs in with them.
-                data = dict(keys)
+                data = {**keys, **updates}
                 if getattr(installed, "display_pending", False):
                     data[CONF_DISPLAY_FOLLOWUP_PENDING] = entry.data.get(
                         CONF_DISPLAY_FOLLOWUP_PENDING, False,
@@ -132,6 +169,7 @@ class ReinstallSteps:
                 async_ensure_entry_reload(
                     self.hass, entry, changed=True, had_listeners=had_listeners, force=True,
                 )
+                await async_restore_touch(self.hass, entry, keys[CONF_MAINTENANCE_TOKEN], install_verified=True)
                 return cast(ConfigFlowResult, result)
         return cast(ConfigFlowResult, self.async_show_form(
             step_id="reauth_reinstall", data_schema=_bootstrap_install_schema(), errors=errors,

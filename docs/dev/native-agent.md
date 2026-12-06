@@ -193,8 +193,22 @@ Token-based maintenance keeps working when noAuth maintenance is off.
 
 The optional mDNS responder (`mdns.enabled`, HA mDNS maintenance switch)
 advertises `_bticino-c300x-agent._tcp.local` (C300X) or
-`_bticino-c100x-agent._tcp.local` (C100X) with a per-device TXT `id` and host
-name derived from the MAC address, falling back to the host name. It answers
+`_bticino-c100x-agent._tcp.local` (C100X) with the station id as TXT `id` and
+host name. The station id is `c300x-` and the MAC address of `wlan0`, made at
+the agent's first start and kept in the config (`device.stationId`); `usb0`
+carries the same address on every station and `eth0` a random one, so no
+other interface stands in, and a first start without a usable `wlan0` address
+stops with `station_id_unavailable`. The SSH installer reads the existing
+configuration and `wlan0` on the same connection it would write to. A new
+monitor gets its own WLAN-based ID. A repair for an existing entry must
+identify that monitor by its credentials or hardware, not by its IP or a
+USB-derived ID. The installer records the verified Wi-Fi hardware ID so a
+later factory reset need not change the entry's identity.
+
+Adding a configured monitor whose saved keys and ID match reattaches the
+existing entry without changing the station. A conflicting identity stops
+the operation before writing. The nonce-based proof used to follow mDNS
+address changes is not an SSH installation permission. The responder answers
 queries only for its own type. HA lists both types in `manifest.json`; an
 announcement of one model never matches, renews or moves an entry whose agent
 reported the other model (`model_mismatch`).

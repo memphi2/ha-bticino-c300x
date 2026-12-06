@@ -590,7 +590,7 @@ test("a unit without a camera is a call with audio only, also when the station t
   }
 });
 
-test("a camera unit whose first picture comes after 4 s of audio goes back to its picture", async (t) => {
+test("a unit waits for 4 s of incoming audio, not stale stats, and returns to a late picture", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-picture");
   const card = new (registry.get("c300x-doorbell-call-card"))();
@@ -598,7 +598,7 @@ test("a camera unit whose first picture comes after 4 s of audio goes back to it
   trackStreams();
   const microphones = fakeMicrophones({granted: true});
   t.mock.timers.enable({apis: ["setInterval"]});
-  let frames = 0;
+  let packets = 25, frames = 0;
   const probe = async () => {
     t.mock.timers.tick(500);
     for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
@@ -613,10 +613,22 @@ test("a camera unit whose first picture comes after 4 s of audio goes back to it
     const video = {kind: "video", id: "v", stop() {}}, audio = {kind: "audio", id: "a", stop() {}};
     peer.ontrack({track: video, streams: [new MediaStream([video, audio])]});
     const player = card._mediaEl.lastChild;
-    peer.getStats = async () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: 25}],
+    let finishStats, reads = 0;
+    peer.getStats = () => { reads++; return new Promise(resolve => { finishStats = resolve; }); };
+    await probe();
+    await probe();
+    assert.equal(reads, 1, "do not compare counter samples out of order");
+    finishStats(new Map());
+    await tick();
+    peer.getStats = async () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: packets}],
       ["v", {type: "inbound-rtp", kind: "video", framesDecoded: frames}]]);
-    for (let i = 0; i < 7; i++) await probe();
+    for (let i = 0; i < 8; i++) await probe();
+    assert.equal(card._secondaryEl.textContent, "Connecting", "a single burst is not four seconds of received audio");
+    for (let i = 0; i < 3; i++) { packets += 25; await probe(); }
+    await probe(); // The stream stalled. Wait for continuous progress again.
+    for (let i = 0; i < 7; i++) { packets += 25; await probe(); }
     assert.equal(card._secondaryEl.textContent, "Connecting");
+    packets += 25;
     await probe();
     assert.equal(card._secondaryEl.textContent, "Connected, audio only", "4 s of audio without a picture");
     assert.equal(player.hidden, true);
@@ -646,6 +658,53 @@ function trackStreams() {
   };
 }
 
+test("a fallback to an audio-only default does not change the current ring's media", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?fallback-ring-media");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  h.states["camera.front_camera"].attributes.video = false;
+  Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+    call_id: "abcdef01-1", call_state: "ringing", call_kind: "ring", call_unit: "20",
+    call_attribution: "default_fallback"});
+  try {
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    await tick();
+    assert.equal(card._videoEl.hidden, false);
+    assert.deepEqual(peers.at(-1)?.tracks, [{kind: "video", direction: "recvonly"}]);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
+for (const proof of [false, undefined, "true"]) {
+  test(`an ambiguous or unverified caller preserves station preview and answer tracks (${proof})`, async () => {
+    const registry = installFakeDom();
+    await import(`../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?ambiguous-ring-${proof}`);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const {h, attrs, peers} = pinFixture();
+    trackStreams();
+    const microphones = fakeMicrophones({granted: true});
+    Object.assign(h.states["camera.garten_camera"].attributes, {unit_id: "21_2", bus_address: "21#2", video: false});
+    Object.assign(h.states["camera.garage_camera"].attributes, {unit_id: "21_3", bus_address: "21#3", video: true});
+    Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+      call_id: "abcdef01-1", call_state: "ringing", call_kind: "ring", call_unit: "21_2",
+      call_attribution: "caller_frame", call_media_unit_confirmed: proof});
+    try {
+      card.setConfig({entity: stationCamera});
+      card.hass = h;
+      await tick();
+      assert.equal(card._videoEl.hidden, false);
+      assert.deepEqual(peers.at(-1)?.tracks, [{kind: "video", direction: "recvonly"}]);
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+    } finally { card.disconnectedCallback(); microphones.restore(); }
+  });
+}
+
 test("the ring of a unit without a camera shows no picture and starts no video preview", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-ring");
@@ -657,7 +716,7 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   const microphones = fakeMicrophones({granted: true});
   const ring = unit => Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring",
     call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: unit,
-    call_id: `abcdef0${unit.at(-1)}-1`});
+    call_id: `abcdef0${unit.at(-1)}-1`, call_media_unit_confirmed: true});
   try {
     card.setConfig({entity: "camera.garage_camera"});
     card.hass = h;
@@ -694,6 +753,103 @@ test("the ring of a unit without a camera shows no picture and starts no video p
     assert.equal(card._videoEl.hidden, false);
     assert.equal(card._emptyEl.textContent, card._label("no_active_door_call"));
   } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
+for (const timing of ["preview starting", "preview", "answer pending", "answer before preview", "answer negotiated", "answer playing"]) {
+  test(`late audio-only caller information during ${timing} preserves the call and plays its audio`, async () => {
+    const registry = installFakeDom();
+    await import(`../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-audio-${timing}`);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const {h, attrs, peers, calls} = pinFixture();
+    trackStreams();
+    const microphones = fakeMicrophones({granted: true});
+    const callId = "abcdef01-3";
+    Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+      call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: callId,
+      call_media_unit_confirmed: true});
+    let acknowledge, answering;
+    if (timing === "answer pending") {
+      h.callService = (...args) => { calls.push(args); return new Promise(resolve => { acknowledge = resolve; }); };
+    }
+    let latePreviewAnswer;
+    if (timing === "preview starting" || timing === "answer before preview") {
+      const subscribe = h.connection.subscribeMessage;
+      h.connection.subscribeMessage = async (...args) => {
+        if (latePreviewAnswer) return subscribe(...args);
+        latePreviewAnswer = () => args[0]({type: "answer", answer: "late preview"});
+        return () => {};
+      };
+    }
+    const door = {kind: "audio", id: "door", stop() {}};
+    const video = {kind: "video", id: "video", stop() {}};
+    try {
+      card.setConfig({entity: stationCamera});
+      card.hass = h;
+      await tick();
+      const preview = peers[0];
+      assert.deepEqual(preview.tracks, [{kind: "video", direction: "recvonly"}]);
+      if (!timing.startsWith("preview")) answering = card._actionButtonEl.dispatch("click");
+      const negotiated = ["answer before preview", "answer negotiated", "answer playing"].includes(timing);
+      if (negotiated) {
+        await answering;
+        const peer = peers[1];
+        assert.deepEqual(peer.tracks.map(t => t.kind), ["video", "audio"]);
+        const tracks = timing === "answer negotiated" ? [door] : [video, door];
+        peer.ontrack({track: door, streams: [new MediaStream(tracks)]});
+      }
+      // Only the child inventory changed; the ring's HA state did not.
+      h.states["camera.garten_camera"].attributes.video = false;
+      card.hass = h;
+      assert.equal(preview.closed, true, "retire the passive video peer");
+      assert.equal(card._videoEl.hidden, true);
+      if (timing.startsWith("preview")) answering = card._actionButtonEl.dispatch("click");
+      latePreviewAnswer?.();
+      preview.ontrack({track: video, streams: []}); // A queued event from the retired preview.
+      acknowledge?.();
+      await answering;
+      assert.equal(peers.length, 2, "one preview and one answer");
+      const peer = peers[1];
+      if (!negotiated) {
+        assert.deepEqual(peer.tracks, [{kind: "audio", direction: "sendrecv"}]);
+        peer.ontrack({track: door, streams: [new MediaStream([door])]});
+      }
+      Object.assign(attrs, {media_state: "ring_active", media_primary_action: "hangup", call_state: "answered"});
+      card.hass = h;
+      assert.deepEqual(card._videoEl.srcObject?.getTracks(), [door], "do not wait for or attach an empty video track");
+      assert.equal(card._webrtc.pc, peer);
+      assert.equal(card._transitionWebrtc, null);
+      assert.equal(card._actionButtonEl.title, "Hang Up");
+      assert.equal(microphones.streams[0].getTracks()[0].stopped, false);
+      assert.deepEqual(calls, [["bticino_c300x", "answer_call", {device_id: "device-1", call_id: callId}]]);
+    } finally { acknowledge?.(); card.disconnectedCallback(); microphones.restore(); }
+  });
+}
+
+test("a late audio-only caller retires the silent preview of a ring answered elsewhere", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-passive-audio");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers, calls} = pinFixture();
+  trackStreams();
+  Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+    call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3",
+    call_media_unit_confirmed: true});
+  try {
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    await tick();
+    Object.assign(attrs, {media_state: "ring_active", media_primary_action: "wait", call_state: "answered"});
+    card.hass = h;
+    await tick();
+    assert.equal(peers.length, 2);
+    h.states["camera.garten_camera"].attributes.video = false;
+    card.hass = h;
+    await tick();
+    assert.ok(peers.every(p => p.closed));
+    assert.equal(peers.length, 2, "do not listen in on another answer");
+    assert.deepEqual(calls, []);
+    assert.equal(card._error, "");
+  } finally { card.disconnectedCallback(); }
 });
 
 // A card of one outdoor unit as the card editor saves it: card_type
@@ -764,7 +920,7 @@ test("an audio unit card answers its unit's ring with audio only and previews no
   // A ring of unit 21 whose picture preview and picture controls Home Assistant offers.
   Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring", video_owner: "ring",
     call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3",
-    picture_controls_supported: true});
+    call_media_unit_confirmed: true, picture_controls_supported: true});
   h.states["camera.garten_camera"].attributes.ring_preview_call_id = "abcdef01-3";
   const plain = new Card(), card = new Card();
   try {
@@ -1475,8 +1631,8 @@ for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the se
   } finally { card.disconnectedCallback(); }
 });
 
-function equipmentFixture(kind, address = "21#2") {
-  const base = pinFixture(), {h} = base;
+function equipmentFixture(kind, address = "21#2", base = pinFixture()) {
+  const {h} = base;
   const station = "c300x-001122334455", child = kind + "-device", entry = "entry-1";
   const sensor = "sensor.renamed_" + kind, camera = "camera.renamed_catalog", button = "button.renamed_output";
   const source = kind + "_" + address.replaceAll("#", "_");
@@ -1568,6 +1724,447 @@ test("intercom is exact device details only; actuator dispatches only its verifi
       assert.equal(f.calls.length, 1);
     }
   } finally {card.disconnectedCallback();}
+});
+
+function intercomFixture(kind = "internal_intercom", address = "18", base) {
+  const f = equipmentFixture(kind, address, base), {h} = f, station = "c300x-001122334455";
+  const call = "button.call_" + kind, event = "event.indoor_intercom_call";
+  h.entities[call] = {entity_id: call, device_id: f.child, config_entry_id: f.entry, platform: "bticino_c300x",
+    translation_key: "intercom_call", unique_id: station + "_accessory_" + kind + "_" + address + "_call"};
+  h.states[call] = {state: "unknown", attributes: {}};
+  h.entities[event] = {entity_id: event, device_id: "device-1", config_entry_id: f.entry, platform: "bticino_c300x",
+    translation_key: "intercom_call", unique_id: station + "_intercom_call"};
+  h.states[event] = {state: "unknown", attributes: {}};
+  const hangup = "button.indoor_hang_up_intercom_call";
+  // Available whenever the agent is: the station refuses a hang-up without a call.
+  const addHangup = (state = "unknown") => {
+    h.entities[hangup] = {entity_id: hangup, device_id: "device-1", config_entry_id: f.entry, platform: "bticino_c300x",
+      translation_key: "intercom_hangup", unique_id: station + "_intercom_hangup"};
+    h.states = {...h.states, [hangup]: {state, attributes: {}}};
+  };
+  const fire = (type, attrs, at = new Date()) => {
+    h.states = {...h.states, [event]: {state: at.toISOString(), attributes: {event_type: type, kind: "internal",
+      answered: false, reason: null, intercom_call_id: "aabbccdd-1", ...attrs}}};
+  };
+  const callState = "sensor.indoor_station_call_state";
+  const setCallState = state => {
+    h.entities[callState] = {entity_id: callState, device_id: "device-1", config_entry_id: f.entry,
+      platform: "bticino_c300x", translation_key: "station_call_state", unique_id: station + "_station_call_state"};
+    h.states = {...h.states, [callState]: {state, attributes: {}}};
+  };
+  return {...f, call, event, fire, hangup, addHangup, setCallState};
+}
+
+test("an intercom card hangs up its displayed instance with its station button as the permission target", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-hangup");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
+  const icon = () => card._actionIconEl.attributes.get("icon");
+  try {
+    t.mock.timers.enable({apis: ["setTimeout"]});
+    f.addHangup();
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    assert.equal(icon(), "mdi:phone-outgoing", "no hang-up without a call");
+    // Whenever the card shows a live call with its unit, also one HA saw start
+    // before a restart or a reload: the button needs no intercom event.
+    for (const [type, attrs] of [
+      ["outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}],
+      ["peer_identified", {direction: "incoming", peer: "18", phase: "ringing"}],
+      ["answered", {direction: "incoming", peer: "18", phase: "answered", answered: true}],
+    ]) {
+      f.fire(type, attrs); card.hass = h;
+      assert.equal(icon(), "mdi:phone-hangup", type);
+      assert.equal(card._actionButtonEl.title, "Hang Up");
+      assert.equal(card._actionButtonEl.disabled, false);
+    }
+    await card._actionButtonEl.dispatch("click");
+    const hangups = () => f.ws.filter(msg => msg.type === "bticino_c300x/intercom/hangup");
+    assert.deepEqual(hangups(), [{type: "bticino_c300x/intercom/hangup", entity_id: f.hangup,
+      entry_id: f.entry, intercom_call_id: "aabbccdd-1"}]);
+    assert.deepEqual(f.calls, []);
+    // A live call with another unit, or before the caller is known: not this card's call.
+    for (const peer of ["15", null]) {
+      f.fire("outgoing", {direction: peer ? "outgoing" : "incoming", peer, phase: "ringing"}); card.hass = h;
+      assert.equal(icon(), "mdi:phone-outgoing", String(peer));
+      assert.equal(card._actionButtonEl.disabled, true);
+    }
+    // The agent away: the control stays and cannot be pressed.
+    f.fire("answered", {direction: "outgoing", peer: "18", phase: "answered", answered: true});
+    f.addHangup("unavailable"); card.hass = h;
+    assert.equal(icon(), "mdi:phone-hangup");
+    assert.equal(card._actionButtonEl.disabled, true);
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(hangups().length, 1);
+    // Another station's button: no hang-up.
+    f.addHangup("unknown"); h.entities[f.hangup].unique_id = "c300x-other_intercom_hangup"; card.hass = {...h};
+    assert.equal(icon(), "mdi:phone-outgoing");
+    f.addHangup("unknown"); card.hass = {...h};
+    // A refused registry recheck never presses.
+    const transport = f.h.callWS;
+    f.h.callWS = async () => ({[f.sensor]: h.entities[f.sensor], [f.hangup]: {...h.entities[f.hangup], unique_id: "wrong"}});
+    card.hass = h;
+    assert.equal(icon(), "mdi:phone-hangup");
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(hangups().length, 1);
+    // A call that is already over: the station's refusal, for a short time.
+    f.h.callWS = transport; card.hass = h;
+    h.callWS = async msg => {
+      if (msg.type === "bticino_c300x/intercom/hangup") throw {code:"home_assistant_error", message:"The station has no intercom call."};
+      return transport(msg);
+    };
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "The station has no intercom call.");
+    t.mock.timers.tick(2000);
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "In conversation");
+    // The ended call ends the hang-up control.
+    f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", answered: true, reason: "end_frame"});
+    card.hass = h;
+    assert.equal(icon(), "mdi:phone-outgoing");
+    assert.equal(card._actionButtonEl.disabled, false);
+  } finally { t.mock.timers.reset(); card.disconnectedCallback(); }
+});
+
+test("the intercom card keeps Hang Up at minute eleven and drops it at the native timeout", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-deadline");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture();
+  const at = Date.parse("2026-12-05T19:45:00Z");
+  let now = at;
+  t.mock.method(Date, "now", () => now);
+  try {
+    f.addHangup();
+    f.fire("answered", {direction: "incoming", peer: "18", phase: "answered", answered: true}, new Date(at));
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+    now = at + 11 * 60_000; card.hass = f.h;
+    assert.match(card._secondaryEl.textContent, /^In conversation \/ /);
+    assert.equal(card._actionButtonEl.title, "Hang Up");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.ws, [{type:"bticino_c300x/intercom/hangup", entity_id:f.hangup, entry_id:f.entry, intercom_call_id:"aabbccdd-1"}]);
+    now = at + 30 * 60_000;
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(f.ws.length, 1, "the rendered Hang Up is no longer valid");
+    card.hass = f.h;
+    assert.match(card._secondaryEl.textContent, /^Idle \/ /);
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+  } finally { card.disconnectedCallback(); }
+});
+
+async function expiryFixture(t, name) {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?expiry-" + name);
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.parse("2026-12-05T19:45:00Z")});
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture();
+  f.addHangup();
+  card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+  card.hass = f.h;
+  t.after(() => card.disconnectedCallback());
+  const show = (phase, seq = 1, age = 0) => {
+    f.fire(phase === "ringing" ? "incoming" : phase, {direction: "incoming", peer: "18", phase,
+      answered: phase !== "ringing", intercom_call_id: "aabbccdd-" + seq}, new Date(Date.now() - age));
+    card.hass = f.h;
+  };
+  return {card, f, show, status: () => card._secondaryEl.textContent.split(" / ")[0]};
+}
+
+for (const [phase, lifetime, live] of [["ringing", 90_000, "Incoming call"], ["answered", 1_800_000, "In conversation"]]) {
+  test("intercom deadline repaints " + phase + " exactly once without an HA update", async t => {
+    const {card, f, show, status} = await expiryFixture(t, phase);
+    show(phase, 1, 15_000);
+    const render = t.mock.method(card, "_updateState"), ws = t.mock.method(f.h, "callWS");
+    const event = f.h.states[f.event];
+    t.mock.timers.tick(lifetime - 15_000 - 1);
+    assert.equal(status(), live);
+    assert.equal(card._actionButtonEl.title, "Hang Up");
+    assert.equal(render.mock.callCount(), 0, "no polling while live");
+    t.mock.timers.tick(1);
+    assert.equal(status(), "Idle");
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    t.mock.timers.tick(lifetime);
+    assert.equal(render.mock.callCount(), 1);
+    assert.equal(ws.mock.callCount(), 0);
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.h.states[f.event], event);
+    assert.equal(event.attributes.phase, phase, "expiry is not an ended event");
+  });
+}
+
+test("intercom deadline follows a replacement even when its label does not change", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "replacement");
+  show("ringing");
+  t.mock.timers.tick(40_000);
+  show("ringing", 2);
+  const render = t.mock.method(card, "_updateState");
+  t.mock.timers.tick(50_000);
+  assert.equal(render.mock.callCount(), 0, "the first call's deadline was cancelled");
+  t.mock.timers.tick(39_999);
+  assert.equal(status(), "Incoming call");
+  t.mock.timers.tick(1);
+  assert.equal(status(), "Idle");
+  assert.equal(render.mock.callCount(), 1);
+  assert.deepEqual(f.calls, []);
+});
+
+test("intercom deadline cancels the old callback when two calls have the same expiry", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "same-expiry");
+  const arm = t.mock.method(window, "setTimeout"), clear = t.mock.method(window, "clearTimeout");
+  show("ringing");
+  const old = arm.mock.calls.find(call => call.arguments[1] === 90_000);
+  assert.ok(old, "the first event owns a deadline");
+  show("ringing", 2);
+  assert.ok(clear.mock.calls.some(call => call.arguments[0] === old.result), "the old timeout was cancelled");
+  const render = t.mock.method(card, "_updateState");
+  old.arguments[0]();
+  assert.equal(render.mock.callCount(), 0, "a stale callback cannot repaint the replacement");
+  t.mock.timers.tick(90_000);
+  assert.equal(status(), "Idle");
+  assert.equal(render.mock.callCount(), 1);
+  assert.deepEqual(f.calls, []);
+});
+
+test("intercom deadline follows answer, end, detach and reattach", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "lifecycle");
+  show("ringing");
+  t.mock.timers.tick(1000);
+  show("answered");
+  const render = t.mock.method(card, "_updateState");
+  t.mock.timers.tick(89_000);
+  assert.equal(status(), "In conversation");
+  assert.equal(render.mock.callCount(), 0, "no wake for the replaced ringing phase");
+  show("ended");
+  const afterEnd = render.mock.callCount();
+  t.mock.timers.tick(1_800_000);
+  assert.match(status(), /^Last call:/);
+  assert.equal(render.mock.callCount(), afterEnd, "no wake for an ended call");
+  show("ringing", 2);
+  card.disconnectedCallback();
+  const detached = render.mock.callCount();
+  t.mock.timers.tick(90_000);
+  assert.equal(render.mock.callCount(), detached, "no wake after teardown");
+  card.connectedCallback();
+  assert.equal(status(), "Idle");
+  show("ringing", 3);
+  card.disconnectedCallback();
+  t.mock.timers.tick(10_000);
+  card.connectedCallback();
+  t.mock.timers.tick(79_999);
+  assert.equal(status(), "Incoming call");
+  t.mock.timers.tick(1);
+  assert.equal(status(), "Idle", "reattachment uses the original deadline");
+  assert.deepEqual(f.calls, []);
+});
+
+test("an intercom card shows the calls with its unit and calls it through its HA button", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-call");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
+  const status = () => card._secondaryEl.textContent.split(" / ")[0];
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone-outgoing");
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    assert.equal(card._secondaryEl.textContent, "Idle / Internal intercom / Bus address: 18");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+    // Outgoing to this unit: calling, then the talk; the button waits.
+    f.fire("outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Calling");
+    assert.equal(card._actionButtonEl.disabled, true);
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(f.calls.length, 1, "no second call while the station is in one");
+    f.fire("answered", {direction: "outgoing", peer: "18", phase: "answered", answered: true}); card.hass = h;
+    assert.equal(status(), "In conversation");
+    assert.equal(card._actionButtonEl.disabled, true);
+    const at = new Date();
+    f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", answered: false, reason: "end_frame"}, at);
+    card.hass = h;
+    const time = at.toLocaleString("en", {hour: "2-digit", minute: "2-digit"});
+    assert.equal(status(), "Last call: outgoing, not answered, " + time);
+    assert.equal(card._actionButtonEl.disabled, false);
+    // Incoming from this unit, before and after its caller frame.
+    f.fire("incoming", {direction: "incoming", peer: null, phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Station in an intercom call");
+    assert.equal(card._actionButtonEl.disabled, true);
+    f.fire("peer_identified", {direction: "incoming", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Incoming call");
+    f.fire("ended", {direction: "incoming", peer: "18", phase: "ended", answered: true, reason: "station_idle"}, at);
+    card.hass = h;
+    assert.equal(status(), "Last call: incoming, answered, " + time);
+    // A call with another unit keeps the station busy but is not this unit's call.
+    f.fire("outgoing", {direction: "outgoing", peer: "15", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Station in an intercom call");
+    assert.equal(card._actionButtonEl.disabled, true);
+    f.fire("ended", {direction: "outgoing", peer: "15", phase: "ended", reason: "end_frame"}); card.hass = h;
+    assert.equal(status(), "Idle");
+    // A live call HA never saw end does not block the card for good.
+    f.fire("outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}, new Date(Date.now() - 11 * 60 * 1000));
+    card.hass = h;
+    assert.equal(status(), "Idle");
+    assert.equal(card._actionButtonEl.disabled, false);
+    // A refusal shows the translated error of HA for a short time, without a new intercom event.
+    t.mock.timers.enable({apis: ["setTimeout"]});
+    const calls = h.callService;
+    h.callService = async () => { throw {code: "home_assistant_error", message: "The station is busy."}; };
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(status(), "The station is busy.");
+    assert.equal(card._secondaryEl.classList.contains("error"), true);
+    t.mock.timers.tick(1999);
+    assert.equal(status(), "The station is busy.");
+    t.mock.timers.tick(1);
+    assert.equal(status(), "Idle");
+    assert.equal(card._secondaryEl.classList.contains("error"), false);
+    assert.equal(card._actionButtonEl.disabled, false);
+    // Or until the next intercom event.
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(status(), "The station is busy.");
+    f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", reason: "timeout"}); card.hass = h;
+    assert.match(status(), /^Last call: outgoing, not answered, /);
+    assert.equal(card._secondaryEl.classList.contains("error"), false);
+    // A refusal does not outlive the card leaving the page and coming back.
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(status(), "The station is busy.");
+    card.disconnectedCallback();
+    t.mock.timers.tick(500);
+    card.connectedCallback(); card.hass = h;
+    t.mock.timers.tick(60000);
+    assert.match(status(), /^Last call: outgoing, not answered, /);
+    // The station in another call (a door ring, a view, the answering machine, a playback) refuses
+    // to call: no press, and the status says why Call waits.
+    h.callService = calls; f.calls.length = 0;
+    for (const state of ["ringing", "viewing", "conversation", "answering_machine", "playback"]) {
+      f.setCallState(state); card.hass = h;
+      assert.equal(card._actionButtonEl.disabled, true, state);
+      await card._actionButtonEl.dispatch("click");
+      assert.equal(status(), "Station busy", state);
+    }
+    assert.deepEqual(f.calls, []);
+    // Idle, or not known (a code without a name, the agent restarted): the station decides.
+    for (const state of ["idle", "unknown"]) {
+      f.setCallState(state); card.hass = h;
+      assert.equal(card._actionButtonEl.disabled, false, state);
+      assert.match(status(), /^Last call: /, state);
+    }
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+  } finally { t.mock.timers.reset(); card.disconnectedCallback(); }
+});
+
+test("an external intercom card says so, calls its unit and tells a call that rang as an internal one", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-external");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture("external_intercom", "18#2");
+  const h = f.h, status = () => card._secondaryEl.textContent.split(" / ")[0];
+  const downgraded = "rang as an internal call: no apartment interface answered";
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    assert.equal(card._secondaryEl.textContent, "Idle / External intercom / Bus address: 18#2");
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+    f.fire("outgoing", {direction: "outgoing", kind: "external", requested_kind: null, peer: "18#2", phase: "ringing"});
+    card.hass = h;
+    assert.equal(status(), "Calling");
+    assert.equal(card._actionButtonEl.disabled, true);
+    // No apartment interface took it: the station rang the unit as an internal call.
+    f.fire("answered", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "answered", answered: true}); card.hass = h;
+    assert.equal(status(), "In conversation, " + downgraded);
+    const at = new Date(), time = at.toLocaleString("en", {hour: "2-digit", minute: "2-digit"});
+    f.fire("ended", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "ended", answered: true, reason: "end_frame"}, at); card.hass = h;
+    assert.equal(status(), "Last call: outgoing, answered, " + time + ", " + downgraded);
+    // Through an apartment interface: an external call, nothing to add.
+    f.fire("ended", {direction: "outgoing", kind: "external", requested_kind: null, peer: "18#2",
+      phase: "ended", answered: false, reason: "end_frame"}, at); card.hass = h;
+    assert.equal(status(), "Last call: outgoing, not answered, " + time);
+    // A caller whose archive lacks the level is this unit in an external call, not in an internal one.
+    f.fire("peer_identified", {direction: "incoming", kind: "external", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Incoming call");
+    f.fire("peer_identified", {direction: "incoming", kind: "internal", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Station in an intercom call");
+  } finally { card.disconnectedCallback(); }
+});
+
+test("an internal intercom card is not the external unit at the same number", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-internal-18");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    f.fire("answered", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "answered", answered: true}); card.hass = h;
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "Station in an intercom call");
+  } finally { card.disconnectedCallback(); }
+});
+
+test("intercom cards at the same display address cannot hang up one another's calls", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-shared-address");
+  const inside = intercomFixture(), outside = intercomFixture("external_intercom", "18", inside);
+  const makeCard = f => {
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+    return card;
+  };
+  const internal = makeCard(inside), external = makeCard(outside);
+  inside.addHangup();
+  try {
+    for (const [kind, requested, owner, other] of [
+      ["internal", null, internal, external],
+      ["external", null, external, internal],
+      ["internal", "external", external, internal],
+    ]) await t.test(requested ? "external call downgraded to internal" : kind, async () => {
+      const attrs = {direction: "outgoing", kind, requested_kind: requested, peer: "18", answered: true};
+      inside.fire("answered", {...attrs, phase: "answered"});
+      internal.hass = external.hass = inside.h;
+      assert.equal(other._actionButtonEl.title, "Call");
+      assert.equal(other._actionButtonEl.disabled, true);
+      assert.match(other._secondaryEl.textContent, /^Station in an intercom call \/ /);
+      inside.calls.length = inside.ws.length = 0;
+      await other._actionButtonEl.dispatch("click");
+      assert.deepEqual([inside.calls, inside.ws], [[], []]);
+      assert.equal(owner._actionButtonEl.title, "Hang Up");
+      assert.equal(owner._actionButtonEl.disabled, false);
+      await owner._actionButtonEl.dispatch("click");
+      assert.deepEqual(inside.calls, []);
+      assert.deepEqual(inside.ws, [{type:"bticino_c300x/intercom/hangup", entity_id:inside.hangup,
+        entry_id:inside.entry, intercom_call_id:"aabbccdd-1"}]);
+      inside.fire("ended", {...attrs, phase: "ended", reason: "end_frame"});
+      internal.hass = external.hass = inside.h;
+      assert.match(owner._secondaryEl.textContent, /^Last call: outgoing, answered,/);
+      assert.match(other._secondaryEl.textContent, /^Idle \/ /);
+    });
+  } finally { internal.disconnectedCallback(); external.disconnectedCallback(); }
+});
+
+test("an intercom card without its usable Call button cannot call", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-no-call");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    h.states = {...h.states, [f.call]: {state: "unavailable", attributes: {}}}; card.hass = h;
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone-outgoing");
+    assert.equal(card._actionButtonEl.disabled, true, "the agent is away");
+    await card._actionButtonEl.dispatch("click");
+    // Another station's button, or no capability (no button): only the device details.
+    h.states = {...h.states, [f.call]: {state: "unknown", attributes: {}}};
+    h.entities[f.call] = {...h.entities[f.call], unique_id: "c300x-other_accessory_internal_intercom_18_call"};
+    card.hass = {...h};
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:information-outline");
+    delete h.entities[f.call]; delete h.states[f.call]; card.hass = {...h};
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:information-outline");
+    // The station event still shows the calls with this unit.
+    f.fire("outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}); card.hass = {...h};
+    assert.match(card._secondaryEl.textContent, /^Calling/);
+    assert.deepEqual(f.calls, []);
+  } finally { card.disconnectedCallback(); }
 });
 
 test("a compact HA registry requires current extended IDs and ignores superseded replies", async () => {

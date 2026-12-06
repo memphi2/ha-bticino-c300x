@@ -41,6 +41,7 @@ from .const import (
     CONF_DASHBOARD_STATUS_PAGE_ENABLED,
     CONF_DEVICE_UI_ENABLED,
     CONF_ENERGY_PAGE,
+    CONF_HA_DASHBOARD_PAGE,
     CONF_WEATHER_ENTITY_ID,
     DASHBOARD_ENTITY_NAME_DISPLAY_CUSTOM,
     DASHBOARD_ENTITY_NAME_DISPLAY_FRIENDLY_NAME,
@@ -473,6 +474,10 @@ def dashboard_input_defaults(
     data.setdefault(
         CONF_ENERGY_PAGE,
         {} if defaults is None else defaults.get(CONF_ENERGY_PAGE, {}),
+    )
+    data.setdefault(
+        CONF_HA_DASHBOARD_PAGE,
+        {} if defaults is None else defaults.get(CONF_HA_DASHBOARD_PAGE, {}),
     )
     data.setdefault(
         CONF_DASHBOARD_STATUS_PAGE_ENABLED,

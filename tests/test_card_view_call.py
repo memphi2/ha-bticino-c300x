@@ -12,7 +12,10 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x import call_sync, camera_units
-from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
+from custom_components.bticino_c300x._api_calls import (
+    normalize_calls,
+    normalize_outdoor_units,
+)
 from custom_components.bticino_c300x.call_registry import (
     SIGNAL_CALLS_CHANGED,
     C300XCallRegistry,
@@ -45,6 +48,29 @@ def test_a_live_view_is_the_cameras_current_call() -> None:
     assert current_call_attributes(None, entry)["call_id"] == "0badc0de-5"  # type: ignore[arg-type]
     registry.apply_event("call_ended", {"call_id": "0badc0de-5", "reason": "hangup"})
     assert current_call_attributes(None, entry)["call_state"] is None  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("kind", ["ring", "view"])
+def test_station_media_requires_positive_unit_proof_from_event_or_snapshot(kind: str) -> None:
+    row = {"call_id": "0badc0de-5", "kind": kind, "state": "ringing" if kind == "ring" else "viewing",
+           "attribution": "caller_frame", "unit": "20", "press_seq": 1 if kind == "ring" else 0}
+    for evidence in ({}, {"media_unit_confirmed": True}, {"media_unit_confirmed": False}, {"media_unit_confirmed": 1}):
+        for transport in ("event", "snapshot"):
+            entry = _entry()
+            registry = entry.runtime_data.calls
+            if transport == "snapshot":
+                registry.set_calls(normalize_calls({"calls": [{**row, **evidence}]}))
+            else:
+                if kind == "ring":
+                    registry.apply_event("doorbell_pressed", {**row, "unit": None, "attribution": "pending"})
+                registry.apply_event("call_caller_identified" if kind == "ring" else "call_view_started", {**row, **evidence})
+            a = current_call_attributes(None, entry)  # type: ignore[arg-type]
+            assert (a["call_unit"], a["call_attribution"]) == ("20", "caller_frame")
+            assert a.get("call_media_unit_confirmed", False) is (evidence.get("media_unit_confirmed") is True)
+    if kind == "ring":
+        assert registry.update_media_match({**row, "media_unit_confirmed": True})
+        registry.apply_event("doorbell_pressed", {**row, "unit": None, "attribution": "pending", "press_seq": 2})
+        assert not current_call_attributes(None, entry).get("call_media_unit_confirmed")  # type: ignore[arg-type]
 
 
 def test_the_card_ends_a_view_by_its_call_without_the_stop_button() -> None:

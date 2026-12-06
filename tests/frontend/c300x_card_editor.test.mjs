@@ -262,7 +262,7 @@ test("equipment editors pick a device by role, address and station, never a pres
     {card_type:"intercom",device_id:"b13",entity:"sensor.b13",entry_id:"entry-b"});
   editor.setConfig({card_type:"intercom",entity:"sensor.a13",entry_id:"entry-a"});
   assert.equal(form.data.device_id,"a13");
-  assert.equal(field("device_id").selector.select.options.length,2);
+  assert.equal(field("device_id").selector.select.options.length,3);
   change({...form.data,card_type:"camera"});
   assert.equal(field("device_id").selector.select.options.length,0);
   assert.equal(field("entity"),undefined);
@@ -270,6 +270,36 @@ test("equipment editors pick a device by role, address and station, never a pres
   change({...form.data,card_type:"station"});
   assert.equal(field("entity").selector.entity.domain,"camera");
   assert.equal(field("mode").selector.select.options.length,3);
+});
+
+test("a card bound to one station can pick another station's device and moves to that station", async () => {
+  // Owner's two-station test (2026-12-05): a card on station B's Intern 0 could never pick station A's Intern 8.
+  installCustomElementStubs();
+  const h = threeCameraHass();
+  for (const [parent, address, name] of [["a","8","Intern 8"],["b","0","Intern 0"]]) {
+    const station = "c300x-" + parent, id = "sensor." + parent + address, child = parent + address;
+    Object.assign(h.devices[parent], {identifiers:[["bticino_c300x",station]],name:"Station "+parent.toUpperCase()});
+    h.devices[child] = {config_entries:["entry-"+parent], via_device_id:parent, name,
+      identifiers:[["bticino_c300x",station+":accessory:external_intercom:"+address]]};
+    h.entities[id] = {entity_id:id,device_id:child,platform:"bticino_c300x",config_entry_id:"entry-"+parent,
+      translation_key:"bus_address",unique_id:station+"_accessory_external_intercom_"+address+"_bus_address"};
+    h.states[id] = {state:address,attributes:{}};
+  }
+  const saved = {card_type:"intercom",device_id:"b0",entity:"sensor.b0",entry_id:"entry-b"};
+  const {editor,form,change,events} = createEditor(await importEditorModule(), saved);
+  editor.hass = h;
+  const field = name => form.schema.find(f => f.name === name);
+  assert.equal(form.data.device_id, "b0");
+  assert.deepEqual(field("device_id").selector.select.options,
+    [{value:"b0",label:"Intern 0 / 0 / Station B"},{value:"a8",label:"Intern 8 / 8 / Station A"}]);
+  change({...form.data,device_id:"a8"});
+  const config = events.at(-1).detail.config;
+  assert.deepEqual([config.card_type,config.device_id,config.entity,config.entry_id],
+    ["intercom","a8","sensor.a8","entry-a"]);
+  assert.equal(form.data.device_id, "a8");
+  // A new card type keeps the station the card now belongs to.
+  change({...form.data,card_type:"camera"});
+  assert.equal(events.at(-1).detail.config.entry_id, "entry-a");
 });
 
 test("the editor offers an outdoor unit without a camera as its own card type in every language", async () => {

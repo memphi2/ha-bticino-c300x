@@ -56,6 +56,7 @@ FRONTEND_MODULE_SOURCES = (
     CARD_RESOLVER_SOURCE,
     FRONTEND_DIR / "c300x-equipment.js",
     FRONTEND_DIR / "c300x-hass-changes.js",
+    FRONTEND_DIR / "c300x-intercom.js",
     CARD_MEDIA_ATTACH_SOURCE,
     FRONTEND_DIR / "c300x-media-controls.js",
     FRONTEND_DIR / "c300x-picture-controls.js",
@@ -666,7 +667,10 @@ def test_bundled_card_handles_missing_microphone_without_breaking_stream() -> No
     assert 'this._label("microphone_required")' in source
     assert 'this._label("microphone_stream_only")' in source
     assert "this._notice" in source
-    assert "const C300X_NOTICE_TIMEOUT_MS = 2000;" in source
+    # One timeout for the card's notices and the intercom card's refusals.
+    state_model = (FRONTEND_DIR / "c300x-state-model.js").read_text(encoding="utf-8")
+    assert "export const C300X_NOTICE_TIMEOUT_MS = 2000;" in state_model
+    assert "C300X_NOTICE_TIMEOUT_MS,\n" in source and "}, C300X_NOTICE_TIMEOUT_MS);" in source
     assert 'this._showTemporaryNotice(this._label("microphone_required"));' in source
     assert 'this._showTemporaryNotice(this._label("microphone_stream_only"));' in source
     assert "window.setTimeout(() =>" in source

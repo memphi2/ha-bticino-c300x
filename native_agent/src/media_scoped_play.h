@@ -10,9 +10,8 @@ static void scoped_stop_locked(void) {
     pthread_mutex_unlock(&g_bridge.mutex);
 }
 
-/* The view's first video packet (1), or the word that its unit has no camera
- * (2): the station declined the video, or a mode 2 frame of the unit came
- * during the start (unit_media.h). 0 timeout, -1 cancelled. */
+/* First video packet (1), or no video to wait for (2): the client did not
+ * select it, the station declined it, or a mode 2 frame named the unit. */
 static int scoped_media_wait(media_bridge_t *b, unsigned long generation, const char *media, const char *unit,
                              int timeout_ms) {
     long long deadline = c300x_monotonic_ms() + timeout_ms, next = 0;
@@ -64,7 +63,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         view_dialed_locked(b, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         b->relay_stop = false;
         b->ondemand_video_seen = false;
-        b->ondemand_audio_only = v->audio_only;
+        b->ondemand_audio_only = !(v->setup & 1);
         b->ondemand_video_declined = false;
         c300x_media_session_guard_clear(&b->ondemand_guard);
     } else {

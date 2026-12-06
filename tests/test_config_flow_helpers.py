@@ -7,10 +7,12 @@ import asyncio
 from unittest.mock import AsyncMock
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_config_flow_bootstrap_retry import _STATION, _bootstrap_flow, _installed
 import voluptuous as vol
 import voluptuous_serialize
 from homeassistant.helpers import aiohttp_client
@@ -958,7 +960,7 @@ def test_bootstrap_stable_identity_duplicate_before_mutation(monkeypatch):
     flow = BticinoC300XConfigFlow()
     flow.hass = SimpleNamespace()
     flow._setup_connection = {CONF_AGENT_HOST: "C300X.local.", CONF_AGENT_PORT: 8091}
-    entry = SimpleNamespace(unique_id="c300x-stable-id", data={}, options={
+    entry = SimpleNamespace(entry_id="entry-door", unique_id="c300x-stable-id", data={}, options={
         CONF_AGENT_HOST: "c300x.local", CONF_AGENT_PORT: 8091,
     })
     flow._async_current_entries = lambda: [entry]
@@ -1089,14 +1091,6 @@ def test_manual_setup_reachable_agent_creates_entry_after_dashboard_display(
         "custom_components.bticino_c300x.config_flow._async_probe_agent",
         probe_agent,
     )
-    async def agent_stable_unique_id(*_args: object, **_kwargs: object) -> None:
-        return None
-
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow._async_agent_stable_unique_id",
-        agent_stable_unique_id,
-    )
-
     auth_form = asyncio.run(
         flow.async_step_user(
             {
@@ -1247,22 +1241,13 @@ def test_manual_setup_missing_agent_can_skip_installer(
     assert flow._setup_agent_needs_token is False
 
 
-@pytest.mark.parametrize("earlier_owed", [False, True])
+@pytest.mark.parametrize("display_pending", [False, True])
 def test_bootstrap_install_success_continues_to_feature_step(
-    monkeypatch: pytest.MonkeyPatch, earlier_owed: bool,
+    monkeypatch: pytest.MonkeyPatch, display_pending: bool,
 ) -> None:
     calls: list[str] = []
-    flow = BticinoC300XConfigFlow()
-    flow.context = {}  # type: ignore[attr-defined]
-    flow.hass = SimpleNamespace()
-    flow._setup_connection = {
-        CONF_NAME: "Door",
-        CONF_AGENT_HOST: "c300x.local",
-        CONF_AGENT_PORT: 8091,
-    }
-    if earlier_owed:
-        # An earlier install in this flow left the display step owed.
-        flow._setup_connection["display_followup_pending"] = False
+    installer = AsyncMock()
+    flow = _bootstrap_flow(monkeypatch, installer)
     flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
     flow.async_set_unique_id = (  # type: ignore[method-assign]
         lambda *_args, **_kwargs: asyncio.sleep(0)
@@ -1271,11 +1256,12 @@ def test_bootstrap_install_success_continues_to_feature_step(
         "abort_check"
     )
 
-    async def install_agent(request: object, **kwargs: object) -> None:
+    async def install_agent(request, **kwargs):
         calls.append(
             "install:"
             f"{request.host}:{kwargs['api_token']}:{kwargs['maintenance_token']}"
         )
+        return replace(_installed(request, **kwargs), display_pending=display_pending)
 
     async def ensure_installer_dependencies(_hass: object) -> None:
         calls.append("ensure_deps")
@@ -1285,9 +1271,9 @@ def test_bootstrap_install_success_continues_to_feature_step(
         connection: dict[str, object],
         *,
         api_token: str = "",
-    ) -> str:
+    ) -> dict[str, object]:
         calls.append(f"probe:{connection[CONF_AGENT_HOST]}:{api_token}")
-        return "reachable"
+        return config_flow_module._async_agent_ready_for_setup.return_value
 
     async def migrate_legacy(*_args: object, **_kwargs: object) -> None:
         calls.append("migrate")
@@ -1301,27 +1287,12 @@ def test_bootstrap_install_success_continues_to_feature_step(
         "custom_components.bticino_c300x.config_flow.async_ensure_installer_dependencies",
         ensure_installer_dependencies,
     )
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow.async_install_device_agent",
-        install_agent,
-    )
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow._async_probe_agent",
-        probe_agent,
-    )
+    installer.side_effect = install_agent
+    config_flow_module._async_agent_ready_for_setup.side_effect = probe_agent
     monkeypatch.setattr(
         "custom_components.bticino_c300x.config_flow.async_migrate_legacy_mqtt_for_connection",
         migrate_legacy,
     )
-    async def agent_stable_unique_id(*_args: object, **_kwargs: object) -> None:
-        flow._setup_agent_info = {"device": {"model": "C300X"}}
-        return None
-
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow._async_agent_stable_unique_id",
-        agent_stable_unique_id,
-    )
-
     result = asyncio.run(
         flow.async_step_bootstrap_install(
             {
@@ -1334,12 +1305,15 @@ def test_bootstrap_install_success_continues_to_feature_step(
     assert result["step_id"] == "user_features"
     assert flow._setup_connection[CONF_AGENT_TOKEN] == "token-32"
     assert flow._setup_connection[CONF_MAINTENANCE_TOKEN] == "token-32"
-    assert "display_followup_pending" not in flow._setup_connection
+    if display_pending:
+        assert flow._setup_connection["display_followup_pending"] is False
+    else:
+        assert "display_followup_pending" not in flow._setup_connection
     assert calls == [
         "abort_check",
         "ensure_deps",
-        "install:c300x.local:token-32:token-32",
-        "probe:c300x.local:token-32",
+        "install:192.0.2.10:token-32:token-32",
+        "probe:192.0.2.10:token-32",
         "migrate",
     ]
 
@@ -1379,7 +1353,7 @@ def test_agent_missing_choose_install_shows_the_login_form_when_the_install_fail
     flow.hass = SimpleNamespace()
     flow._setup_connection = {
         CONF_NAME: "Door",
-        CONF_AGENT_HOST: "c300x.local",
+        CONF_AGENT_HOST: "192.0.2.10",
         CONF_AGENT_PORT: 8091,
     }
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()  # type: ignore[method-assign]
@@ -1406,7 +1380,7 @@ def test_bootstrap_install_reports_install_error(
     flow.hass = SimpleNamespace()
     flow._setup_connection = {
         CONF_NAME: "Door",
-        CONF_AGENT_HOST: "c300x.local",
+        CONF_AGENT_HOST: "192.0.2.10",
         CONF_AGENT_PORT: 8091,
     }
     flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
@@ -1446,56 +1420,16 @@ def test_bootstrap_install_reports_install_error(
 def test_bootstrap_install_reports_verify_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    flow = BticinoC300XConfigFlow()
-    flow.hass = SimpleNamespace()
-    flow._setup_connection = {
-        CONF_NAME: "Door",
-        CONF_AGENT_HOST: "c300x.local",
-        CONF_AGENT_PORT: 8091,
-    }
-    flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
-    flow.async_set_unique_id = (  # type: ignore[method-assign]
-        lambda *_args, **_kwargs: asyncio.sleep(0)
-    )
-    flow._abort_if_unique_id_configured = lambda **_kwargs: None  # type: ignore[method-assign]
+    installer = AsyncMock(side_effect=_installed)
+    flow = _bootstrap_flow(monkeypatch, installer)
+    config_flow_module._async_agent_ready_for_setup.side_effect = C300XAgentApiConnectionError("offline")
 
-    async def install_agent(*_args: object, **_kwargs: object) -> None:
-        return None
+    result = asyncio.run(flow.async_step_bootstrap_install({
+        CONF_BOOTSTRAP_SSH_USERNAME: "root", CONF_BOOTSTRAP_SSH_PASSWORD: "temporary",
+    }))
 
-    async def ensure_installer_dependencies(_hass: object) -> None:
-        return None
-
-    async def probe_agent(*_args: object, **_kwargs: object) -> str:
-        return "missing"
-
-    monkeypatch.setattr(
-        config_flow_module.secrets,
-        "token_urlsafe",
-        lambda length: f"token-{length}",
-    )
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow.async_ensure_installer_dependencies",
-        ensure_installer_dependencies,
-    )
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow.async_install_device_agent",
-        install_agent,
-    )
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow._async_probe_agent",
-        probe_agent,
-    )
-
-    result = asyncio.run(
-        flow.async_step_bootstrap_install(
-            {
-                CONF_BOOTSTRAP_SSH_USERNAME: "root",
-                CONF_BOOTSTRAP_SSH_PASSWORD: "temporary",
-            }
-        )
-    )
-
-    assert result["step_id"] == "bootstrap_install"
+    installer.assert_awaited_once()
+    assert result["step_id"] == "bootstrap_verify"
     assert result["errors"] == {"base": "device_install_verify_failed"}
 
 
@@ -1846,39 +1780,26 @@ def test_installer_adopts_agent_mdns_id_and_aborts_parallel_discovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def validated_identity(_hass, _connection):
-        return {"device_id": "c300xaabbcc001122"}, {}
+        return {"device_id": _STATION}, {}
 
     monkeypatch.setattr(config_flow_module.config_flow_auth, "async_validate_connection", validated_identity)
     calls: list[str] = []
     pending_flows = [{"flow_id": "zeroconf-flow"}]
-    flow = BticinoC300XConfigFlow()
-    flow.context = {}  # type: ignore[attr-defined]
-    flow._setup_connection = {
-        CONF_NAME: "BTicino C300X",
-        CONF_AGENT_HOST: "c300x.local",
-        CONF_AGENT_PORT: 8091,
-        CONF_AGENT_TOKEN: "known-token",
-    }
-    flow.hass = SimpleNamespace(
-        config_entries=SimpleNamespace(
-            flow=SimpleNamespace(
-                async_abort=lambda flow_id: (
-                    calls.append(f"abort_flow:{flow_id}"),
-                    pending_flows.clear(),
-                )
-            )
-        )
+    flow = _bootstrap_flow(monkeypatch)
+    flow._setup_connection[CONF_NAME] = "BTicino C300X"
+    monkeypatch.setattr(config_flow_module.secrets, "token_urlsafe", lambda _length: "known-token")
+    flow.hass.config_entries.flow.async_abort = lambda flow_id: (
+        calls.append(f"abort_flow:{flow_id}"), pending_flows.clear(),
     )
 
-    async def agent_stable_unique_id(
+    async def ready(
         _hass: object,
         connection: dict[str, object],
         *,
         api_token: str = "",
-        setup_data_target: dict[str, object] | None = None,
-    ) -> str:
+    ) -> dict[str, object]:
         calls.append(f"agent_id:{connection[CONF_AGENT_HOST]}:{api_token}")
-        return "c300xaabbcc001122"
+        return config_flow_module._async_agent_ready_for_setup.return_value
 
     async def async_set_unique_id(unique_id: str, **kwargs: object) -> None:
         calls.append(f"unique:{unique_id}:{kwargs.get('raise_on_progress')}")
@@ -1897,12 +1818,9 @@ def test_installer_adopts_agent_mdns_id_and_aborts_parallel_discovery(
     flow._abort_if_unique_id_configured = abort_if_unique_id_configured  # type: ignore[method-assign]
     flow.async_create_entry = create_entry  # type: ignore[method-assign]
     flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.config_flow._async_agent_stable_unique_id",
-        agent_stable_unique_id,
-    )
+    config_flow_module._async_agent_ready_for_setup.side_effect = ready
 
-    asyncio.run(flow._async_adopt_agent_unique_id(api_token="known-token"))
+    assert asyncio.run(flow.async_step_bootstrap_install({}))["step_id"] == "user_features"
     snapshot_form = asyncio.run(
         flow.async_step_user_features(
             {
@@ -1929,9 +1847,11 @@ def test_installer_adopts_agent_mdns_id_and_aborts_parallel_discovery(
     assert feature_form["step_id"] == "user_dashboard_alarm"
     assert result["title"] == "BTicino C300X"
     assert calls == [
-        "agent_id:c300x.local:known-token",
+        "unique:bticino_c300x:192.0.2.10:8091:None",
+        "abort_check",
+        "agent_id:192.0.2.10:known-token",
         "abort_flow:zeroconf-flow",
-        "unique:c300xaabbcc001122:False",
+        f"unique:{_STATION.replace('-', '')}:False",
         "abort_check",
         "create_entry",
     ]
@@ -2507,6 +2427,8 @@ def _options_flow(entry):
         config_entries=SimpleNamespace(
             async_update_entry=update_entry, async_schedule_reload=lambda _entry_id: None
         ),
+        # No Supervisor: nothing is read from add-ons.
+        config=SimpleNamespace(components=set()),
     )
     flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
     flow.async_create_entry = lambda **kwargs: {  # type: ignore[method-assign]

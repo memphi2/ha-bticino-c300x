@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Den ganzen privaten Schlüssel einfügen (OpenSSH oder PEM). Schlüsseltyp: RSA oder ECDSA bei 1.7.x, 2.0.2 und C100X 1.5.8; ed25519 nur bei 3.0.6. Mit Schlüssel und ohne User wird root verwendet; ein zusätzlich eingegebenes Passwort wird versucht, wenn der Schlüssel abgelehnt wird."
         }
       },
+      "bootstrap_verify": {
+        "title": "Station prüfen",
+        "description": "Mit Absenden prüft Home Assistant den laufenden Agenten erneut. Der Agent wird nicht neu installiert und die Schlüssel bleiben unverändert."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: im Test",
         "description": "Diese Station ist eine Classe 100X. Ihre Unterstützung für Firmware 1.5.8 ist im Test: Einrichtung und Türklingel-Karte laufen auf Classe-100X-Stationen, aber noch nicht jede Funktion ist auf einer Station bestätigt, und nicht jede Funktion der Classe 300X ist verfügbar. Vor deiner Bestätigung wird an der Station nichts geändert; schließe diesen Dialog, um sie zu lassen, wie sie ist.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "Der Agent wurde auf einer Station neu installiert, die bereits als {name} eingerichtet ist. Dieser Eintrag verwendet jetzt die neuen Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt. Wenn der C100X sein Original-Display zeigt, drücke **Displayseiten aktivieren** auf seiner Geräteseite; die Home-Assistant-Seiten kommen mit einem Neustart des C100X zurück.",
       "address_of_another_station": "Diese Adresse führt jetzt zu einer anderen Station als der, die als {name} eingerichtet ist. Auf sie wurde nichts geschrieben, und dieser Eintrag wurde nicht geändert. Wenn der {model} von {name} jetzt eine andere Adresse hat, trag sie mit **Neu konfigurieren** an diesem Eintrag ein. Entferne den Eintrag nur, wenn seine Station ersetzt wurde. Füge danach die Station unter dieser Adresse hinzu.",
       "reinstall_ssh_unreachable": "Die Station unter dieser Adresse antwortet nicht über SSH. Die Installation des Agents für {name} braucht SSH-Root-Zugriff auf die Station. Es wurde nichts geschrieben und der Eintrag nicht geändert. Prüfe, ob die Station eingeschaltet und über SSH erreichbar ist, und füge die Integration dann erneut hinzu.",
-      "reinstall_station_unreadable": "Die Station unter dieser Adresse konnte über SSH nicht identifiziert werden. Deshalb ist nicht bekannt, ob es die als {name} eingerichtete Station ist. Es wurde nichts geschrieben und der Eintrag nicht geändert. Versuche es erneut; bleibt es so, melde es.",
+      "reinstall_station_unreadable": "Home Assistant konnte nicht bestätigen, dass dieser Monitor zu {name} gehört. Es wurde nichts geändert. Prüfe die IP-Adresse des Monitors. Nach einem Werksreset reicht die gemeinsame USB-Adresse nicht aus, um den ursprünglichen Monitor zu erkennen.",
       "reinstall_entry_removed": "Der Eintrag, für den diese Einrichtung den Agent installieren sollte, wurde inzwischen entfernt. Die Einrichtung wurde beendet, ohne einen Eintrag anzulegen. Um die Station als neuen Eintrag einzurichten, füge die Integration erneut hinzu.",
       "station_entry_updated": "Diese Station ist bereits als {name} eingerichtet. Dieser Eintrag verwendet jetzt diese Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt.",
       "unsupported_display": "Dieses Geraet unterstuetzt keine Home-Assistant-Displayseiten oder Display-Benachrichtigungen. Gespeicherte Layouts bleiben unveraendert."
@@ -784,6 +788,7 @@
       "device_install_failed": "Die SSH-Installation ist fehlgeschlagen. Prüfe den SSH-Zugriff und versuche es erneut.",
       "device_display_timeout": "Die Display-Dateien wurden nicht innerhalb der Zeitgrenze geschrieben; das Gerät wurde angewiesen, die vorherigen Dateien wiederherzustellen. Prüfe, ob das Display funktioniert, und versuche es erneut.",
       "device_install_verify_failed": "Die Installation ist fertig, aber der native Agent antwortet nicht mit dem generierten Zugangsschlüssel.",
+      "reinstall_identity_unavailable": "Home Assistant konnte die Station keinem Eintrag zuordnen. Es wurde nichts geändert. Hat die Station einen Eintrag, prüfe ihre IP-Adresse und installiere den Agent über diesen Eintrag neu. Wird das Hinzufügen einer zweiten Station abgelehnt, lösche die erste Station, füge sie erneut hinzu und füge dann die zweite hinzu.",
       "invalid_agent_port": "Gib einen gültigen Device-Agent-Port ein.",
       "invalid_agent_host": "Gib den Device-Agent-Host ein.",
       "invalid_callback_base_url": "Eine erreichbare HTTP- oder HTTPS-Basis-URL von Home Assistant eingeben oder leer lassen.",
@@ -805,6 +810,7 @@
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
       "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
       "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
+      "too_many_live_streams": "Kamera-Kacheln mit Adresse eines Live-Streams und die HA-Dashboard-Seite sind zusammen auf 8 begrenzt.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
@@ -906,7 +912,7 @@
           "init": "Zurück"
         },
         "menu_option_descriptions": {
-          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
+          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem {model}.",
           "audio_codec": "Speex oder PCMU für den Ton der Station. Eine Änderung startet die Station neu.",
           "video_resolution": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für die Kameras der Außenstellen und Klingelrufe.",
           "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera und, sofern die Station es unterstützt, die Kameras der Außenstellen (Live-Ansicht) und Klingelrufe.",
@@ -1127,8 +1133,9 @@
       },
       "dashboard_page_list": {
         "title": "Display-Seiten",
-        "description": "Wähle eine Seite, um sie zu ändern. Die Liste folgt der Reihenfolge auf dem Display. Eine Seite ohne Nummer zeigt das Display nicht: Sie ist ausgeschaltet oder hat keine Entitäten.",
+        "description": "Wähle eine Seite, um sie zu ändern. Die Liste folgt der Reihenfolge auf dem Display: zuerst Seite 0, dann die Seiten ab 1. Eine Seite ohne Nummer zeigt das Display nicht: Sie ist ausgeschaltet oder hat keine Entitäten. Ist Seite 0 an, ist sie die einzige Seite: Das Display erreicht von ihr keine andere Seite, daher sind die anderen ausgeblendet; ihre Einstellungen bleiben.",
         "menu_options": {
+          "ha_dashboard_page": "Seite 0: HA-Dashboard",
           "page_1": "Seite{page_1_position}: Statusseite",
           "page_2": "Seite{page_2_position}{page_2_name}",
           "page_3": "Seite{page_3_position}{page_3_name}",
@@ -1145,8 +1152,41 @@
           "display": "Zurück"
         },
         "menu_option_descriptions": {
+          "ha_dashboard_page": "Zeigt ein Home-Assistant-Dashboard im Vollbild, mit der App C300X Dashboard Renderer oder einem eigenen Renderer. Standardmäßig aus.",
           "page_new": "Bis zu sieben eigene Seiten.",
           "display": "Zurück zum Display-Menü."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Seite 0: HA-Dashboard",
+        "description": "Mit einem eigenen Renderer kannst du das Dashboard nur anzeigen. Gib seine Stream- und Standbild-Adresse ein. Für Touch brauchst du Home Assistant mit Supervisor und die laufende App C300X Dashboard Renderer.",
+        "data": {
+          "enabled": "HA-Dashboard-Seite zeigen",
+          "stream_url": "Stream-Adresse",
+          "still_url": "Standbild-Adresse",
+          "touch_url": "Touch-Adresse"
+        },
+        "data_description": {
+          "enabled": "Standardmäßig aus. Eingeschaltet ist sie die einzige Seite des Displays; die anderen Seiten behalten ihre Einstellungen.",
+          "stream_url": "Der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
+          "still_url": "Das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
+          "touch_url": "Bei einem eigenen Renderer leer lassen. War Touch bereits eingerichtet, behalte die gespeicherte Adresse und warte mit dem Speichern, bis die Renderer-App wieder läuft."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Seite 0: HA-Dashboard",
+        "description": "Home Assistant hat die Renderer-App **{addon}** unter {host} gefunden und die Stream- und die Standbild-Adresse eingetragen. Die App muss laufen, damit der Monitor das Dashboard anzeigt.",
+        "data": {
+          "enabled": "HA-Dashboard-Seite zeigen",
+          "stream_url": "Stream-Adresse",
+          "still_url": "Standbild-Adresse",
+          "touch_url": "Touch-Adresse"
+        },
+        "data_description": {
+          "enabled": "Standardmäßig aus. Eingeschaltet ist sie die einzige Seite des Displays; die anderen Seiten behalten ihre Einstellungen.",
+          "stream_url": "Der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
+          "still_url": "Das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
+          "touch_url": "Für verschlüsselte Touch-Eingaben aktiviere die Touch-Eingabe in der Renderer-App und übernimm alle erkannten Adressen unverändert, auch die HTTPS-Touch-Adresse. Zum reinen Anzeigen leer lassen."
         }
       },
       "dashboard_alarm": {
@@ -1424,6 +1464,15 @@
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
       "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
       "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
+      "too_many_live_streams": "Kamera-Kacheln mit Adresse eines Live-Streams und die HA-Dashboard-Seite sind zusammen auf 8 begrenzt.",
+      "invalid_dashboard_still_address": "Eine Standbild-Adresse ist ungültig. Sie beginnt mit `http:` und zwei Schrägstrichen, dann die numerische IPv4-Adresse des Renderers, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie enthält keinen Namen und kein Passwort, kein Leerzeichen, Anführungszeichen oder Backslash und hat höchstens 255 Zeichen.",
+      "dashboard_touch_unmanaged": "Für Touch den installierten Renderer starten und seine erkannten Adressen verwenden. Für die reine Anzeige die Touch-Adresse leeren.",
+      "dashboard_touch_credential": "Stations-ID und Wartungsschlüssel der Integration prüfen. Erforderlich sind eine gültige Stations-ID und ein Wartungsschlüssel mit mindestens 32 Byte.",
+      "dashboard_touch_assigned": "Dieser Renderer gehört bereits zu einem anderen Monitor. Dessen Einstellungen öffnen oder für die reine Anzeige die Touch-Adresse leeren.",
+      "dashboard_touch_update": "Den Renderer auf eine Version mit verschlüsseltem Monitor-Touch aktualisieren und erneut speichern.",
+      "dashboard_pair_failed": "Touch konnte nicht eingerichtet werden. Prüfe, ob der Renderer läuft, oder lösche die Touch-Adresse für die reine Anzeige.",
+      "invalid_dashboard_touch_address": "Verwende `https:` und zwei Schrägstriche, dann die numerische IPv4-Adresse, optional den Port und `/touch`. Keine Zugangsdaten eingeben.",
+      "ha_dashboard_address_missing": "Seite 0 braucht eine Stream-Adresse und eine Standbild-Adresse, solange sie an ist.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
@@ -1508,6 +1557,18 @@
       },
       "assist_listen": {
         "name": "Mit Assist sprechen"
+      },
+      "intercom_call": {
+        "name": "Anrufen"
+      },
+      "intercom_general_call": {
+        "name": "Rundruf"
+      },
+      "intercom_pager_call": {
+        "name": "Pager-Ruf"
+      },
+      "intercom_hangup": {
+        "name": "Intercom-Ruf auflegen"
       }
     },
     "camera": {
@@ -1566,6 +1627,64 @@
             "state": {
               "activated": "Eingeschaltet",
               "deactivated": "Ausgeschaltet"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Intercom-Ruf",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Eingehender Ruf",
+              "outgoing": "Ausgehender Ruf",
+              "peer_identified": "Gegenstelle erkannt",
+              "answered": "Angenommen",
+              "ended": "Beendet"
+            }
+          },
+          "direction": {
+            "name": "Richtung",
+            "state": {
+              "incoming": "Eingehend",
+              "outgoing": "Ausgehend"
+            }
+          },
+          "kind": {
+            "name": "Art",
+            "state": {
+              "internal": "Intern",
+              "external": "Extern",
+              "general": "Allgemeiner Ruf",
+              "pager": "Pager"
+            }
+          },
+          "requested_kind": {
+            "name": "Gewünschte Art",
+            "state": {
+              "external": "Extern (lief als interner Ruf: keine Wohnungsschnittstelle hat geantwortet)"
+            }
+          },
+          "peer": {
+            "name": "Gegenstelle"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ruft",
+              "answered": "Angenommen",
+              "ended": "Beendet"
+            }
+          },
+          "answered": {
+            "name": "Angenommen"
+          },
+          "reason": {
+            "name": "Grund des Endes",
+            "state": {
+              "end_frame": "Ende des Rufs",
+              "station_idle": "Station im Ruhezustand",
+              "timeout": "Kein Ende gesehen"
             }
           }
         }
@@ -1714,10 +1833,12 @@
           "ringing": "Klingelt",
           "viewing": "Ansicht",
           "waiting": "Wartet",
+          "calling": "Ruft an",
           "conversation": "Gespräch",
           "answering_machine": "Anrufbeantworter",
           "greeting": "Ansage",
-          "recording": "Aufnahme"
+          "recording": "Aufnahme",
+          "playback": "Wiedergabe"
         }
       }
     },
@@ -1998,31 +2119,71 @@
     },
     "assist_mic_unsupported": {
       "message": "Der Agent dieser Station kann das Mikrofon nicht aufnehmen."
+    },
+    "intercom_call_busy": {
+      "message": "Die Station ist in einem Gespräch, klingelt, zeigt eine Kamera oder hat gerade einen Intercom-Ruf gestartet. Versuche es erneut, wenn sie frei ist."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "Die Station führt unter der Busadresse {peer} keine passende Sprechstelle."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "Die Station kann der Busadresse {peer} kein eindeutiges Rufziel zuordnen. Prüfe den Bestand der Station auf fehlende oder widersprüchliche Einträge."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "Die eigene Busadresse der Station ist nicht bekannt, deshalb kann sie keinen Intercom-Ruf starten oder beenden."
+    },
+    "intercom_call_state_unknown": {
+      "message": "Die Station hat ihren Rufzustand nicht gemeldet. Versuche es gleich noch einmal."
+    },
+    "intercom_call_failed": {
+      "message": "Der {model} konnte den Intercom-Ruf an die Busadresse {peer} nicht starten: Der Agent war nicht erreichbar oder der Bus hat den Ruf nicht angenommen."
+    },
+    "intercom_general_not_configured": {
+      "message": "Auf der Station ist kein Rundruf eingerichtet."
+    },
+    "intercom_pager_not_configured": {
+      "message": "Auf der Station ist kein Pager eingerichtet."
+    },
+    "intercom_every_unit_failed": {
+      "message": "Der {model} konnte den Ruf an alle Innenstellen nicht starten: Der Agent war nicht erreichbar oder der Bus hat den Ruf nicht angenommen."
+    },
+    "intercom_hangup_no_call": {
+      "message": "Die Station hat keinen Intercom-Ruf, der aufgelegt werden kann."
+    },
+    "intercom_hangup_busy": {
+      "message": "Die Station ist mit einem Türruf, einer Kameraansicht oder einer anderen Busanfrage beschäftigt. Der Befehl zum Auflegen wurde nicht gesendet."
+    },
+    "intercom_hangup_failed": {
+      "message": "Der {model} konnte den Intercom-Ruf nicht beenden: Der Agent war nicht erreichbar oder der Bus hat den Befehl nicht angenommen."
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Touch auf Seite 0 erneut einrichten",
+      "description": "Nach der Neuinstallation konnte die Station den verschlüsselten Touch-Zugang nicht bestätigen. Starte den Renderer und speichere in den Einstellungen dieser Station unter Anzeige → Anzeigeseiten die Seite 0 erneut. Für die reine Anzeige leere vorher die Touch-Adresse."
+    },
     "c100x_display_boot_check_failed": {
-      "title": "C100X-Display-Prüfung beim Start der Station fehlgeschlagen",
+      "title": "{entry_title}: Display-Prüfung beim Start der Station fehlgeschlagen",
       "description": "{entry_title}: Beim Start der Station konnte der Geräteagent die ausstehende Display-Aktivierung nicht prüfen (das Display-Paket fehlte oder die Prüfung schlug fehl, zum Beispiel nach einem Firmware-Update). Der Agent wurde trotzdem gestartet. Die Display-Aktivierung bleibt aus, die Sicherungen der Originalseiten bleiben erhalten. Drücke „Originales Display wiederherstellen“, um dorthin zurückzukehren; schlägt das fehl, aktualisiere zuerst den Geräteagenten über seine Reparatur. Tritt es wieder auf, melde es mit der Agent-Diagnose."
     },
     "c100x_display_rolled_back": {
-      "title": "C100X-Displayseiten wurden zurückgesetzt",
+      "title": "{entry_title}: Displayseiten wurden zurückgesetzt",
       "description": "{entry_title}: Die Home-Assistant-Seiten sind nach dem Neustart nicht auf dem C100X-Display gestartet, daher hat die Station beim folgenden Start ihr originales Display zurückgeholt. Sonst wurde nichts geändert. Drücke „Displayseiten aktivieren“, um es erneut zu versuchen. Wird wieder zurückgesetzt, melde es mit der Agent-Diagnose."
     },
     "agent_capability_mismatch": {
-      "title": "{model} Device-Agent meldet keine Capabilities",
+      "title": "{entry_title}: Device-Agent meldet keine Capabilities",
       "description": "Der konfigurierte {model} Device-Agent für {entry_title} hat ohne nutzbare Capabilities geantwortet. Aktualisiere oder konfiguriere den lokalen Device-Agent neu und lade danach die Integration neu."
     },
     "device_agent_update_required": {
-      "title": "{model} Device-Agent muss aktualisiert werden",
+      "title": "{entry_title}: Device-Agent muss aktualisiert werden",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "{model} Device-Agent aktualisieren",
+            "title": "{entry_title}: Device-Agent aktualisieren",
             "description": "Home Assistant lädt den paketierten nativen Agent über die aktuell konfigurierte Maintenance-API hoch. SSH-Zugangsdaten werden nicht benötigt. Aktive Display- und Firewall-Patches werden vorher read-only geprüft und nur erneuert, wenn sie bereits aktiv waren und sich die paketierte Patch-Quelle geändert hat. Wenn du Home-Assistant-only Ring Calls nutzt, prüfe nach dem Update zusätzlich den Home-Assistant-Media-User-/Routing-Setup in den Integrationsoptionen.\n\nInstalliert: {installed_version} (API {installed_api_version}, Bundle {installed_bundle_hash})\nPaketiert: {available_version} (API {available_api_version}, Bundle {available_bundle_hash})\nUpdate-Pfad: {update_path}\nDisplay-Patch-Status: {qml_patch_status}\nGrund: {reason}"
           },
           "ssh_install": {
-            "title": "{model} Device-Agent per SSH neu installieren",
+            "title": "{entry_title}: Device-Agent per SSH neu installieren",
             "description": "Der installierte Agent kann sich noch nicht selbst aktualisieren. Home Assistant meldet sich mit dem Werks-Login des {model} an, oder mit den hier eingegebenen SSH-Zugangsdaten oder dem privaten Schlüssel, wenn das Gerät ihn abgelehnt hat, installiert den paketierten Agent und erneuert danach nur aktive Display- und Firewall-Patches, wenn sich die paketierte Patch-Quelle geändert hat. Die SSH-Zugangsdaten und der Schlüssel werden nicht gespeichert. Wenn du Home-Assistant-only Ring Calls nutzt, prüfe nach dem Update zusätzlich den Home-Assistant-Media-User-/Routing-Setup in den Integrationsoptionen.\n\nInstalliert: {installed_version} (API {installed_api_version}, Bundle {installed_bundle_hash})\nPaketiert: {available_version} (API {available_api_version}, Bundle {available_bundle_hash})\nUpdate-Pfad: {update_path}\nDisplay-Patch-Status: {qml_patch_status}\nGrund: {reason}",
             "data": {
               "bootstrap_ssh_username": "SSH-Benutzername",
@@ -2048,6 +2209,7 @@
           "firewall_hook_changed": "Das Firewall-Startscript des {model} (/etc/network/if-pre-up.d/iptables) wurde nach dem Eintrag der Agent-Ports von etwas anderem geändert; das gesicherte Original passt nicht mehr dazu. Das Script blieb unverändert. Stelle es wieder her oder entferne den Block des Agents daraus und versuche es erneut.",
           "not_a_bticino_station": "Das Gerät unter dieser Adresse ist keine BTicino-Station. Es wurde nichts darauf geschrieben. Prüfe die Adresse.",
           "c3x2_not_supported": "Diese Station ist eine Classe 300X2. Sie wird erkannt, aber noch nicht unterstützt. Es wurde nichts darauf installiert oder geschrieben.",
+          "reinstall_identity_unavailable": "Die Station konnte nicht eindeutig zugeordnet werden. Die Station und ihr Eintrag in Home Assistant wurden nicht verändert. Prüfe, ob der Agent läuft, und versuche es erneut.",
           "wrong_device": "Diese Adresse führt jetzt zu einer anderen Station. An ihr wurde nichts geändert."
         },
         "abort": {
@@ -2056,31 +2218,31 @@
       }
     },
     "device_agent_startup_disabled": {
-      "title": "{model} Device-Agent startet nach Reboot nicht",
+      "title": "{entry_title}: Device-Agent startet nach Reboot nicht",
       "description": "{entry_title} erreicht den {model} Device-Agent aktuell, aber der Geräte-Autostart-Link fehlt oder ist ungültig. Nach dem nächsten {model}-Reboot fällt der Agent wieder aus. Führe die Device-Agent-Reparatur/Aktualisierung aus oder installiere den Agent per SSH neu, um den Autostart-Link wieder anzulegen."
     },
     "device_agent_self_test_failed": {
-      "title": "{model} Device-Agent-Self-Test meldet ein Problem",
+      "title": "{entry_title}: Device-Agent-Self-Test meldet ein Problem",
       "description": "{entry_title} erreicht den {model} Device-Agent, aber der read-only Self-Test meldet eine fehlgeschlagene Setup-Prüfung. Fehlgeschlagene Checks: {failed_checks}. Gründe: {reasons}. Was zu tun ist: {actions}. Es wurde keine automatische Reparatur ausgeführt. IPv6-Firewall ist optional, ausser diese HA-Instanz erreicht das Gerät über IPv6."
     },
     "firewall_blocked_before_block": {
-      "title": "{model}-Firewall-Regel blockiert die Medien-Ports",
+      "title": "{entry_title}: Firewall-Regel blockiert die Medien-Ports",
       "description": "{entry_title}: Das Firewall-Startskript der {model} enthält vor den Regeln der Integration eine eigene Regel, die eingehenden Verkehr blockiert. Die Ports für Video, API und Gegensprechen bleiben deshalb geschlossen. Den Schalter „Firewall“ einzuschalten oder anzuwenden ändert daran nichts: Er fügt die Regeln der Integration nur nach dieser Regel ein. Entferne die Regel aus dem Firewall-Startskript der Station oder schränke sie so ein, dass sie diese Ports nicht mehr blockiert, und aktualisiere dann den Self-Test."
     },
     "device_agent_ui_event_watchdog": {
-      "title": "{model} Display-Ereignis-Watcher wurde geschützt",
+      "title": "{entry_title}: Display-Ereignis-Watcher wurde geschützt",
       "description": "{entry_title} hat zu viele gleichzeitige {model} Display-Ereignis-Watcher erkannt. Der Device Agent hat den zusätzlichen Watcher abgelehnt, damit keine lokale Display-Polling-Schleife den {model} überlastet. Aktive Watcher: {waiters}/{capacity}. Abgelehnte Watcher: {overflows}. Lade die {model} Display-GUI über die Integration neu, wenn Dashboard oder Memos am Display nicht mehr aktualisiert werden, und aktualisiere danach die Diagnose."
     },
     "device_display_unsupported": {
-      "title": "C300X-Displayseiten sind auf dieser Station nicht verfügbar",
+      "title": "{entry_title}: Displayseiten sind nicht verfügbar",
       "description": "{entry_title}: Der Geräte-Agent kennt das Displayprogramm oder das Display-Startskript dieser Station nicht ({reason}). Er hat das Display im Originalzustand gelassen und läuft ohne die Displayseiten: Die Station zeigt keine Home-Assistant-Seiten oder -Tasten, und der Display-Patch bleibt aus. Die übrigen Funktionen des Agenten arbeiten wie vor den Displayseiten für Firmware 3.0.x. Ein erneutes Anwenden des Display-Patches prüft die Station noch einmal."
     },
     "device_core_qml_hook_required": {
-      "title": "{model} Core-Media-Hook fehlt",
+      "title": "{entry_title}: Core-Media-Hook fehlt",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "{model} Core-Media-Hook anwenden",
+            "title": "{entry_title}: Core-Media-Hook anwenden",
             "description": "Home Assistant wendet nur den minimalen Core-Media-Hook an, der erkennt, wenn das {model}-Display oder ein anderer Media-Client eine Media-Session schliesst. Das ist getrennt vom optionalen Dashboard-Display-Patch.\n\nAktueller Core-Hook-Status: {qml_patch_status}"
           }
         },
@@ -2096,11 +2258,11 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "C300X-Displayseiten müssen noch angewendet werden",
+      "title": "{entry_title}: Displayseiten müssen noch angewendet werden",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "C300X-Displayseiten erneut anwenden",
+            "title": "{entry_title}: Displayseiten erneut anwenden",
             "description": "{entry_title}: Der Agent wurde aktualisiert oder installiert, und die anschließenden Display-Schritte auf dem Display der Station stehen noch aus. Die Displayseiten dieses Agents sind noch nicht angewendet; die Station zeigt möglicherweise noch die Seiten des früheren Agents oder das Original-Display.\n\nHome Assistant führt diese Display-Schritte jetzt aus: den Core-Media-Hook, die Displayseiten, wenn der Display-Patch eingeschaltet ist, und einen Neustart des Displays der Station. Das Display wird währenddessen dunkel und startet neu; das kann einige Minuten dauern."
           }
         },
@@ -2116,15 +2278,15 @@
       }
     },
     "device_qml_transaction_stuck": {
-      "title": "{model}-Displayschreibvorgang nicht abgeschlossen",
+      "title": "{entry_title}: Displayschreibvorgang nicht abgeschlossen",
       "description": "Ein Schreibvorgang des Display-Patches auf {entry_title} wurde unterbrochen (Stromausfall, Absturz oder erzwungener Stopp), und der Geräte-Agent konnte ihn nicht selbst abschließen. Die Displaydateien bleiben, wie sie sind; nichts geht verloren: Die Dateien von vor diesem Schreibvorgang liegen auf dem Gerät in einem versteckten Ordner `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nVorgehen: Prüfe das {model}-Display. Funktioniert es, wende den Display-Patch in der Integration erneut an (aus- und wieder einschalten); dabei werden alle Displaydateien aus den Originalsicherungen neu erstellt. Bleibt die Warnung, starte den {model} neu, damit der Agent es beim Start erneut versucht. Bleibt sie danach immer noch, kann der Agent diesen Ordner nicht sicher zurückspielen und lässt ihn unverändert: Sobald das Display funktioniert, entferne diesen Ordner per SSH (siehe Troubleshooting, Display problems, in der Dokumentation)."
     },
     "device_user_required": {
-      "title": "{model} Media-User-Setup erforderlich",
+      "title": "{entry_title}: Media-User-Setup erforderlich",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Home-Assistant-Media-User erstellen",
+            "title": "{entry_title}: Home-Assistant-Media-User erstellen",
             "description": "Home Assistant weist den Device-Agent an, den dedizierten {model}-Media-User `homeassistant` zu erstellen oder zu reparieren. Vorhandene Media-User bleiben erhalten. Der Agent schreibt nur den notwendigen geräteseitigen User- und Routing-Zustand."
           }
         },
@@ -2140,23 +2302,23 @@
       }
     },
     "foreign_active_route": {
-      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
+      "title": "{entry_title}: Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
       "description": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Home Assistant ändert sie nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
     },
     "foreign_active_route_c100x": {
-      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
+      "title": "{entry_title}: Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
       "description": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Home Assistant ändert sie nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein. Wenn du die Home-Assistant-Displayseiten genutzt hast, drücke nach der Installation **Displayseiten aktivieren** auf der Geräteseite; sie kommen mit einem Neustart des {model} zurück."
     },
     "unsupported_active_route": {
-      "title": "{model}-Anruf-Routing kann nicht gelesen werden",
+      "title": "{entry_title}: Anruf-Routing kann nicht gelesen werden",
       "description": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Home Assistant ändert nichts auf der Station. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Dieses Problem verschwindet von selbst, sobald der Agent wieder ein Original-Anruf-Routing liest. Bleibt es bestehen, melde es mit der Agent-Diagnose."
     },
     "media_setup_repair_required": {
-      "title": "{model} Medien-Setup: Prüfung fehlgeschlagen ({failed_checks})",
+      "title": "{entry_title}: Prüfung des Medien-Setups fehlgeschlagen ({failed_checks})",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "{model} Medien-Setup reparieren",
+            "title": "{entry_title}: Medien-Setup reparieren",
             "description": "Home Assistant kann jetzt die passende Reparatur für fehlgeschlagene Medien-Readiness-Checks ausführen. Je nach Fehler werden Agent-Erreichbarkeit neu geprüft, Agent-Setup-Metadaten aktualisiert, die IPv4-Medien-Firewall angewendet oder Home-Assistant-Media-User/Routing repariert. Ring-Call-Forwarding wird durch diese Reparatur niemals geändert. IPv6 ist optional und wird ebenfalls nicht geändert.\n\nFehlgeschlagene Checks: {failed_checks}\nReparierbare Checks: {fixable_checks}\nEmpfohlene Aktion: {recommended_action}"
           }
         },
@@ -2171,27 +2333,27 @@
       }
     },
     "invalid_action_map": {
-      "title": "{model} Dashboard-Action-Allowlist ist ungültig",
+      "title": "{entry_title}: Dashboard-Action-Allowlist ist ungültig",
       "description": "Die Action-Allowlist für {entry_title} kann nicht gelesen werden: {error}. Korrigiere die konfigurierte Action-Map und lade danach die Integration neu."
     },
     "missing_alarm_entity": {
-      "title": "Konfigurierte {model} Alarm-Entität fehlt",
+      "title": "{entry_title}: Konfigurierte Alarm-Entität fehlt",
       "description": "{entry_title} verweist auf {entity_id}, aber Home Assistant kennt diese Entität nicht. Wähle in den Integrationsoptionen eine vorhandene Alarm-Control-Panel-Entität oder leere die Alarm-Einstellung."
     },
     "media_watchdog_timeout": {
-      "title": "{model} Media-Watchdog hat eine Hochlast-Session gestoppt",
+      "title": "{entry_title}: Media-Watchdog hat eine Hochlast-Session gestoppt",
       "description": "{entry_title} meldete für mindestens {duration_seconds} Sekunden dauerhaft hohe Geräte-CPU-Last ({cpu_percent}%). Home Assistant hat seine aktiven {model}-Media-Sessions geschlossen, damit das Gerät nicht weiter unter Last gehalten wird. Grund: {reason}."
     },
     "view_unit_no_answer": {
-      "title": "Außenstelle an Adresse {address} antwortet der Stationskamera nicht",
+      "title": "{entry_title}: Außenstelle an Adresse {address} antwortet der Stationskamera nicht",
       "description": "Die Stationskamera von {entry_title} bekam kein Bild ({time}): Der {model} hat die Außenstelle an Busadresse {address} nach ihrem Bild gefragt, und die Außenstelle hat nicht geantwortet. Entweder hat keine Außenstelle diese Adresse, oder die Außenstelle war nicht erreichbar oder mit einem anderen Ruf belegt. Prüfe die Adresse der Außenstelle in der Konfiguration der Station und ob die Außenstelle Strom hat und am Bus angeschlossen ist. Diese Meldung verschwindet, sobald die Stationskamera wieder ein Bild zeigt."
     },
     "frontend_card_setup_hint": {
-      "title": "{model} Lovelace-Card hinzufügen",
+      "title": "{entry_title}: Lovelace-Card hinzufügen",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "{model} Lovelace-Card einrichten",
+            "title": "{entry_title}: Lovelace-Card einrichten",
             "description": "Klingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden. Erkennt die Station später einen weiteren Eingang, bietet Home Assistant diese Reparatur erneut an. Karten werden nicht automatisch hinzugefügt.\n\nWähle ein Dashboard und eine Ansicht für die {model}-Stationskarte (Vorschlag: {dashboard_path}). Du kannst für jeden weiteren Eingang eine eigene Karte hinzufügen. Das Dashboard ändert sich erst nach deiner Bestätigung.",
             "menu_options": {
               "confirm": "Card erstellen oder aktualisieren",
@@ -2199,7 +2361,7 @@
             }
           },
           "confirm": {
-            "title": "{model} Lovelace-Card erstellen oder aktualisieren",
+            "title": "{entry_title}: Lovelace-Card erstellen oder aktualisieren",
             "description": "Weitere Eingänge: {additional_units}. Kameras mit Livebild: {named_cameras}. Weitere Geräte: {equipment_count}. {target_names}\n\nWähle ein Dashboard im Speichermodus für die {model}-Stationskarte von {entry_title}. Zusätzliche Karten sind standardmäßig ausgewählt. Kameras und Gegensprechstellen ohne Livequelle zeigen Gerätedetails statt eines Videoplayers.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
             "data": {
               "dashboard_path": "Dashboard",
@@ -2220,11 +2382,11 @@
       }
     },
     "unsupported_callback_url": {
-      "title": "{model} Callback-URL ist für den Device-Agent nicht nutzbar",
+      "title": "{entry_title}: Callback-URL ist für den Device-Agent nicht nutzbar",
       "fix_flow": {
         "step": {
           "configure": {
-            "title": "Lokale Callback-URL konfigurieren",
+            "title": "{entry_title}: Lokale Callback-URL konfigurieren",
             "description": "Eine vom {model} erreichbare Basis-URL von Home Assistant eingeben. HTTP lässt TLS deaktiviert. HTTPS aktiviert TLS und benötigt einen aktualisierten Agenten sowie ein vertrauenswürdiges, zum Hostnamen passendes Zertifikat. Beim Wechsel HTTP/HTTPS startet nur der Agent neu, sobald keine Medien aktiv sind. HTTPS erzeugt zusätzliche Gerätelast. Bei Zustellungsfehlern DNS und Gerätezeit prüfen.\n\nVorgeschlagener Wert: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback-Basis-URL (HTTP oder HTTPS)"
@@ -2240,23 +2402,23 @@
       }
     },
     "callback_certificate_untrusted": {
-      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "title": "{entry_title}: Station vertraut dem Zertifikat von Home Assistant nicht",
       "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Entweder unter Konfigurieren > Verbindung zum {model} eine lokale http-Adresse von Home Assistant, zum Beispiel {http_example}, als Adresse von Home Assistant für den {model} eintragen, oder Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle geben, das für den Hostnamen dieser Adresse gilt. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
     },
     "callback_certificate_untrusted_https_only": {
-      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "title": "{entry_title}: Station vertraut dem Zertifikat von Home Assistant nicht",
       "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Home Assistant antwortet nur über https: Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle für einen Hostnamen geben, den der {model} auflösen kann, und diesen Hostnamen, keine IP-Adresse, unter Konfigurieren > Verbindung zum {model} als Adresse von Home Assistant für den {model} oder als interne URL von Home Assistant verwenden. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
     },
     "callback_address_unavailable": {
-      "title": "{model} hat keine lokale https-Adresse für Home Assistant",
+      "title": "{entry_title}: Station hat keine lokale https-Adresse für Home Assistant",
       "description": "Home Assistant antwortet nur über https, und für den {model} von {entry_title} ist keine lokale Adresse mit gültigem Zertifikat bekannt; Klingeln und andere Ereignisse erreichen Home Assistant deshalb nicht. Eine https-Adresse mit IP-Adresse besteht die Zertifikatsprüfung nicht, und die externe oder die Home Assistant Cloud-Adresse wird nie verwendet. Entweder unter Konfigurieren > Verbindung zum {model} die Adresse von Home Assistant mit einem Hostnamen, für den sein Zertifikat gilt, zum Beispiel {https_example}, als Adresse von Home Assistant für den {model} eintragen, oder die interne URL von Home Assistant (Einstellungen > System > Netzwerk) auf einen solchen Hostnamen setzen. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19), ein öffentlicher Name ist also die sichere Wahl; er führt dann zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Auch eine interne URL mit demselben Hostnamen wie die externe URL (zum Beispiel ein DuckDNS-Name oder Split-DNS) wird nicht automatisch verwendet; soll der {model} sie nutzen, sie von Hand als Adresse von Home Assistant für den {model} eintragen: Eine dort eingetragene Adresse wird genau so verwendet. Sobald eine nutzbare Adresse vorhanden ist, verschwindet diese Meldung bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration."
     },
     "callback_https_unreachable": {
-      "title": "{model} erreicht Home Assistant nicht über https",
+      "title": "{entry_title}: Station erreicht Home Assistant nicht über https",
       "description": "Der {model} von {entry_title} konnte nicht an die https-Adresse zustellen, über die er Home Assistant erreicht (Name nicht gefunden, keine Verbindung oder keine Antwort); Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19): Ein Name, den nur Ihr Netzwerk kennt, funktioniert dann nicht, und ein öffentlicher Name führt zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Antwortet Home Assistant in Ihrem Netzwerk auch über http, unter Konfigurieren > Verbindung zum {model} seine lokale http-Adresse, zum Beispiel {http_example}, als Adresse von Home Assistant für den {model} eintragen. Sonst einen öffentlichen Hostnamen mit gültigem Zertifikat verwenden, über den der {model} Home Assistant erreicht. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
     },
     "outdoor_units_breaking_change": {
-      "title": "Klingelereignis und Türöffner jetzt bei der Außenstelle",
+      "title": "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle",
       "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture, Ring capture and Wyoming transcription) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },

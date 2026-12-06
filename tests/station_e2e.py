@@ -33,12 +33,13 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from custom_components.bticino_c300x import device_installer
+from custom_components.bticino_c300x import agent_update, device_installer
 from custom_components.bticino_c300x.const import HEADER_MAINTENANCE_TOKEN
 from custom_components.bticino_c300x.discovery_move import identity_proof
 from custom_components.bticino_c300x.factory_login import factory_ssh_login
 
 AGENT_DIR = device_installer.DEFAULT_REMOTE_DIR
+CURRENT_VERSION = (Path(__file__).resolve().parents[1] / "native_agent" / "VERSION").read_text().strip()
 PAGES = "/home/bticino/bin/gui/qml/HomePage.qml"
 PATCHED_PAGES = b"display pages of the integration\n"
 
@@ -63,7 +64,14 @@ INIT_SCRIPT = f"""#!/bin/sh
 DEFAULT_AGENT_DIR="{AGENT_DIR}"
 S="$STATION_STATE"
 echo "$1" >> "$S/init.log"
-load() {{ cp "$STATION_ROOT$DEFAULT_AGENT_DIR/config.json" "$S/agent.loaded"; }}
+load() {{
+    cp "$STATION_ROOT$DEFAULT_AGENT_DIR/config.json" "$S/agent.loaded" || return 1
+    if [ -f "$STATION_ROOT$DEFAULT_AGENT_DIR/c300x-agent-native" ]; then
+        cat "$STATION_ROOT$DEFAULT_AGENT_DIR/c300x-agent-native" > "$S/agent.version"
+    else
+        echo "3.0.0" > "$S/agent.version"
+    fi
+}}
 case "$1" in
     stop) rm -f "$S/agent.loaded" ;;
     start) [ -f "$S/agent.loaded" ] || load ;;
@@ -100,7 +108,7 @@ def bundle(root: Path) -> Path:
     component = root / "bticino_c300x"
     agent = component / "device_agent"
     files = {
-        "armhf/c300x-agent-native": "agent binary\n",
+        "armhf/c300x-agent-native": f"{CURRENT_VERSION}\n",
         "init/c300x-native-agent": INIT_SCRIPT,
         "scripts/qml_patch.sh": QML_PATCH,
         "scripts/remove_agent.sh": "#!/bin/sh\nexit 1\n",
@@ -114,6 +122,8 @@ def bundle(root: Path) -> Path:
         path.write_text(text, encoding="utf-8")
     binary = (agent / "armhf/c300x-agent-native").read_bytes()
     (agent / "bundle.json").write_text(json.dumps({
+        "agent_version": CURRENT_VERSION, "api_version": "2",
+        "bundle_hash": "sha256:" + hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
         "c100x_compatible": True,
         "files": [{"path": "device_agent/armhf/c300x-agent-native",
                    "sha256": hashlib.sha256(binary).hexdigest()}],
@@ -147,6 +157,7 @@ class Station:
     root: Path
     state: Path
     ip: str
+    # The station id its agent stored when the station was built.
     device_id: str
     port: int = 8091
     accounts: dict[str, Account] = field(default_factory=dict)
@@ -154,6 +165,8 @@ class Station:
     commands: list[str] = field(default_factory=list)
     # The station is on, but its SSH port does not answer.
     ssh_down: bool = False
+    # The first usable interface found by a v3.0.0 agent without a pinned ID.
+    legacy_first_interface: str = "usb0"
 
     @property
     def profile(self) -> dict[str, Any]:
@@ -162,8 +175,13 @@ class Station:
     @classmethod
     def with_agent(cls, base: Path, firmware: str, *, ip: str = "192.0.2.10",
                    device_id: str = "c300x-0003504a1b2c", keys: tuple[str, str] = ("old-access", "old-maint"),
-                   port: int = 8091) -> Station:
-        """A station with a running agent that holds ``keys``."""
+                   port: int = 8091, wifi: str = "", legacy_identity: bool = False,
+                   current_bundle: Path | None = None) -> Station:
+        """A station with a running agent that holds ``keys`` and stored ``device_id``.
+
+        ``wifi`` is the address of its Wi-Fi interface, which a new agent
+        names the station after; by default the one ``device_id`` carries.
+        """
 
         station = cls(firmware, base / f"station-{ip}", base / f"state-{ip}", ip, device_id, port)
         station.root.mkdir(parents=True)
@@ -176,9 +194,10 @@ class Station:
             "/home/bticino/sp/dbfiles_ws.xml",
             f"<root>\n<webserver_type>{model}</webserver_type>\n<ver_webserver>{version}</ver_webserver>\n</root>\n",
         )
-        # The station's own network facts, which name it (station_identity.py).
+        # Only wlan0 identifies hardware; Ethernet/USB may carry a shared label.
         digits = device_id.removeprefix("c300x-")
         station.write("/sys/class/net/eth0/address", ":".join(digits[i:i + 2] for i in range(0, 12, 2)) + "\n")
+        station.write("/sys/class/net/wlan0/address", (wifi or station.read("/sys/class/net/eth0/address")).strip() + "\n")
         station.write("/sys/class/net/lo/address", "00:00:00:00:00:00\n")
         station.write("/proc/sys/kernel/hostname", "BTicino\n")
         for name in station.profile["files"]:
@@ -189,9 +208,22 @@ class Station:
         station.write("/etc/init.d/c300x-native-agent", init, mode=0o700)
         station.path("/etc/rc5.d").mkdir(parents=True)
         os.symlink(station.path("/etc/init.d/c300x-native-agent"), station.path("/etc/rc5.d/S40c300x-native-agent"))
-        station.write(f"{AGENT_DIR}/config.json", json.dumps(agent_config(*keys, port)), mode=0o600)
+        config = agent_config(*keys, port)
+        if legacy_identity:
+            station.write("/sys/class/net/usb0/address", station.read("/sys/class/net/eth0/address"))
+        else:
+            config["device"]["stationId"] = device_id
+        if current_bundle is not None:
+            agent = current_bundle / "device_agent"
+            station.write(f"{AGENT_DIR}/c300x-agent-native", (agent / "armhf/c300x-agent-native").read_bytes(),
+                          mode=0o755)
+            station.write(f"{AGENT_DIR}/bundle.json", (agent / "bundle.json").read_bytes())
+        station.write(f"{AGENT_DIR}/config.json", json.dumps(config), mode=0o600)
         station.run_init("start")
         return station
+
+    def read(self, name: str) -> str:
+        return self.path(name).read_text()
 
     def path(self, name: str) -> Path:
         return self.root / name.lstrip("/")
@@ -246,10 +278,13 @@ class Station:
         return config["api"]["token"], config["maintenance"]["adminToken"]
 
     def loaded(self) -> dict[str, Any] | None:
-        """The configuration the running agent loaded; None when no agent runs."""
+        """The configuration loaded at startup, without repairing an omitted installer write."""
 
         path = self.state / "agent.loaded"
-        return json.loads(path.read_text()) if path.exists() else None
+        if not path.exists():
+            return None
+        config: dict[str, Any] = json.loads(path.read_text())
+        return config
 
     def files(self) -> dict[str, Any]:
         """Every file and link below the root, for a comparison before and after."""
@@ -282,10 +317,14 @@ class Station:
         if config is None or reached[1] != config["listen"]["apiPort"]:
             return None
         token, admin = config["api"]["token"], config["maintenance"]["adminToken"]
+        # v3.0.0 derived its advertised/proven ID without writing the config.
+        station_id = config["device"].get("stationId") or (
+            "c300x-" + self.read(f"/sys/class/net/{self.legacy_first_interface}/address").strip().replace(":", "")
+        )
         if path == "/api/v1/identity/proof" and method == "POST":
             nonce = str((body or {}).get("nonce", ""))
-            return 200, {"ok": True, "id": self.device_id,
-                         "proof": identity_proof(token, self.device_id, *reached, nonce)}
+            return 200, {"ok": True, "id": station_id,
+                         "proof": identity_proof(token, station_id, *reached, nonce)}
         if path.startswith("/api/v1/maintenance/"):
             if headers.get(HEADER_MAINTENANCE_TOKEN) != admin:
                 return 403, {"error": "maintenance_unauthorized"}
@@ -296,13 +335,17 @@ class Station:
         if headers.get("Authorization") != f"Bearer {token}":
             return 401, {"error": "unauthorized"}
         if path == "/api/v1/capabilities":
+            version = (self.state / "agent.version").read_text().strip()
+            manifest = self.path(f"{AGENT_DIR}/bundle.json")
+            published = json.loads(manifest.read_text()) if manifest.is_file() else {}
             capabilities: dict[str, Any] = {"display_bridge": {"supported": True}}
             if self.profile["model"] == "C100X":
                 capabilities["c100x_display"] = {"confirmed": False}
             return 200, {
-                "api_version": "1",
-                "agent": {"version": "3.0.0", "implementation": "native"},
-                "device": {"id": self.device_id, "model": self.profile["model"],
+                "api_version": "2" if version == CURRENT_VERSION else "1",
+                "agent": {"version": version, "implementation": "native", "self_update_supported": True,
+                          "bundle_hash": published.get("bundle_hash", "")},
+                "device": {"id": station_id, "model": self.profile["model"],
                            "firmware": self.firmware.removeprefix("c100x-"),
                            "display_kind": self.profile["kind"]},
                 "capabilities": capabilities,
@@ -326,6 +369,7 @@ class Network:
     """Names, stations and every request that went out to them."""
 
     def __init__(self, monkeypatch: Any, component: Path, names: dict[str, str] | None = None) -> None:
+        self.component = component
         self.names = dict(names or {})
         self.stations: dict[str, Station] = {}
         self.requests: list[Request] = []
@@ -344,6 +388,7 @@ class Network:
 
         monkeypatch.setattr(requirements, "async_process_requirements", no_requirements)
         monkeypatch.setattr(device_installer, "COMPONENT_DIR", component)
+        monkeypatch.setattr(agent_update, "BUNDLE_MANIFEST", component / "device_agent" / "bundle.json")
         monkeypatch.setattr(socket, "getaddrinfo", self._getaddrinfo)
         monkeypatch.setitem(__import__("sys").modules, "asyncssh", _asyncssh(self))
 

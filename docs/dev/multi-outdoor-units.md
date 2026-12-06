@@ -47,7 +47,7 @@ not verified on a station yet.
 - Home Assistant devices:
   - station: identifiers `{(bticino_c300x, <station_id>)}`, connections
     `{(mac, <mac>)}` when `station_id` carries the MAC (`c300x-` and twelve
-    hex digits, as the agent builds it from the network interface);
+    hex digits, as the agent builds it from `wlan0`'s address);
   - outdoor unit: identifiers `{(bticino_c300x, "<station_id>:unit:<unit_id>")}`,
     `via_device` the station, model `Outdoor unit`.
 - Entity unique ids: station `"<station_id>_<key>"`, unit
@@ -161,16 +161,18 @@ the captures and from the vendor functions that send each value:
 | `2` | `ringing` | with the caller frame, while the ringtone plays |
 | `3` | `viewing` | a view without a ring |
 | `4` | `waiting` | about 2.5 s after `2` with the ringtone's end (`*7*59#8…`), or when the ringer is muted; the call still waits |
+| `5` | `calling` | the station placed a call itself (an intercom call) and waits for the answer |
 | `6` | `conversation` | the display, the app or Home Assistant answered (`*8*2#…`), also an on-demand view (`*8*2#5#…`) |
 | `7` | `answering_machine` | it took the unanswered call (`*8*67*<unit>##`) |
 | `8` | `greeting` | it plays the greeting (`*7*58#…` audio path) |
 | `9` | `recording` | it records the visitor; a saved message follows the end (`*8*96#1#0*##`) |
+| `12` | `playback` | it plays a stored message or a stream to an app (vendor log "Play multimedia file", "STREAM NETATMO: started") |
 
-Other codes (the vendor code also sends `10`, `11` and `12`) have no proven
-meaning: `state: null`, they change no call.
+Other codes (the vendor code also sends `10` and `11`, after alarm calls) have
+no proven meaning: `state: null`, they change no call.
 
 Home Assistant shows it as the station's `sensor` `station_call_state`
-(enum of the nine states, attribute `code`): seeded from `station_state` of
+(enum of the eleven states, attribute `code`): seeded from `station_state` of
 `GET /api/v1/calls`, then `station.call_state`. A code without a state, an
 agent restart (until the next answer or event) and a station that has not
 reported one read as unknown.
@@ -368,6 +370,7 @@ All carry the 3.0 envelope (`event_id`, `type`, `occurred_at`, `data`).
 | `call.view_started` | `call_id`, `unit` (a view frame `*8*1#5#4#<where>*…##` opened a view) |
 | `call.ended` | `call_id`, `unit`, `kind`, `reason` |
 | `station.call_state` | `code`, `state` (see Station call state; `null` for a code without a proven meaning), on every change |
+| `intercom.call` | `phase`, `direction`, `kind`, `requested_kind`, `peer`, `call_seq`, `answered`, `update`, and `reason` once ended: an intercom call between indoor units, never a call of this table's `call.*` events (native_agent/API.md, Intercom calls) |
 | `door.opened`, `door.closed` | `unit`, `where`, `raw`; on a change of the unit's door state. The first door frame of a unit also sends `outdoor_units.changed`. |
 | `doorbell.view_requested` | adds `call_id` and `unit` of the current call when it has a unit. A view frame (`*8*1#5#…`) also carries `shows`, what the display shows as the agent resolved that frame: `unit` (with `shows_unit`, the unit id), `camera`, or `unknown` |
 | `doorbell.media.closed` | adds `kind` (`ring` or `view`: whose media closed, see End of a call) and `call_id` of the live call it belongs to (the ring call, or the newest view; `null` when none is live). The visitor journal ends a visit, and the visitor image its capture, only on the close of its ring. |

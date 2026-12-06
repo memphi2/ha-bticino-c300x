@@ -189,6 +189,7 @@ class C300XCallRegistry:
         unit = valid_unit_id(data.get("unit"))
         known = self.calls.get(call_id)
         press_seq = valid_press_seq(data.get("press_seq"))
+        confirmed = data.get("media_unit_confirmed") is True
         previous_press = known.press_seq if known is not None else None
         if (event_type in {"doorbell_pressed", "call_caller_identified"} and previous_press is not None
                 and (press_seq is None or press_seq < previous_press)):
@@ -201,13 +202,13 @@ class C300XCallRegistry:
                 return known
             if data.get("attribution") == "pending" or (press_seq is not None and attribution == "pending"):
                 unit = None
-            call = (replace(known, unit=unit, attribution=attribution, press_seq=press_seq)
+            call = (replace(known, unit=unit, attribution=attribution, press_seq=press_seq, media_unit_confirmed=False)
                     if known is not None else Call(call_id=call_id, kind="ring", state="ringing", unit=unit,
                                                   attribution=attribution, answered_by=None, end_reason=None,
                                                   press_seq=press_seq))
         elif event_type == "call_view_started":
             call = known or Call(call_id=call_id, kind="view", state="viewing", unit=unit,
-                                 attribution="caller_frame", answered_by=None, end_reason=None)
+                                 attribution="caller_frame", answered_by=None, end_reason=None, media_unit_confirmed=confirmed)
         elif known is None:
             return None
         elif event_type == "call_caller_identified":
@@ -221,7 +222,7 @@ class C300XCallRegistry:
                     return known if press_seq is not None else None
                 if press_seq is not None and known.attribution == "caller_frame" and attribution == "default_fallback":
                     return known
-            call = replace(known, unit=unit, attribution=attribution, press_seq=press_seq)
+            call = replace(known, unit=unit, attribution=attribution, press_seq=press_seq, media_unit_confirmed=confirmed)
         elif event_type == "call_answered":
             call = replace(known, state="answered",
                            answered_by=str(data.get("answered_by") or "") or None)
@@ -246,6 +247,20 @@ class C300XCallRegistry:
 
         ordered = list(call_ids)
         return min(ordered, key=lambda call_id: (rank(call_id), ordered.index(call_id)))
+
+    def update_media_match(self, data: dict[str, Any]) -> bool:
+        """A media-only push for the same entrance and press; never start or retarget a call."""
+        self.call_revision.event += 1
+        call = self.call(valid_call_id(data.get("call_id")))
+        confirmed = data.get("media_unit_confirmed")
+        seq = data.get("press_seq")
+        if (not call or call.state not in _LIVE or call.attribution != "caller_frame"
+                or not call.unit or call.unit != valid_unit_id(data.get("unit"))
+                or type(seq) is not int or seq != (call.press_seq if call.kind == "ring" else 0)
+                or type(confirmed) is not bool or confirmed == call.media_unit_confirmed):
+            return False
+        self.calls[call.call_id] = replace(call, media_unit_confirmed=confirmed)
+        return True
 
     def unit_ring(self, event_type: str, call: Call) -> str | None:
         """The unit whose doorbell event this call event fires, once per unit and press.

@@ -82,6 +82,7 @@ DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE = "device_core_qml_hook_required"
 # The core hook issue while an update or install owes display steps.
 DEVICE_DISPLAY_FOLLOWUP_TRANSLATION = "device_display_followup_pending"
 DEVICE_DISPLAY_UNSUPPORTED_ISSUE = "device_display_unsupported"
+DASHBOARD_TOUCH_REPAIR = "dashboard_touch_repair_required"
 DEVICE_QML_TRANSACTION_STUCK_ISSUE = "device_qml_transaction_stuck"
 DEVICE_USER_REQUIRED_ISSUE = "device_user_required"
 MEDIA_SETUP_REPAIR_REQUIRED_ISSUE = "media_setup_repair_required"
@@ -99,6 +100,7 @@ _MIGRATION_GUIDE_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0/
 ALL_REPAIR_ISSUES = frozenset(
     {
         INVALID_ACTION_MAP_ISSUE,
+        DASHBOARD_TOUCH_REPAIR,
         MISSING_ALARM_ENTITY_ISSUE,
         FRONTEND_CARD_SETUP_HINT_ISSUE,
         AGENT_CAPABILITY_MISMATCH_ISSUE,
@@ -186,6 +188,12 @@ def async_delete_repair_issue(
         domain=DOMAIN,
         issue_id=repair_issue_id(issue_type, entry_id),
     )
+
+
+@callback
+def async_create_touch_repair(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+    """Keep the recovery instructions across reloads until touch is configured again."""
+    _create_issue(hass, entry, DASHBOARD_TOUCH_REPAIR, severity=ir.IssueSeverity.WARNING, is_persistent=True)
 
 
 @callback

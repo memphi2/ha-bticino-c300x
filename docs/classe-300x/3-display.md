@@ -53,8 +53,10 @@ Turning the pages off, or removing the agent, restores every original file.
 
 ## Pages
 
-**Configure > Display > Display pages** lists the pages in display order.
-Pick one to change it; **Add a page** adds one of your own (up to seven).
+In **Configure > Display > Display pages**, the numbers show the order of
+the tile pages on the display. An unnumbered tile page is switched off or
+has no entities. Select a page to change it, or use **Add a page** to add
+one of your own (up to seven).
 
 | Page | Shows |
 | --- | --- |
@@ -239,7 +241,7 @@ at start with the buttons in place; the other pages are checked offline only.
   patch** switch on, the core hook Repair or an agent update tries the pages
   again; saving the display settings does not.
 - If the agent does not know the station's display, Repairs shows
-  **C300X display pages are not available on this station** and the display
+  **Display pages are not available** and the display
   stays as shipped.
 - If the station keeps restarting after an install or update, follow
   [Troubleshooting](4-troubleshooting.md#the-station-keeps-restarting-firmware-306).

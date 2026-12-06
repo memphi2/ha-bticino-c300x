@@ -22,10 +22,10 @@ _WHERE = re.compile(r"^[0-9][0-9#]{0,22}$")
 _CALL_ID = re.compile(r"^[0-9a-f]{8}-[0-9]{1,10}$")
 _CALL_STATES = frozenset({"ringing", "answered", "viewing", "ended"})
 _DOOR_STATES = frozenset({"open", "closed"})
-# The station's call states by name (bt_answering_machine's codes 0-4, 6-9).
+# The station's call states by name (bt_answering_machine's codes 0-9 and 12).
 STATION_CALL_STATES = (
-    "idle", "setup", "ringing", "viewing", "waiting",
-    "conversation", "answering_machine", "greeting", "recording",
+    "idle", "setup", "ringing", "viewing", "waiting", "calling",
+    "conversation", "answering_machine", "greeting", "recording", "playback",
 )
 
 
@@ -44,6 +44,12 @@ def valid_call_id(value: Any) -> str | None:
 def valid_press_seq(value: Any) -> int | None:
     """A ring press number, never a bool, string or the view counter zero."""
     return value if type(value) is int and 0 < value <= 0xFFFFFFFF else None
+
+
+def valid_intercom_call_id(value: Any) -> str | None:
+    """The boot id plus the positive, canonical native intercom sequence."""
+    ident = valid_call_id(value)
+    return ident if ident and ident[9] != "0" and int(ident[9:]) <= 0xFFFFFFFF else None
 
 
 def _text(value: Any, limit: int = 64) -> str:
@@ -122,6 +128,7 @@ def normalize_call(item: Any) -> Call | None:
         can_hangup=item.get("can_hangup") is True,
         press_seq=valid_press_seq(item.get("press_seq")),
         display_other=display_other if isinstance(display_other := item.get("display_other"), bool) else None,
+        media_unit_confirmed=item.get("media_unit_confirmed") is True,
     )
 
 

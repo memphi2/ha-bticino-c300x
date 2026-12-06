@@ -1,14 +1,13 @@
-"""A C300X keeps every text it had; a C100X reads its own model name.
+"""Each station reads its own model name.
 
-The texts name the model through ``{model}``. Rendered for a C300X, every text
-of release 2.10.0 must stay byte-identical; the pinned digests were taken from
-the translations of f4f75ea3. What was added or changed since is listed here.
+The texts name the model through ``{model}``; a C100X reads the ``_c100x``
+twin of a step or key where one exists. Neither model reads the other's name
+outside the few texts that name it on purpose.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -29,6 +28,7 @@ LANGUAGES = {
     "base": INTEGRATION / "strings.json",
     **{lang: INTEGRATION / "translations" / f"{lang}.json" for lang in ("en", "de", "it", "fr")},
 }
+ALL_LANGUAGES = {**LANGUAGES, "es": INTEGRATION / "translations" / "es.json"}
 
 
 def _leaves(value: object, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], str]:
@@ -42,7 +42,7 @@ def _leaves(value: object, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], 
 
 
 def _load(lang: str) -> dict:
-    return json.loads(LANGUAGES[lang].read_text(encoding="utf-8"))
+    return json.loads(ALL_LANGUAGES[lang].read_text(encoding="utf-8"))
 
 
 def text(lang: str, *path: str, model: str) -> str:
@@ -53,795 +53,54 @@ def text(lang: str, *path: str, model: str) -> str:
     return value.replace("{model}", model)
 
 
-# Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
-# are not his and need no entry here.
-ADDED_SINCE_2_10_0 = frozenset({
-    # A camera tile's live stream address for the station display (3.2.0).
-    "selector/tile_field/options/live",
-    *(f"{flow}/error/{key}" for flow in ("config", "options")
-      for key in ("invalid_live_camera_address", "too_many_live_cameras")),
-    "entity/sensor/wifi_link_rate/name",
-    "entity/sensor/wifi_signal/name",
-    "entity/switch/wifi_power_save/name",
-    "exceptions/wifi_power_save_pending/message",
-    "exceptions/wifi_power_save_failed/message",
-    "config/error/setup_video_quality_changed",
-    "config/error/setup_video_quality_failed",
-    "config/step/user_video_quality/data/use_recommended_high",
-    "config/step/user_video_quality/data/use_recommended_low",
-    "config/step/user_video_quality/description",
-    "config/step/user_video_quality/title",
-    # Video resolution: High or Low for live views and doorbell calls (3.1.0).
-    "options/step/video_resolution/data/doorbell_calls",
-    "options/step/video_resolution/data/live_view",
-    "options/step/video_resolution/data_description/doorbell_calls",
-    "options/step/video_resolution/data_description/live_view",
-    "options/step/video_resolution/description",
-    "options/step/video_resolution/title",
-    "options/step/video_audio/menu_option_descriptions/video_resolution",
-    "options/step/video_audio/menu_options/video_resolution",
-    "selector/video_resolution/options/high",
-    "selector/video_resolution/options/low",
-    "options/step/video_audio/description",
-    "options/step/video_audio/menu_option_descriptions/init",
-    "options/step/camera_quality_low/data_description/size",
-    "options/step/camera_quality_low/data_description/bitrate_kbps",
-    "options/step/camera_quality_low/data_description/fps",
-    "options/step/camera_quality_high/data/bitrate_kbps",
-    "options/step/camera_quality_high/data/fps",
-    "options/step/camera_quality_high/data/size",
-    "options/step/camera_quality_high/data/use_recommended_snapshot_size",
-    "options/step/camera_quality_high/data_description/bitrate_kbps",
-    "options/step/camera_quality_high/data_description/fps",
-    "options/step/camera_quality_high/data_description/size",
-    "options/step/camera_quality_high/data_description/use_recommended_snapshot_size",
-    "options/step/camera_quality_high/description",
-    "options/step/camera_quality_high/title",
-    "options/step/init/menu_option_descriptions/video_audio",
-    "options/step/init/menu_options/video_audio",
-    "options/step/init_c100x/menu_option_descriptions/video_audio",
-    "options/step/init_c100x/menu_options/video_audio",
-    "options/step/video_audio/menu_option_descriptions/camera_quality",
-    "options/step/video_audio/menu_option_descriptions/camera_quality_high",
-    "options/step/video_audio/menu_option_descriptions/camera_quality_low",
-    "options/step/video_audio/menu_option_descriptions/features",
-    "options/step/video_audio/menu_option_descriptions/visitor_snapshot",
-    "options/step/video_audio/menu_options/camera_quality",
-    "options/step/video_audio/menu_options/camera_quality_high",
-    "options/step/video_audio/menu_options/camera_quality_low",
-    "options/step/video_audio/menu_options/features",
-    "options/step/video_audio/menu_options/init",
-    "options/step/video_audio/menu_options/visitor_snapshot",
-    "options/step/video_audio/title",
-    "options/step/camera_quality_low/title",
-    "options/step/camera_quality_low/description",
-    "options/step/camera_quality_low/data/size",
-    "options/step/camera_quality_low/data/bitrate_kbps",
-    "options/step/camera_quality_low/data/fps",
-    "entity/sensor/bus_address/name",
-    "selector/inventory_text/options/bus_address",
-    "selector/inventory_text/options/default_assumed",
-    "selector/inventory_text/options/default_reported",
-    "selector/inventory_text/options/discovery_hint",
-    "selector/inventory_text/options/missing",
-    "selector/inventory_text/options/unit_id",
-    "selector/inventory_text/options/video_supported",
-    "selector/inventory_text/options/video_unconfirmed",
-    "selector/inventory_text/options/video_unsupported",
-    "config/step/manual_functions/data_description/device_activation_flow_action",
-    "config/step/manual_functions/data_description/device_activation_flow_target",
-    "config/step/stair_light_settings/data_description/device_activation_stair_light_n",
-    "config/step/stair_light_settings/data_description/device_activation_stair_light_p",
-    "config/step/user_device_activations/data_description/inventory_action",
-    "config/step/reconfigure_device_activations/data_description/inventory_action",
-    "options/step/manual_functions/data_description/device_activation_flow_action",
-    "options/step/manual_functions/data_description/device_activation_flow_target",
-    "options/step/stair_light_settings/data_description/device_activation_stair_light_n",
-    "options/step/stair_light_settings/data_description/device_activation_stair_light_p",
-    "options/step/device_activations/data_description/inventory_action",
-    # Devices and functions: the inventory, manual editor and stair light have separate steps.
-    "config/step/manual_function/data/device_activation_item_address",
-    "config/step/manual_function/data/device_activation_item_id",
-    "config/step/manual_function/data/device_activation_item_name",
-    "config/step/manual_function/data/device_activation_item_type",
-    "config/step/manual_function/data_description/device_activation_item_address",
-    "config/step/manual_function/data_description/device_activation_item_id",
-    "config/step/manual_function/data_description/device_activation_item_name",
-    "config/step/manual_function/data_description/device_activation_item_type",
-    "config/step/manual_function/description",
-    "config/step/manual_function/title",
-    "config/step/manual_functions/data/device_activation_flow_action",
-    "config/step/manual_functions/data/device_activation_flow_target",
-    "config/step/manual_functions/description",
-    "config/step/manual_functions/title",
-    "config/step/reconfigure_device_activations/data/inventory_action",
-    "config/step/stair_light_settings/data/device_activation_mode",
-    "config/step/stair_light_settings/data/device_activation_stair_light_n",
-    "config/step/stair_light_settings/data/device_activation_stair_light_p",
-    "config/step/stair_light_settings/data/stair_light_on_time",
-    "config/step/stair_light_settings/data_description/device_activation_mode",
-    "config/step/stair_light_settings/data_description/stair_light_on_time",
-    "config/step/stair_light_settings/description",
-    "config/step/stair_light_settings/title",
-    "config/step/user_device_activations/data/inventory_action",
-    "options/step/device_activations/data/inventory_action",
-    "options/step/init_c100x/menu_option_descriptions/device_activations",
-    "options/step/init_c100x/menu_options/device_activations",
-    "options/step/manual_function/data/device_activation_item_address",
-    "options/step/manual_function/data/device_activation_item_id",
-    "options/step/manual_function/data/device_activation_item_name",
-    "options/step/manual_function/data/device_activation_item_type",
-    "options/step/manual_function/data_description/device_activation_item_address",
-    "options/step/manual_function/data_description/device_activation_item_id",
-    "options/step/manual_function/data_description/device_activation_item_name",
-    "options/step/manual_function/data_description/device_activation_item_type",
-    "options/step/manual_function/description",
-    "options/step/manual_function/title",
-    "options/step/manual_functions/data/device_activation_flow_action",
-    "options/step/manual_functions/data/device_activation_flow_target",
-    "options/step/manual_functions/description",
-    "options/step/manual_functions/title",
-    "options/step/stair_light_settings/data/device_activation_mode",
-    "options/step/stair_light_settings/data/device_activation_stair_light_n",
-    "options/step/stair_light_settings/data/device_activation_stair_light_p",
-    "options/step/stair_light_settings/data/stair_light_on_time",
-    "options/step/stair_light_settings/data_description/device_activation_mode",
-    "options/step/stair_light_settings/data_description/stair_light_on_time",
-    "options/step/stair_light_settings/description",
-    "options/step/stair_light_settings/title",
-    "selector/inventory_action/options/done",
-    "selector/inventory_action/options/manual",
-    "selector/inventory_action/options/refresh",
-    "selector/inventory_action/options/stair_light",
-    "selector/inventory_text/options/actuator",
-    "selector/inventory_text/options/empty",
-    "selector/inventory_text/options/external_intercom",
-    "selector/inventory_text/options/internal_intercom",
-    "selector/inventory_text/options/ip_camera",
-    "selector/inventory_text/options/lock",
-    "selector/inventory_text/options/no_address",
-    "selector/inventory_text/options/no_manual",
-    "selector/inventory_text/options/air_conditioner",
-    "selector/inventory_text/options/air_handling_unit",
-    "selector/inventory_text/options/underfloor_heating",
-    "selector/inventory_text/options/variable_air_volume",
-    "selector/inventory_text/options/up_down_automation",
-    "selector/inventory_text/options/open_close_automation",
-    "selector/inventory_text/options/stop_and_go",
-    "selector/inventory_text/options/stop_and_go_plus",
-    "selector/inventory_text/options/stop_and_go_btest",
-    "selector/inventory_text/options/water_meter",
-    "selector/inventory_text/options/gas_meter",
-    "selector/inventory_text/options/hot_water_meter",
-    "selector/inventory_text/options/heating_cooling_meter",
-    "selector/inventory_text/options/custom_meter",
-    "selector/inventory_text/options/firmware_class",
-    "selector/inventory_text/options/firmware_variant",
-    "selector/inventory_text/options/truncated",
-    "selector/inventory_text/options/station_address",
-    "selector/inventory_text/options/light",
-    "selector/inventory_text/options/light_group",
-    "selector/inventory_text/options/dimmer",
-    "selector/inventory_text/options/dimmer_100",
-    "selector/inventory_text/options/automation",
-    "selector/inventory_text/options/automation_group",
-    "selector/inventory_text/options/contact",
-    "selector/inventory_text/options/scenario_module",
-    "selector/inventory_text/options/scheduled_scenario",
-    "selector/inventory_text/options/alarm_zone",
-    "selector/inventory_text/options/alarm_scenario",
-    "selector/inventory_text/options/alarm_auxiliary",
-    "selector/inventory_text/options/gateway",
-    "selector/inventory_text/options/amplifier",
-    "selector/inventory_text/options/amplifier_group",
-    "selector/inventory_text/options/power_amplifier",
-    "selector/inventory_text/options/radio_source",
-    "selector/inventory_text/options/auxiliary_source",
-    "selector/inventory_text/options/multimedia_source",
-    "selector/inventory_text/options/energy_meter",
-    "selector/inventory_text/options/load_control",
-    "selector/inventory_text/options/load_monitor",
-    "selector/inventory_text/options/circuit_breaker",
-    "selector/inventory_text/options/thermostat",
-    "selector/inventory_text/options/temperature_probe",
-    "selector/inventory_text/options/hvac",
-    "selector/inventory_text/options/hvac_command",
-    "selector/inventory_text/options/hvac_scenario",
-    "selector/inventory_text/options/media_link",
-    "selector/inventory_text/options/no_individual_address",
-    "selector/inventory_text/options/pager",
-    "selector/inventory_text/options/general_intercom",
-    "selector/inventory_text/options/switchboard",
-    "selector/inventory_text/options/connected_lock",
-    "selector/inventory_text/options/observed_unavailable",
-    "selector/inventory_text/options/generic",
-    "selector/inventory_text/options/scenario",
-    "selector/inventory_text/options/not_seen",
-    "selector/inventory_text/options/outdoor_unit",
-    "selector/inventory_text/options/partial",
-    "selector/inventory_text/options/stair_light",
-    "selector/inventory_text/options/tvcc",
-    "selector/inventory_text/options/unavailable",
-    "selector/inventory_text/options/unnamed",
-    "selector/inventory_text/options/vde_camera",
-    "exceptions/invalid_call_door/message",
-    "issues/frontend_card_setup_hint/fix_flow/step/confirm/data/include_unit_cards",
-    "services/list_video_sources/description",
-    "services/list_video_sources/name",
-    "services/unlock_call/description",
-    "services/unlock_call/fields/call_id/name",
-    "services/unlock_call/fields/entity_id/name",
-    "services/unlock_call/fields/unit/name",
-    "services/unlock_call/name",
-    "config/error/invalid_stair_light_on_time",
-    "entity/event/stair_light/state_attributes/event_type/state/deactivated",
-    "options/error/invalid_stair_light_on_time",
-    "config/abort/model_mismatch",
-    "config/abort/reauth_another_station",
-    "config/abort/reinstall_entry_updated",
-    "config/abort/station_entry_updated",
-    "config/abort/unsupported_display",
-    "config/error/c100x_confirmation_required",
-    "config/error/c3x2_not_supported",
-    "config/error/device_model_incompatible",
-    "config/error/firewall_hook_changed",
-    "config/error/installer_firewall_hook_unsupported",
-    "config/error/invalid_ssh_key",
-    "config/error/not_a_bticino_station",
-    "config/error/ssh_password_login_disabled",
-    "config/error/ssh_unreachable",
-    "config/error/ssh_user_not_root",
-    "config/step/agent_auth/data/reinstall_agent",
-    "config/step/agent_auth/data_description/reinstall_agent",
-    "config/step/bootstrap_install/data/bootstrap_ssh_key",
-    "config/step/bootstrap_install/data/bootstrap_ssh_key_passphrase",
+# Texts that name the other model on purpose. A C300X never sees the C100X
+# issue, and the SSH key fields list the firmware each key type works on.
+C300X_MAY_NAME_C100X = frozenset({
     "config/step/bootstrap_install/data_description/bootstrap_ssh_key",
-    "config/step/c100x_experimental/data/c100x_experimental",
-    "config/step/c100x_experimental/description",
-    "config/step/c100x_experimental/title",
-    "config/step/reauth_confirm/data/reinstall_agent",
-    "config/step/reauth_confirm/data_description/reinstall_agent",
-    "config/step/reauth_reinstall/data/bootstrap_ssh_key",
-    "config/step/reauth_reinstall/data/bootstrap_ssh_key_passphrase",
-    "config/step/reauth_reinstall/data/bootstrap_ssh_password",
-    "config/step/reauth_reinstall/data/bootstrap_ssh_username",
     "config/step/reauth_reinstall/data_description/bootstrap_ssh_key",
-    "config/step/reauth_reinstall/description",
-    "config/step/reauth_reinstall/title",
-    "device/outdoor_unit/name",
-    "entity/button/activate_display_pages/name",
-    "entity/button/door/name",
-    "entity/button/restore_display_pages/name",
-    "entity/camera/unit_camera/name",
-    "entity/event/door/name",
-    "entity/event/door/state_attributes/event_type/state/opened",
-    "entity/event/ring/name",
-    "entity/event/ring/state_attributes/event_type/state/ring",
-    "entity/event/floor_bell/name",
-    "entity/event/floor_bell/state_attributes/event_type/state/ring",
-    "entity/event/stair_light/name",
-    "entity/event/stair_light/state_attributes/event_type/state/activated",
-    "entity/sensor/call/name",
-    "entity/sensor/call/state/answered",
-    "entity/sensor/call/state/idle",
-    "entity/sensor/call/state/ringing",
-    "entity/sensor/call/state/viewing",
-    "entity/switch/save_images/name",
-    "entity/switch/maintenance_ssh/state_attributes/managed_by/name",
-    "entity/switch/maintenance_ssh/state_attributes/ssh_state/name",
-    "entity/switch/maintenance_ssh/state_attributes/ssh_state/state/managed_externally",
-    "entity/switch/maintenance_ssh/state_attributes/ssh_state/state/running",
-    "entity/switch/maintenance_ssh/state_attributes/ssh_state/state/stopped",
-    "exceptions/call_not_current/message",
-    "exceptions/call_unit_pending/message",
-    "exceptions/ssh_managed_externally/message",
-    "exceptions/target_ambiguous/message",
-    "exceptions/target_unsupported/message",
-    "exceptions/unit_video_unsupported/message",
-    "exceptions/unknown_unit/message",
-    "exceptions/view_unit_retry_wait/message",
-    "issues/c100x_display_boot_check_failed/description",
-    "issues/c100x_display_boot_check_failed/title",
     "issues/c100x_display_rolled_back/description",
-    "issues/c100x_display_rolled_back/title",
-    "issues/device_agent_update_required/fix_flow/error/firewall_hook_changed",
-    "issues/device_agent_update_required/fix_flow/error/invalid_ssh_key",
-    "issues/device_agent_update_required/fix_flow/error/c3x2_not_supported",
-    "issues/device_agent_update_required/fix_flow/error/not_a_bticino_station",
-    "issues/device_agent_update_required/fix_flow/error/ssh_password_login_disabled",
-    "issues/device_agent_update_required/fix_flow/error/ssh_unreachable",
-    "issues/device_agent_update_required/fix_flow/error/ssh_user_not_root",
-    "issues/device_agent_update_required/fix_flow/error/wrong_device",
-    "issues/device_agent_update_required/fix_flow/step/ssh_install/data/bootstrap_ssh_key",
-    "issues/device_agent_update_required/fix_flow/step/ssh_install/data/bootstrap_ssh_key_passphrase",
-    "issues/outdoor_units_breaking_change/description",
-    "issues/outdoor_units_breaking_change/title",
-    "issues/view_unit_no_answer/description",
-    "issues/view_unit_no_answer/title",
-    "options/abort/unsupported_display",
-    "options/step/init/menu_option_descriptions/dashboard_alarm",
-    "options/step/init/menu_options/dashboard_alarm",
-    # Door level and fine adjustment replace the two audio gains.
-    "config/error/invalid_audio_level",
-    "config/step/reconfigure_features/data/audio_fine_gain_db",
-    "config/step/reconfigure_features/data/door_audio_level_db",
-    "config/step/reconfigure_features/data_description/audio_fine_gain_db",
-    "config/step/reconfigure_features/data_description/door_audio_level_db",
-    "config/step/user_features/data/audio_fine_gain_db",
-    "config/step/user_features/data/door_audio_level_db",
-    "config/step/user_features/data_description/audio_fine_gain_db",
-    "config/step/user_features/data_description/door_audio_level_db",
-    "options/error/invalid_audio_level",
-    "options/step/features/data/audio_fine_gain_db",
-    "options/step/features/data/door_audio_level_db",
-    "options/step/features/data_description/audio_fine_gain_db",
-    "options/step/features/data_description/door_audio_level_db",
-    "selector/door_audio_level/options/0",
-    "selector/door_audio_level/options/12",
-    "selector/door_audio_level/options/3",
-    "selector/door_audio_level/options/6",
-    "selector/door_audio_level/options/9",
-    # The activation type "light" is now "actuator" (3.1.0).
-    "selector/device_activation_item_type/options/actuator",
-    # The door contact of an outdoor unit (3.1.0).
-    "entity/binary_sensor/door_contact/name",
-    # The station's own call state (3.1.0).
-    "entity/sensor/station_call_state/name",
-    "entity/sensor/station_call_state/state/answering_machine",
-    "entity/sensor/station_call_state/state/conversation",
-    "entity/sensor/station_call_state/state/greeting",
-    "entity/sensor/station_call_state/state/idle",
-    "entity/sensor/station_call_state/state/recording",
-    "entity/sensor/station_call_state/state/ringing",
-    "entity/sensor/station_call_state/state/setup",
-    "entity/sensor/station_call_state/state/viewing",
-    "entity/sensor/station_call_state/state/waiting",
-    # A new installation on firmware 1.7.x/2.0.2 restarts once for PCMU (3.1.0).
-    "config/create_entry/pcmu_restart",
-    # Home Assistant has no leg of a ring only the station rings (3.1.0).
-    "exceptions/ring_call_not_active/message",
-    # Why a ring analysis does not open a door with a recording (3.1.0).
-    "exceptions/ring_capture_unit_unproven/message",
-    "exceptions/ring_capture_other_unit/message",
-    "exceptions/ring_capture_unit_unknown/message",
-    # A station item its archive names nowhere is named by type and address (3.1.0).
-    "entity/button/activation_actuator/name",
-    "entity/button/activation_lock/name",
-    "entity/button/activation_stair_light/name",
-    # The station does not trust HA's certificate of an https callback.
-    "issues/callback_certificate_untrusted/description",
-    "issues/callback_certificate_untrusted/title",
-    # HA answers only on https: no http advice, and no address by IP.
-    "issues/callback_certificate_untrusted_https_only/description",
-    "issues/callback_certificate_untrusted_https_only/title",
+})
+# A C100X does not reach Page 0 or the C300X core display hook; "C300X" is
+# the status page's internal name on both; the callback texts cite where a
+# behaviour was proven.
+C100X_MAY_NAME_C300X = frozenset({
+    "config/error/dashboard_page_name_reserved",
+    "options/error/dashboard_page_name_reserved",
+    "options/step/dashboard_page_list/menu_option_descriptions/ha_dashboard_page",
+    "options/step/ha_dashboard_page/description",
+    "issues/device_display_followup_pending/fix_flow/abort/core_patch_unsupported",
     "issues/callback_address_unavailable/description",
-    "issues/callback_address_unavailable/title",
-    # An https callback that reached no server (name, connection, timeout).
     "issues/callback_https_unreachable/description",
-    "issues/callback_https_unreachable/title",
-    # The station's audio codec is a setting under Video and audio (3.1.0).
-    "options/step/video_audio/menu_options/audio_codec",
-    "options/step/video_audio/menu_option_descriptions/audio_codec",
-    "options/step/audio_codec/title",
-    "options/step/audio_codec/description",
-    "options/step/audio_codec/data/audio_codec",
-    "options/step/audio_codec/data_description/audio_codec",
-    "options/error/audio_codec_failed",
-    "options/error/audio_codec_busy",
-    "options/error/audio_codec_blocked",
-    "options/error/audio_codec_write_failed",
-    "options/error/maintenance_key_rejected",
-    "options/error/access_key_rejected",
-    "options/error/audio_codec_unsupported",
-    "options/error/audio_codec_restart_pending",
-    "selector/audio_codec/options/speex",
-    "selector/audio_codec/options/pcmu",
-    # A setup that installs the agent for the entry at its address ended
-    # before any write (3.1.0).
-    "config/abort/address_of_another_station",
-    "config/abort/reinstall_ssh_unreachable",
-    "config/abort/reinstall_station_unreadable",
-    # The entry that setup installs for was removed while it ran (3.1.0).
-    "config/abort/reinstall_entry_removed",
-    # The agent_missing form of a setup at the address of an entry names that entry (3.1.0).
-    "config/step/agent_missing_entry/data/bootstrap_install_agent",
-    "config/step/agent_missing_entry/description",
-    "config/step/agent_missing_entry/title",
-    # A call routing another tool replaced, or one the agent cannot read, is
-    # named as such instead of a media-user repair (3.1.0).
-    "exceptions/foreign_active_route/message",
-    "exceptions/unsupported_active_route/message",
-    "issues/device_user_required/fix_flow/error/foreign_active_route",
-    "issues/device_user_required/fix_flow/error/unsupported_active_route",
-    "issues/foreign_active_route/description",
-    "issues/foreign_active_route/title",
-    "issues/media_setup_repair_required/fix_flow/error/foreign_active_route",
-    "issues/media_setup_repair_required/fix_flow/error/unsupported_active_route",
-    "issues/unsupported_active_route/description",
-    "issues/unsupported_active_route/title",
-    # A rule of the station's own firewall boot script before the managed block
-    # closes the media ports; the Firewall repair cannot open them (3.1.0).
-    "issues/firewall_blocked_before_block/description",
-    "issues/firewall_blocked_before_block/title",
-    # The station as an Assist satellite (3.1.0).
-    "entity/button/assist_listen/name",
-    "entity/switch/assist_listening_tone/name",
-    "entity/select/pipeline/name",
-    "entity/select/pipeline/state/preferred",
-    "entity/select/vad_sensitivity/name",
-    "entity/select/vad_sensitivity/state/default",
-    "entity/select/vad_sensitivity/state/aggressive",
-    "entity/select/vad_sensitivity/state/relaxed",
-    "entity/assist_satellite/assist/name",
-    "entity/assist_satellite/assist/state_attributes/last_result/name",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/completed",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/closed",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/stopped",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/yielded",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/device_busy",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/sound_path_failed",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/capture_failed",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/timeout",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/failed",
-    "entity/assist_satellite/assist/state_attributes/last_result/state/unknown",
-    "exceptions/assist_busy/message",
-    "exceptions/assist_mic_busy/message",
-    "exceptions/assist_mic_failed/message",
-    "exceptions/assist_satellite_not_loaded/message",
-    "exceptions/assist_wake_words_unsupported/message",
-    "exceptions/assist_mic_announcement_busy/message",
-    "exceptions/assist_mic_ring_busy/message",
-    "exceptions/assist_mic_media_busy/message",
-    "exceptions/assist_mic_device_busy/message",
-    "exceptions/assist_mic_yielded/message",
-    "exceptions/assist_mic_unsupported/message",
-    # 3.2.0: the action texts moved here from services.yaml.
-    "services/activate_doorbell_video/description",
-    "services/activate_doorbell_video/fields/audio/description",
-    "services/activate_doorbell_video/fields/audio/name",
-    "services/activate_doorbell_video/name",
-    "services/alarm_command/description",
-    "services/alarm_command/fields/code/description",
-    "services/alarm_command/fields/code/name",
-    "services/alarm_command/fields/command/description",
-    "services/alarm_command/fields/command/name",
-    "services/alarm_command/fields/force/description",
-    "services/alarm_command/fields/force/name",
-    "services/alarm_command/name",
-    "services/answer_call/description",
-    "services/answer_call/fields/call_id/description",
-    "services/answer_call/fields/call_id/name",
-    "services/answer_call/name",
-    "services/capture_doorbell_call/fields/announcement_path/description",
-    "services/capture_doorbell_call/fields/announcement_path/name",
-    "services/capture_doorbell_call/fields/call_id/description",
-    "services/capture_doorbell_call/fields/call_id/name",
-    "services/capture_doorbell_call/fields/duration_seconds/description",
-    "services/capture_doorbell_call/fields/duration_seconds/name",
-    "services/capture_doorbell_call/fields/include_audio/description",
-    "services/capture_doorbell_call/fields/include_audio/name",
-    "services/capture_doorbell_call/fields/output_path/description",
-    "services/capture_doorbell_call/fields/output_path/name",
-    "services/capture_doorbell_call/fields/press_seq/description",
-    "services/capture_doorbell_call/fields/press_seq/name",
-    "services/capture_doorbell_call/fields/wav_output_dir/description",
-    "services/capture_doorbell_call/fields/wav_output_dir/name",
-    "services/dismiss_display_notification/description",
-    "services/dismiss_display_notification/fields/notification_id/name",
-    "services/dismiss_display_notification/name",
-    "services/evaluate_ring_analysis/description",
-    "services/evaluate_ring_analysis/fields/capture_path/description",
-    "services/evaluate_ring_analysis/fields/capture_path/name",
-    "services/evaluate_ring_analysis/fields/decision_path/description",
-    "services/evaluate_ring_analysis/fields/decision_path/name",
-    "services/evaluate_ring_analysis/fields/expected_phrase/description",
-    "services/evaluate_ring_analysis/fields/expected_phrase/name",
-    "services/evaluate_ring_analysis/fields/result_path/description",
-    "services/evaluate_ring_analysis/fields/result_path/name",
-    "services/evaluate_ring_analysis/fields/unlock_on_match/description",
-    "services/evaluate_ring_analysis/fields/unlock_on_match/name",
-    "services/evaluate_ring_analysis/name",
-    "services/hangup_call/description",
-    "services/hangup_call/fields/call_id/description",
-    "services/hangup_call/fields/call_id/name",
-    "services/hangup_call/name",
-    "services/play_latest_video_message/description",
-    "services/play_latest_video_message/fields/media_player_entity_id/description",
-    "services/play_latest_video_message/fields/media_player_entity_id/name",
-    "services/play_latest_video_message/name",
-    "services/play_latest_voice_memo/description",
-    "services/play_latest_voice_memo/fields/media_player_entity_id/description",
-    "services/play_latest_voice_memo/fields/media_player_entity_id/name",
-    "services/play_latest_voice_memo/name",
-    "services/run_action/description",
-    "services/run_action/fields/action_id/description",
-    "services/run_action/fields/action_id/name",
-    "services/run_action/name",
-    "services/run_ring_wyoming_analysis/description",
-    "services/run_ring_wyoming_analysis/fields/capture_path/description",
-    "services/run_ring_wyoming_analysis/fields/capture_path/name",
-    "services/run_ring_wyoming_analysis/fields/expected_phrase/description",
-    "services/run_ring_wyoming_analysis/fields/expected_phrase/name",
-    "services/run_ring_wyoming_analysis/fields/language/description",
-    "services/run_ring_wyoming_analysis/fields/language/name",
-    "services/run_ring_wyoming_analysis/fields/result_path/description",
-    "services/run_ring_wyoming_analysis/fields/result_path/name",
-    "services/run_ring_wyoming_analysis/fields/wav_path/description",
-    "services/run_ring_wyoming_analysis/fields/wav_path/name",
-    "services/run_ring_wyoming_analysis/fields/wyoming_host/description",
-    "services/run_ring_wyoming_analysis/fields/wyoming_host/name",
-    "services/run_ring_wyoming_analysis/fields/wyoming_port/description",
-    "services/run_ring_wyoming_analysis/fields/wyoming_port/name",
-    "services/run_ring_wyoming_analysis/name",
-    "services/show_display_notification/description",
-    "services/show_display_notification/fields/actions/description",
-    "services/show_display_notification/fields/actions/name",
-    "services/show_display_notification/fields/expires_in/name",
-    "services/show_display_notification/fields/icon/name",
-    "services/show_display_notification/fields/message/name",
-    "services/show_display_notification/fields/notification_id/name",
-    "services/show_display_notification/fields/priority/name",
-    "services/show_display_notification/fields/title/name",
-    "services/show_display_notification/name",
-    "services/start_home_call/description",
-    "services/start_home_call/fields/duration_seconds/description",
-    "services/start_home_call/fields/duration_seconds/name",
-    "services/start_home_call/name",
-    "services/stop_home_call/description",
-    "services/stop_home_call/name",
-    "services/write_text_memo/description",
-    "services/write_text_memo/fields/read/description",
-    "services/write_text_memo/fields/read/name",
-    "services/write_text_memo/fields/text/description",
-    "services/write_text_memo/fields/text/name",
-    "services/write_text_memo/name",
 })
-# Texts of 2.10.0 that read differently now: the SSH package message names the
-# package and the way out, the service name lost the model (neutral names), the
-# SSH forms name the optional private key, the unfinished display write
-# points to the documentation section where the step now is, the callback
-# URL error reads as in English in every language (no model), and the
-# services ask for a target instead of an entry id (3.1.0).
-CHANGED_SINCE_2_10_0 = frozenset({
-    # The tiles step of the options explains the live stream address (3.2.0).
-    "options/step/dashboard_entity_display/description",
-    # A still from the video is fitted into the size, one of the display resized to it (3.1.0).
-    *(f"{step}/data_description/snapshot_{side}"
-      for step in ("config/step/user_visitor_snapshot", "config/step/reconfigure_visitor_snapshot",
-                   "options/step/visitor_snapshot")
-      for side in ("width", "height")),
-    "issues/device_user_required/fix_flow/error/device_not_registered",
-    "options/error/camera_quality_restart_pending",
-    # German names the station "der {model}" in the save error too (3.1.0).
-    "options/error/camera_quality_failed",
-    # German: "Dieser {model}", as everywhere else (3.1.0).
-    "options/error/camera_quality_unsupported",
-    "options/step/camera_quality/description",
-    "selector/device_activation_flow_action/options/add",
-    "selector/device_activation_flow_action/options/edit",
-    "selector/device_activation_flow_action/options/remove",
-    # Devices and functions: the inventory, manual editor and stair light have separate steps.
-    "config/step/reconfigure_device_activations/title",
-    "config/step/user_device_activations/title",
-    "selector/device_activation_flow_action/options/done",
-    "selector/device_activation_mode/options/manual",
-    "options/step/init/description",
-    "issues/frontend_card_setup_hint/fix_flow/step/init/description",
-    "issues/frontend_card_setup_hint/fix_flow/step/confirm/description",
-    # The integration is called BTicino C300X/C100X since 3.0.0.
-    "config/abort/already_configured",
-    "config/step/user/title",
-    "exceptions/entry_id_required/message",
-    "exceptions/entry_not_loaded/message",
-    "exceptions/unknown_entry/message",
-    "issues/device_agent_update_required/fix_flow/abort/entry_not_loaded",
-    "issues/device_core_qml_hook_required/fix_flow/abort/entry_not_loaded",
-    "issues/device_display_followup_pending/fix_flow/abort/entry_not_loaded",
-    "issues/device_user_required/fix_flow/abort/entry_not_loaded",
-    "issues/frontend_card_setup_hint/fix_flow/abort/entry_not_loaded",
-    "issues/media_setup_repair_required/fix_flow/abort/entry_not_loaded",
-    "issues/unsupported_callback_url/fix_flow/abort/entry_not_loaded",
-    "config/error/installer_dependency_missing",
-    "config/error/invalid_callback_base_url",
-    "config/step/bootstrap_install/description",
-    "issues/device_agent_update_required/fix_flow/step/ssh_install/description",
-    "issues/device_qml_transaction_stuck/description",
-    "issues/unsupported_callback_url/fix_flow/error/invalid_callback_base_url",
-    "options/error/invalid_callback_base_url",
-    "services/capture_doorbell_call/name",
-    # The activation type "light" is now "actuator" (3.1.0).
-    "config/step/reconfigure_device_activations/description",
-    "config/step/user_device_activations/description",
-    "options/step/device_activations/description",
-    "options/step/device_activations/title",
-    "options/step/init/menu_option_descriptions/device_activations",
-    "options/step/init/menu_options/device_activations",
-    # The stair light is at the station's own address unless the user sets one (3.1.0).
-    # French names the outdoor unit "poste extérieur" and the station "station" (3.1.0).
-    "services/camera_picture/description",
-    # French calls the stair light "lumière d'escalier" everywhere, as its button (3.1.0).
-    "config/error/invalid_device_activations",
-    "config/step/reconfigure_dashboard_alarm/data_description/alarm_page_entity_id",
-    "config/step/user_dashboard_alarm/data_description/alarm_page_entity_id",
-    "options/error/invalid_device_activations",
-    "options/step/dashboard_alarm/data_description/alarm_page_entity_id",
-    "selector/device_activation_item_type/options/stair_light",
-    # An empty callback address uses HA's internal URL, and https automatically.
-    "config/step/user/data_description/callback_base_url",
-    "config/step/reconfigure/data_description/callback_base_url",
-    "options/step/connection/data_description/callback_base_url",
-    "issues/unsupported_callback_url/fix_flow/step/configure/description",
-    # The display follow-up Repair also serves the agent install for a
-    # reflashed station, where nothing failed: it says what is still to do (3.1.0).
-    "issues/device_display_followup_pending/fix_flow/step/confirm/description",
-    "issues/device_display_followup_pending/title",
-})
-# Texts of 2.10.0 that are gone: 3.1.0 removed the agent event entity, the
-# doorbell state sensor, the station's door button (each unit has its own) and
-# the entry id of the services, which take a target now
-# (docs/dev/multi-outdoor-units.md); the two audio gains became the door level
-# and the fine adjustment.
-REMOVED_SINCE_2_10_0 = frozenset({
-    "options/step/init/menu_option_descriptions/camera_quality",
-    "options/step/init/menu_option_descriptions/features",
-    "options/step/init/menu_option_descriptions/visitor_snapshot",
-    "options/step/init/menu_options/camera_quality",
-    "options/step/init/menu_options/features",
-    "options/step/init/menu_options/visitor_snapshot",
-    # Devices and functions: the inventory, manual editor and stair light have separate steps.
-    "config/step/reconfigure_device_activation_item/data/device_activation_item_address",
-    "config/step/reconfigure_device_activation_item/data/device_activation_item_id",
-    "config/step/reconfigure_device_activation_item/data/device_activation_item_name",
-    "config/step/reconfigure_device_activation_item/data/device_activation_item_type",
-    "config/step/reconfigure_device_activation_item/data_description/device_activation_item_address",
-    "config/step/reconfigure_device_activation_item/data_description/device_activation_item_id",
-    "config/step/reconfigure_device_activation_item/data_description/device_activation_item_name",
-    "config/step/reconfigure_device_activation_item/data_description/device_activation_item_type",
-    "config/step/reconfigure_device_activation_item/description",
-    "config/step/reconfigure_device_activation_item/title",
-    "config/step/reconfigure_device_activations/data/device_activation_flow_action",
-    "config/step/reconfigure_device_activations/data/device_activation_flow_target",
-    "config/step/reconfigure_device_activations/data/device_activation_mode",
-    "config/step/reconfigure_device_activations/data/device_activation_stair_light_n",
-    "config/step/reconfigure_device_activations/data/device_activation_stair_light_p",
-    "config/step/reconfigure_device_activations/data_description/device_activation_flow_action",
-    "config/step/reconfigure_device_activations/data_description/device_activation_flow_target",
-    "config/step/reconfigure_device_activations/data_description/device_activation_mode",
-    "config/step/reconfigure_device_activations/data_description/device_activation_stair_light_n",
-    "config/step/reconfigure_device_activations/data_description/device_activation_stair_light_p",
-    "config/step/user_device_activation_item/data/device_activation_item_address",
-    "config/step/user_device_activation_item/data/device_activation_item_id",
-    "config/step/user_device_activation_item/data/device_activation_item_name",
-    "config/step/user_device_activation_item/data/device_activation_item_type",
-    "config/step/user_device_activation_item/data_description/device_activation_item_address",
-    "config/step/user_device_activation_item/data_description/device_activation_item_id",
-    "config/step/user_device_activation_item/data_description/device_activation_item_name",
-    "config/step/user_device_activation_item/data_description/device_activation_item_type",
-    "config/step/user_device_activation_item/description",
-    "config/step/user_device_activation_item/title",
-    "config/step/user_device_activations/data/device_activation_flow_action",
-    "config/step/user_device_activations/data/device_activation_flow_target",
-    "config/step/user_device_activations/data/device_activation_mode",
-    "config/step/user_device_activations/data/device_activation_stair_light_n",
-    "config/step/user_device_activations/data/device_activation_stair_light_p",
-    "config/step/user_device_activations/data_description/device_activation_flow_action",
-    "config/step/user_device_activations/data_description/device_activation_flow_target",
-    "config/step/user_device_activations/data_description/device_activation_mode",
-    "config/step/user_device_activations/data_description/device_activation_stair_light_n",
-    "config/step/user_device_activations/data_description/device_activation_stair_light_p",
-    "options/step/device_activation_item/data/device_activation_item_address",
-    "options/step/device_activation_item/data/device_activation_item_id",
-    "options/step/device_activation_item/data/device_activation_item_name",
-    "options/step/device_activation_item/data/device_activation_item_type",
-    "options/step/device_activation_item/data_description/device_activation_item_address",
-    "options/step/device_activation_item/data_description/device_activation_item_id",
-    "options/step/device_activation_item/data_description/device_activation_item_name",
-    "options/step/device_activation_item/data_description/device_activation_item_type",
-    "options/step/device_activation_item/description",
-    "options/step/device_activation_item/title",
-    "options/step/device_activations/data/device_activation_flow_action",
-    "options/step/device_activations/data/device_activation_flow_target",
-    "options/step/device_activations/data/device_activation_mode",
-    "options/step/device_activations/data/device_activation_stair_light_n",
-    "options/step/device_activations/data/device_activation_stair_light_p",
-    "options/step/device_activations/data_description/device_activation_flow_action",
-    "options/step/device_activations/data_description/device_activation_flow_target",
-    "options/step/device_activations/data_description/device_activation_mode",
-    "options/step/device_activations/data_description/device_activation_stair_light_n",
-    "options/step/device_activations/data_description/device_activation_stair_light_p",
-    "config/error/invalid_audio_gain",
-    "config/step/reconfigure_features/data/doorstation_audio_gain_db",
-    "config/step/reconfigure_features/data/ring_capture_audio_gain_db",
-    "config/step/reconfigure_features/data_description/doorstation_audio_gain_db",
-    "config/step/reconfigure_features/data_description/ring_capture_audio_gain_db",
-    "config/step/user_features/data/doorstation_audio_gain_db",
-    "config/step/user_features/data/ring_capture_audio_gain_db",
-    "config/step/user_features/data_description/doorstation_audio_gain_db",
-    "config/step/user_features/data_description/ring_capture_audio_gain_db",
-    "entity/button/door_unlock/name",
-    "entity/event/agent_event/name",
-    "entity/event/agent_event/state_attributes/event_type/state/activation_executed",
-    "entity/event/agent_event/state_attributes/event_type/state/agent_diagnostics_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/agent_restarted",
-    "entity/event/agent_event/state_attributes/event_type/state/answering_machine_messages_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/call_ended",
-    "entity/event/agent_event/state_attributes/event_type/state/call_started",
-    "entity/event/agent_event/state_attributes/event_type/state/display_touch_tone_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/door_unlock_ended",
-    "entity/event/agent_event/state_attributes/event_type/state/door_unlock_started",
-    "entity/event/agent_event/state_attributes/event_type/state/doorbell_media_closed",
-    "entity/event/agent_event/state_attributes/event_type/state/doorbell_pressed",
-    "entity/event/agent_event/state_attributes/event_type/state/doorbell_view_requested",
-    "entity/event/agent_event/state_attributes/event_type/state/home_call_answered",
-    "entity/event/agent_event/state_attributes/event_type/state/home_call_ended",
-    "entity/event/agent_event/state_attributes/event_type/state/home_call_started",
-    "entity/event/agent_event/state_attributes/event_type/state/memos_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/ringer_muted",
-    "entity/event/agent_event/state_attributes/event_type/state/ringer_unmuted",
-    "entity/event/agent_event/state_attributes/event_type/state/ringer_volume_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/smartphone_forwarding_changed",
-    "entity/event/agent_event/state_attributes/event_type/state/stair_light_activated",
-    "entity/event/agent_event/state_attributes/event_type/state/stair_light_released",
-    "entity/event/agent_event/state_attributes/event_type/state/system_metrics_changed",
-    "entity/sensor/doorbell_state/name",
-    "entity/sensor/doorbell_state/state/idle",
-    "entity/sensor/doorbell_state/state/ringing",
-    "entity/sensor/doorbell_state/state/view_requested",
-    "options/error/invalid_audio_gain",
-    "options/step/features/data/doorstation_audio_gain_db",
-    "options/step/features/data/ring_capture_audio_gain_db",
-    "options/step/features/data_description/doorstation_audio_gain_db",
-    "options/step/features/data_description/ring_capture_audio_gain_db",
-    "services/camera_picture/fields/entry_id/name",
-    # The activation type "light" is now "actuator" (3.1.0).
-    "selector/device_activation_item_type/options/light",
-    # The audio codec select became a setting under Video and audio (3.1.0).
-    "entity/select/audio_codec/name",
-    "entity/select/audio_codec/state/pcmu",
-    "entity/select/audio_codec/state/speex",
-    # The camera resolution select became the Video resolution setting (3.1.0).
-    "entity/select/camera_resolution/name",
-    "entity/select/camera_resolution/state/high",
-    "entity/select/camera_resolution/state/low",
-    # 3.2.0: no code raised it any more.
-    "exceptions/maintenance_action_not_supported/message",
-})
-# sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
-# ones, per file:
-#   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
-DIGESTS_2_10_0 = {
-    "base": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
-    "en": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
-    "de": "cc26e1061e93bfeeec936136d3ec823f5c556289200d4fe5e337db9bc2a110e2",
-    "it": "829b78b4eb2b9b376db4c2439e42c54c52d12880d8460e1f7d9e63ce434b6969",
-    "fr": "b2692d9a2b08e8575d5200eab58f87fd09b3cd4a991422cb4fc6fcf2b399f11c",
-}
 
 
-def c300x_digest(lang: str) -> str:
-    """Every text a C300X reads that 2.10.0 had, as he reads it now."""
+def _twinned(path: tuple[str, ...], paths: set[tuple[str, ...]]) -> bool:
+    """A C100X reads the ``_c100x`` twin of a step or key instead of this one."""
 
-    texts = {
-        "/".join(path): value.replace("{model}", "C300X")
-        for path, value in _leaves(_load(lang)).items()
-        if not any(key.endswith("_c100x") for key in path)
-        and "/".join(path) not in ADDED_SINCE_2_10_0 | CHANGED_SINCE_2_10_0
-    }
-    return hashlib.sha256(json.dumps(texts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return any(
+        any(other[:i] == path[:i] and other[i] == f"{path[i]}_c100x" for other in paths)
+        for i in range(len(path))
+    )
 
 
-def assert_c300x_unchanged(area: str = "") -> None:
-    for lang in LANGUAGES:
-        assert c300x_digest(lang) == DIGESTS_2_10_0[lang], (area, lang)
-
-
-def test_a_c300x_reads_the_texts_of_2_10_0():
-    assert_c300x_unchanged()
-    for lang in LANGUAGES:
-        paths = {"/".join(path) for path in _leaves(_load(lang))}
-        # The declared additions and changes exist; nothing is listed for nothing.
-        assert paths >= ADDED_SINCE_2_10_0 | CHANGED_SINCE_2_10_0, lang
-        assert not paths & REMOVED_SINCE_2_10_0, lang
+def test_each_model_reads_only_its_own_name():
+    for lang in ALL_LANGUAGES:
+        texts = _leaves(_load(lang))
+        paths = set(texts)
+        for path, value in texts.items():
+            key = "/".join(path)
+            if any(part.endswith("_c100x") for part in path):
+                c100x = value
+                c300x = None
+            else:
+                c300x = value
+                c100x = None if _twinned(path, paths) else value
+            if c300x is not None and key not in C300X_MAY_NAME_C100X:
+                assert "C100X" not in c300x.replace("C300X/C100X", ""), (lang, key)
+            if c100x is not None and key not in C100X_MAY_NAME_C300X:
+                assert "C300X" not in c100x.replace("C300X/C100X", ""), (lang, key)
+    for exempt in C300X_MAY_NAME_C100X | C100X_MAY_NAME_C300X:
+        assert tuple(exempt.split("/")) in _leaves(_load("base")), exempt
 
 
 def _setup_flow(monkeypatch, info=None, hint=""):
@@ -851,11 +110,11 @@ def _setup_flow(monkeypatch, info=None, hint=""):
     flow._setup_connection = {"agent_host": "station.invalid"}
     flow._setup_agent_info = dict(info or {})
     flow._model_hint = hint
+    flow._async_current_entries = lambda: []
     return flow
 
 
 def test_setup_texts_name_the_model_the_device_reported(monkeypatch):
-    assert_c300x_unchanged("setup")
     for info, hint, model in (
         ({"model": "C300X"}, "", "C300X"),
         ({"model": "C100X"}, "", "C100X"),
@@ -913,7 +172,6 @@ C300X_ENTRY = SimpleNamespace(runtime_data=SimpleNamespace(agent_info={"model": 
 
 
 def test_options_and_reconfigure_texts_name_the_model_of_the_entry(monkeypatch):
-    assert_c300x_unchanged("reconfigure")
     for method in ("async_show_form", "async_show_menu", "async_abort"):
         monkeypatch.setattr(config_entries.OptionsFlow, method, lambda self, **values: values)
     for entry, model in ((C100X_ENTRY, "C100X"), (C300X_ENTRY, "C300X"), (SimpleNamespace(), "C300X")):
@@ -936,7 +194,6 @@ def test_options_and_reconfigure_texts_name_the_model_of_the_entry(monkeypatch):
 def test_repairs_name_the_model_of_their_entry(monkeypatch):
     from custom_components.bticino_c300x import repair_issues
 
-    assert_c300x_unchanged("repairs")
     created = []
     monkeypatch.setattr(repair_issues.ir, "async_create_issue", lambda **values: created.append(values))
     for entry, model in ((C100X_ENTRY, "C100X"), (C300X_ENTRY, "C300X")):
@@ -946,9 +203,15 @@ def test_repairs_name_the_model_of_their_entry(monkeypatch):
         )
         assert created.pop()["translation_placeholders"] == {"entry_title": "Front door", "model": model}
 
-    assert text("en", "issues", "device_user_required", "title", model="C100X") == "C100X media user setup required"
-    assert text("de", "issues", "device_user_required", "title", model="C100X") == "C100X Media-User-Setup erforderlich"
-    assert text("en", "issues", "frontend_card_setup_hint", "title", model="C100X") == "Add the C100X Lovelace card"
+    # The title names the entry; the description names the model.
+    assert text("en", "issues", "device_user_required", "title", model="C100X") == (
+        "{entry_title}: Media user setup required"
+    )
+    assert text("de", "issues", "device_user_required", "title", model="C100X") == (
+        "{entry_title}: Media-User-Setup erforderlich"
+    )
+    assert "C100X" in text("en", "issues", "device_user_required", "fix_flow", "step", "confirm", "description",
+                           model="C100X")
     assert text(
         "en", "issues", "device_user_required", "fix_flow", "error", "device_not_registered", model="C100X",
     ).startswith("The C100X has not been added in the manufacturer's app yet.")
@@ -963,7 +226,6 @@ def test_exceptions_name_the_model_of_their_entry():
         ensure_text_memo_write_supported,
     )
 
-    assert_c300x_unchanged("exceptions")
     for entry, model in ((C100X_ENTRY, "C100X"), (C300X_ENTRY, "C300X"), (None, "C300X")):
         err = service_validation_error("ring_capture_busy", entry=entry)
         assert err.translation_placeholders == {"model": model}

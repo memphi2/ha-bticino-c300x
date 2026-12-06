@@ -1,10 +1,11 @@
 """Live camera video on the station display.
 
 A camera tile of the display dashboard can carry the address of an H.264
-stream. Home Assistant names such a camera to the agent, which reads the
-stream itself when the display page starts a view by the camera's name. The
-agent keeps the names in memory only, so they are sent again after every
-registration pass and after an agent restart.
+stream, and so does the HA dashboard page (ha_dashboard_page.py). Home
+Assistant names such a camera to the agent, which reads the stream itself
+when the display page starts a view by the camera's name. The agent keeps the
+names in memory only, so they are sent again after every registration pass
+and after an agent restart.
 
 An address may hold a password: it is never logged and never part of the
 data sent to the display or of the diagnostics. Only the name travels.
@@ -106,13 +107,20 @@ def entry_live_camera_supported(entry: Any) -> bool:
 
 
 def configured_live_cameras(entry: Any) -> dict[str, str]:
-    """Return name -> address of the cameras the agent is to know."""
+    """Return name -> address of the cameras the agent is to know.
 
+    The HA dashboard page comes first, then the camera tiles; the settings
+    keep them within the agent's places together.
+    """
+
+    from .ha_dashboard_page import ha_dashboard_stream
+
+    cameras = ha_dashboard_stream(entry)
     addresses = live_camera_addresses(
         entry_config_value(entry, CONF_DASHBOARD_ENTITIES, []),
         entry_config_value(entry, CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES, {}),
     )
-    cameras = {live_camera_id(entity_id): url for entity_id, url in addresses.items()}
+    cameras.update((live_camera_id(entity_id), url) for entity_id, url in addresses.items())
     return dict(list(cameras.items())[:LIVE_CAMERAS_MAX])
 
 

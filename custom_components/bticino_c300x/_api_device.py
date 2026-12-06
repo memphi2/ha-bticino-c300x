@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import quote
 
+from ._api_calls import valid_intercom_call_id
 from ._api_core import _SETUP_TIMEOUT, _C300XApiCore
 from ._api_normalize import (
     _ok_response,
@@ -126,6 +127,38 @@ class _ApiDeviceMixin(_C300XApiCore):
             ),
         )
         return _ok_response(data)
+
+    async def async_intercom_call(self, peer: str, *, kind: str) -> dict[str, Any]:
+        """Call only an intercom unit of the expected kind at the exact address."""
+
+        if kind not in ("internal", "external"):
+            raise C300XAgentApiError("A peer call requires an internal or external intercom unit")
+        data = await self._request_json(
+            "POST", "/api/v1/intercom/actions/call", json_data={"kind": kind, "address": peer}
+        )
+        return _ok_response(data)
+
+    async def async_intercom_call_every_unit(self, kind: str) -> dict[str, Any]:
+        """Make the station call every indoor unit: ``kind`` ``general`` (general call) or ``pager``."""
+
+        data = await self._request_json(
+            "POST", "/api/v1/intercom/actions/call", json_data={"kind": kind}
+        )
+        return _ok_response(data)
+
+    async def async_intercom_hangup(self) -> dict[str, Any]:
+        """Make the station end its live intercom call, with whichever unit."""
+
+        data = await self._request_json("POST", "/api/v1/intercom/actions/hangup", json_data={})
+        return _ok_response(data)
+
+    async def async_intercom_hangup_call(self, call_id: str) -> dict[str, Any]:
+        """End only the displayed intercom instance, never the station-wide action."""
+        if not valid_intercom_call_id(call_id):
+            raise C300XAgentApiError("Invalid intercom call id")
+        return _ok_response(await self._request_json(
+            "POST", f"/api/v1/intercom/calls/{call_id}/actions/hangup", json_data={},
+        ))
 
     async def async_ringer_status(self) -> dict[str, Any]:
         """Return ringer mute and volume status."""

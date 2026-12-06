@@ -77,7 +77,7 @@ Rectangle {
             step++
             if (step === 1) { page.aboutToShow(); c300xAlerts.preempt() }
             if (step === 6) {
-                live = find(page, function(item) { return typeof item.reveal === "function" })
+                live = find(page, function(item) { return typeof item.reveal === "function" && item.hold !== undefined })
                 var tap = find(page, function(item) {
                     return typeof item.singleClick === "function" && item.parent && item.parent.pictureHeight !== undefined
                 })

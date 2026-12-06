@@ -46,24 +46,15 @@ from .capabilities import (
     qml_patch_status_is_active,
 )
 from .config_flow_forms import ssh_login_fields
+from .config_flow_reinstall import entry_reinstall_request, written_binding_data
 from .const import (
-    CONF_AGENT_HOST,
-    CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
     CONF_AGENT_UPDATE_PAYLOAD_PENDING,
     CONF_AGENT_UPDATE_QML_PENDING,
     CONF_CALLBACK_BASE_URL,
-    CONF_DEVICE_ACTIVATION_MODE,
-    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
-    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
-    CONF_DEVICE_ACTIVATIONS,
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_MAINTENANCE_TOKEN,
     CONF_VIDEO_ENABLED,
-    DEFAULT_AGENT_PORT,
-    DEFAULT_STAIR_LIGHT_N,
-    DEFAULT_STAIR_LIGHT_P,
-    DEVICE_ACTIVATION_MODE_AUTO,
     DOMAIN,
     SIGNAL_AGENT_INFO_CHANGED,
     SIGNAL_CONNECTION_STATE_CHANGED,
@@ -73,7 +64,6 @@ from .device_installer import (
     DISPLAY_WRITE_TIMEOUT,
     FIREWALL_HOOK_CHANGED,
     C300XDeviceInstallError,
-    C300XDeviceInstallRequest,
     async_ensure_installer_dependencies,
     async_install_device_agent,
 )
@@ -93,7 +83,8 @@ from .display_activation import display_is_qt5, display_unsupported
 from .display_support import setup_is_c100x
 from .entry_config import entry_config_value
 from .error_text import compact_error_text
-from .factory_login import LOGIN_REFUSED, install_login, login_model
+from .factory_login import LOGIN_REFUSED
+from .install_identity import UNCERTAIN
 from .media_readiness import media_readiness
 from .mqtt_migration import async_migrate_legacy_mqtt_if_available
 from .qml_patch import (
@@ -115,7 +106,7 @@ from .repair_issues import (
 )
 from .repair_work import OTHER_FLOW_FINISHED, RepairStepWork, async_run_repair_step
 from .schema_compat import vol
-from .station_identity import WRONG_STATION
+from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -518,6 +509,8 @@ def _ssh_install_error(err: BaseException) -> str:
     """Return the translated error of a failed SSH install."""
 
     reason = err.reason if isinstance(err, C300XDeviceInstallError) else ""
+    if reason in (STATION_UNREADABLE, UNCERTAIN):
+        return UNCERTAIN
     shown = (
         LOGIN_REFUSED, DISPLAY_WRITE_TIMEOUT, NOT_A_BTICINO_STATION, INVALID_SSH_KEY, SSH_USER_NOT_ROOT,
         SSH_UNREACHABLE, SSH_PASSWORD_LOGIN_DISABLED, FIREWALL_HOOK_CHANGED, C3X2_NOT_SUPPORTED,
@@ -735,61 +728,42 @@ class DeviceAgentUpdateRepairFlow(RepairsFlow):
                 data_schema=_ssh_install_schema(self._ask_ssh_login),
                 description_placeholders=placeholders,
             )
-        login = install_login(user_input, login_model(getattr(entry.runtime_data, "agent_info", None)))
-
         try:
             patch_state = await _async_capture_external_patch_state(entry)
             await async_ensure_installer_dependencies(self.hass)
+            if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+                return self.async_abort(reason="entry_not_loaded")
             unconfirmed = followup_unconfirmed(entry)
-            _store_entry_data(self.hass, entry, _followup_mark(entry, patch_state))
+            previous_mark = entry.data.get(CONF_AGENT_UPDATE_QML_PENDING)
+            pending = _followup_mark(entry, patch_state)
+            _store_entry_data(self.hass, entry, pending)
+            request = entry_reinstall_request(
+                self.hass, entry, user_input,
+                apply_firewall_patch=patch_state.firewall_patched or not patch_state.firewall_status_known,
+            )
             try:
                 install_result = await async_install_device_agent(
-                    C300XDeviceInstallRequest(
-                        host=str(entry_config_value(entry, CONF_AGENT_HOST, "")).strip(),
-                        **login,
-                        # The entry exists: its station was accepted at setup.
-                        c100x_confirmed=True,
-                        station_id=str(entry.unique_id or ""),
-                        agent_port=int(
-                            entry_config_value(entry, CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
-                        ),
-                        apply_firewall_patch=(
-                            patch_state.firewall_patched
-                            or not patch_state.firewall_status_known
-                        ),
-                        apply_gui_patch=False,
-                        device_activation_mode=str(
-                            entry_config_value(
-                                entry,
-                                CONF_DEVICE_ACTIVATION_MODE,
-                                DEVICE_ACTIVATION_MODE_AUTO,
-                            )
-                        ),
-                        device_activation_stair_light_p=str(
-                            entry_config_value(
-                                entry,
-                                CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
-                                DEFAULT_STAIR_LIGHT_P,
-                            )
-                        ),
-                        device_activation_stair_light_n=str(
-                            entry_config_value(
-                                entry,
-                                CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
-                                DEFAULT_STAIR_LIGHT_N,
-                            )
-                        ),
-                        device_activations=tuple(
-                            entry_config_value(entry, CONF_DEVICE_ACTIVATIONS, [])
-                            or []
-                        ),
-                    ),
+                    request,
                     api_token=str(entry_config_value(entry, CONF_AGENT_TOKEN, "")),
                     maintenance_token=str(
                         entry_config_value(entry, CONF_MAINTENANCE_TOKEN, "")
                     ),
                 )
-            except Exception:
+            except Exception as err:
+                if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+                    return self.async_abort(reason="entry_not_loaded")
+                if isinstance(err, C300XDeviceInstallError) and err.reason in (UNCERTAIN, STATION_UNREADABLE, WRONG_STATION):
+                    # The SSH ownership check refused before the first write.
+                    if pending and entry.data.get(CONF_AGENT_UPDATE_QML_PENDING) is pending[CONF_AGENT_UPDATE_QML_PENDING]:
+                        if unconfirmed:
+                            _store_entry_data(self.hass, entry, {CONF_AGENT_UPDATE_QML_PENDING: previous_mark})
+                        else:
+                            clear_followup(self.hass, entry)
+                    raise
+                if isinstance(err, C300XDeviceInstallError) and err.keys_written:
+                    updates = written_binding_data(self.hass, entry, request, err.binding)
+                    if updates:
+                        _store_entry_data(self.hass, entry, updates)
                 # The installer can fail after it changed files on the device,
                 # and their list is lost with the error. A retry then finds
                 # every file unchanged, so remember that all follow-up steps
@@ -805,6 +779,13 @@ class DeviceAgentUpdateRepairFlow(RepairsFlow):
                     patch_state = self._ssh_install_followup[0].merged(patch_state)
                 self._ssh_install_followup = (patch_state, every_step)
                 raise
+            if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+                return self.async_abort(reason="entry_not_loaded")
+            updates = written_binding_data(self.hass, entry, request, install_result.binding)
+            if updates is None:
+                raise C300XDeviceInstallError(WRONG_STATION)
+            if updates:
+                _store_entry_data(self.hass, entry, updates)
             changes = _ExternalPatchChanges.from_install_result(install_result)
             if self._ssh_install_followup is not None:
                 patch_state = self._ssh_install_followup[0].merged(patch_state)

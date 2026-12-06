@@ -98,6 +98,7 @@ from .dashboard_weather import async_dashboard_weather_payload
 from .display_notifications import notification_payload
 from .display_settings import display_status_details
 from .entry_types import BticinoC300XConfigEntry
+from .ha_dashboard_page import configured_ha_dashboard_page, ha_dashboard_display_page
 from .live_cameras import live_camera_tile_id
 from .stair_light import STAIR_LIGHT_ON
 
@@ -180,6 +181,7 @@ async def async_status(
             or configured_agenda_page(entry)["enabled"]
             or configured_leave_home_page(entry)["enabled"]
             or configured_situations_page(entry)["enabled"]
+            or configured_ha_dashboard_page(entry) is not None
             or bool(notification_payload(entry))
         ),
         **display_status_details(hass, entry),
@@ -204,6 +206,16 @@ async def async_dashboard_payload(
             "data": {"pages": []},
         }
     language = _dashboard_language(hass)
+    if (ha_dashboard := configured_ha_dashboard_page(entry)) is not None:
+        # Page 0: the renderer's picture of a Home Assistant dashboard fills the
+        # display, which has no way from it to another page; it is the only page.
+        return _fit_dashboard_response(entry, {
+            "preventReturnToHomepage": prevent_return,
+            "refreshInterval": 0,
+            "decimalComma": language != "en",
+            "notifications": notification_payload(entry),
+            "data": {"pages": [_finalize_dashboard_page(ha_dashboard_display_page(ha_dashboard))]},
+        })
     pages: dict[str, dict[str, Any]] = {}
     main_page = _dashboard_page(pages, _DASHBOARD_DEFAULT_PAGE)
     status_enabled = configured_status_page_enabled(entry)
@@ -1078,7 +1090,7 @@ def _finalize_dashboard_page(page: dict[str, Any]) -> dict[str, Any]:
         finalized["items"] = items
     if isinstance(page.get("weather"), dict):
         finalized["weather"] = page["weather"]
-    for key in ("energy", "agenda", "leave_home", "situations"):
+    for key in ("energy", "agenda", "leave_home", "situations", "stream"):
         if isinstance(page.get(key), dict):
             finalized[key] = page[key]
     return finalized

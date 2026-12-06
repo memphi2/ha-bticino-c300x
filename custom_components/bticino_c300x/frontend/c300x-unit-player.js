@@ -1,6 +1,6 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js?v=be6d68743eceb74f";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=be6d68743eceb74f";
-import { joinsRunningView, unitAudioOnly } from "./c300x-unit-route.js?v=be6d68743eceb74f";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=76993ac84eb08fd6";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=76993ac84eb08fd6";
+import { joinsRunningView, unitAudioOnly } from "./c300x-unit-route.js?v=76993ac84eb08fd6";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -76,18 +76,27 @@ export async function startUnitPlayer(card, stream) {
   // Assistant learns meanwhile that it has none, or after 4 s of audio without
   // a picture (the agent answers a view with video only after its first frame).
   // A picture that comes after that makes it live as well.
-  let silent = 0;
+  const lastPackets = new Map();
+  let audioIntervals = 0, sampling = false;
   if (!session.ring) session.probe = setInterval(async () => {
-    if (!current() || !["connecting", "audio_live"].includes(session.status)) return;
+    if (sampling || !current() || !["connecting", "audio_live"].includes(session.status)) return;
+    sampling = true;
     const media = await session.client.receivedMedia();
+    sampling = false;
     if (!current()) return;
     if (session.status === "audio_live") {
       if (media.video) settle("live");
       else if (noCamera()) clearInterval(session.probe);
       return;
     }
-    if (session.status !== "connecting" || !media.audio || media.video) return;
-    if (session.audioOnly || noCamera() || ++silent >= 8) settle("audio_live");
+    if (session.status !== "connecting") return;
+    let progressed = false;
+    for (const [id, count] of media.audioPackets) {
+      if (count > (lastPackets.get(id) ?? 0)) progressed = true;
+      lastPackets.set(id, count);
+    }
+    audioIntervals = progressed && !media.video ? audioIntervals + 1 : 0;
+    if (audioIntervals && (session.audioOnly || noCamera() || audioIntervals >= 8)) settle("audio_live");
   }, 500);
   card._error = "";
   const resize = () => {

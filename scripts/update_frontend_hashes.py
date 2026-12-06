@@ -33,6 +33,7 @@ FRONTEND_MODULES = (
     "c300x-entity-resolver.js",
     "c300x-equipment.js",
     "c300x-hass-changes.js",
+    "c300x-intercom.js",
     "c300x-media-attach.js",
     "c300x-media-controls.js",
     "c300x-picture-controls.js",

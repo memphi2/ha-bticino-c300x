@@ -30,6 +30,7 @@ struct c300x_livecam {
     long long picture_by_ms; /* a view without a picture ends then */
     long long shown_by_ms;   /* the first picture counts as drawn then at the latest */
     char camera[C300X_LIVECAM_ID_LEN];
+    char touch_view[33];     /* Page 0 GUI lifecycle, empty for an unbound view */
     const char *result;      /* why the last view ended, "" before the first end */
 };
 

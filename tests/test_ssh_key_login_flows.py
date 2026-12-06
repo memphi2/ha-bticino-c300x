@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.helpers import selector
+from test_config_flow_bootstrap_retry import _bootstrap_flow, _installed
 
-from custom_components.bticino_c300x import config_flow
-from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
 from custom_components.bticino_c300x.config_flow_input import _bootstrap_install_schema
 from custom_components.bticino_c300x.const import (
-    CONF_AGENT_HOST,
-    CONF_AGENT_PORT,
     CONF_BOOTSTRAP_SSH_KEY,
     CONF_BOOTSTRAP_SSH_KEY_PASSPHRASE,
     CONF_BOOTSTRAP_SSH_PASSWORD,
@@ -105,16 +101,7 @@ def test_every_ssh_credential_form_hides_the_password_and_the_passphrase():
 
 def test_setup_installs_with_the_key_and_keeps_it_nowhere(monkeypatch):
     installer = AsyncMock(side_effect=C300XDeviceInstallError("ssh_login_refused"))
-    flow = BticinoC300XConfigFlow()
-    flow.hass = SimpleNamespace()
-    flow.context = {"source": "user"}
-    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
-    flow._async_abort_if_manual_setup_duplicate = AsyncMock()
-    flow._async_adopt_agent_unique_id = AsyncMock()
-    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
-    monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
-    monkeypatch.setattr(config_flow, "_async_probe_agent", AsyncMock(return_value="reachable"))
-    monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
+    flow = _bootstrap_flow(monkeypatch, installer)
 
     async def exercise():
         result = await flow.async_step_agent_missing({"bootstrap_install_agent": True})
@@ -122,7 +109,7 @@ def test_setup_installs_with_the_key_and_keeps_it_nowhere(monkeypatch):
         assert result["errors"] == {"base": "ssh_login_refused"}
         assert installer.await_args.args[0].factory_login is True
         assert {str(key) for key in result["data_schema"].schema} == FIELDS
-        installer.side_effect = None
+        installer.side_effect = _installed
         result = await flow.async_step_bootstrap_install({
             CONF_BOOTSTRAP_SSH_USERNAME: "", CONF_BOOTSTRAP_SSH_PASSWORD: "",
             CONF_BOOTSTRAP_SSH_KEY: KEY, CONF_BOOTSTRAP_SSH_KEY_PASSPHRASE: "phrase",

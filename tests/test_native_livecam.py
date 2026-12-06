@@ -40,6 +40,8 @@ dd bs=1 count=16 of="$LAB/played" 2>/dev/null
 cat >> "$LAB/played"
 echo end > "$LAB/player.end"
 """
+IDLE_PLAYER = {"queued": 0, "queued_max": 0, "lag_ms": 0, "lag_max_ms": 0, "dropped": 0, "skips": 0,
+               "key_frames": 0}
 ALPHA_TOOL = """#!/bin/sh
 echo "tool $*" >> "$LAB/plane.log"
 """
@@ -157,7 +159,7 @@ class Lab:
             return False
 
 
-def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = True) -> Lab:
+def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = True, extra_config: dict | None = None) -> Lab:
     lab = Lab(tmp_path, secrets.token_hex(16))
     for name, text in (("c300x-livecam-test-player", PLAYER), ("c300x-livecam-test-alpha", ALPHA_TOOL)):
         (tmp_path / name).write_text(text)
@@ -189,6 +191,7 @@ def start_lab(binary: Path, preload: Path, tmp_path: Path, *, events: bool = Tru
                 "memos": {"enabled": False}, "systemMetrics": {"enabled": False},
                 "video": {"enabled": False}, "displayBridge": {"enabled": False},
                 "mqtt": {"enabled": False}, "mdns": {"enabled": False},
+                **(extra_config or {}),
             }))
             lab.process = subprocess.Popen([str(binary), "--config", str(tmp_path / "config.json")],
                                            cwd=tmp_path, stdout=log, stderr=log, env=env)
@@ -236,7 +239,7 @@ def capability(lab: Lab) -> object:
 def test_the_station_offers_the_view_and_shows_nothing_at_first(lab: Lab) -> None:
     assert capability(lab) == {"live_camera": True}
     assert lab.api() == {"ok": True, "supported": True, "state": "idle", "camera": None, "plane": None,
-                         "result": "", "max_cameras": 8, "cameras": []}
+                         "result": "", "player": IDLE_PLAYER, "max_cameras": 8, "cameras": []}
     assert lab.ui("status") == lab.api()
     assert lab.plane_log() == []
 

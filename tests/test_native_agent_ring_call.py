@@ -468,7 +468,7 @@ def test_native_agent_home_call_tracks_flexisip_rtp_proxy_without_video_mode() -
     assert '"a=sendonly\\r\\n"' in rtsp_home_call_sdp
     assert '"m=video' not in rtsp_home_call_sdp
     assert '"Session: %s\\r\\nRTP-Info: url=%s/streamid=%d;seq=0;rtptime=0\\r\\n"' in rtsp_body
-    assert "home_call_session ? 0 : 1" in rtsp_body
+    assert "home_call_session ? 0 : play_track" in rtsp_body
     assert (
         'target_audio_port = c300x_media_sip_parse_sdp_media_port(message, "\\r\\nm=audio ", 7078);'
         in home_call_body

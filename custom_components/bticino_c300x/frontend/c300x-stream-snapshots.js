@@ -1,4 +1,4 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=0e7eeb8ee3d1cad9";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=859947d7efd5d7a6";
 
 async function waitForBusyPreview(seconds, signal) {
   if (seconds === "0" || signal.aborted) return;

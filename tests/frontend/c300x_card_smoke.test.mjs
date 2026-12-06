@@ -1717,7 +1717,7 @@ function intercomFixture(kind = "internal_intercom", address = "18", base) {
   };
   const fire = (type, attrs, at = new Date()) => {
     h.states = {...h.states, [event]: {state: at.toISOString(), attributes: {event_type: type, kind: "internal",
-      answered: false, reason: null, ...attrs}}};
+      answered: false, reason: null, intercom_call_id: "aabbccdd-1", ...attrs}}};
   };
   const callState = "sensor.indoor_station_call_state";
   const setCallState = state => {
@@ -1728,7 +1728,7 @@ function intercomFixture(kind = "internal_intercom", address = "18", base) {
   return {...f, call, event, fire, hangup, addHangup, setCallState};
 }
 
-test("an intercom card hangs up the station's live call with its unit through the station's HA button", async (t) => {
+test("an intercom card hangs up its displayed instance with its station button as the permission target", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-hangup");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
@@ -1751,7 +1751,10 @@ test("an intercom card hangs up the station's live call with its unit through th
       assert.equal(card._actionButtonEl.disabled, false);
     }
     await card._actionButtonEl.dispatch("click");
-    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.hangup}]]);
+    const hangups = () => f.ws.filter(msg => msg.type === "bticino_c300x/intercom/hangup");
+    assert.deepEqual(hangups(), [{type: "bticino_c300x/intercom/hangup", entity_id: f.hangup,
+      entry_id: f.entry, intercom_call_id: "aabbccdd-1"}]);
+    assert.deepEqual(f.calls, []);
     // A live call with another unit, or before the caller is known: not this card's call.
     for (const peer of ["15", null]) {
       f.fire("outgoing", {direction: peer ? "outgoing" : "incoming", peer, phase: "ringing"}); card.hass = h;
@@ -1764,7 +1767,7 @@ test("an intercom card hangs up the station's live call with its unit through th
     assert.equal(icon(), "mdi:phone-hangup");
     assert.equal(card._actionButtonEl.disabled, true);
     await card._actionButtonEl.dispatch("click");
-    assert.equal(f.calls.length, 1);
+    assert.equal(hangups().length, 1);
     // Another station's button: no hang-up.
     f.addHangup("unknown"); h.entities[f.hangup].unique_id = "c300x-other_intercom_hangup"; card.hass = {...h};
     assert.equal(icon(), "mdi:phone-outgoing");
@@ -1775,10 +1778,13 @@ test("an intercom card hangs up the station's live call with its unit through th
     card.hass = h;
     assert.equal(icon(), "mdi:phone-hangup");
     await card._actionButtonEl.dispatch("click");
-    assert.equal(f.calls.length, 1);
+    assert.equal(hangups().length, 1);
     // A call that is already over: the station's refusal, for a short time.
     f.h.callWS = transport; card.hass = h;
-    h.callService = async () => { throw {code: "home_assistant_error", message: "The station has no intercom call."}; };
+    h.callWS = async msg => {
+      if (msg.type === "bticino_c300x/intercom/hangup") throw {code:"home_assistant_error", message:"The station has no intercom call."};
+      return transport(msg);
+    };
     await card._actionButtonEl.dispatch("click");
     assert.equal(card._secondaryEl.textContent.split(" / ")[0], "The station has no intercom call.");
     t.mock.timers.tick(2000);
@@ -1807,16 +1813,16 @@ test("the intercom card keeps Hang Up at minute eleven and drops it at the nativ
     assert.equal(card._actionButtonEl.title, "Hang Up");
     assert.equal(card._actionButtonEl.disabled, false);
     await card._actionButtonEl.dispatch("click");
-    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.hangup}]]);
+    assert.deepEqual(f.ws, [{type:"bticino_c300x/intercom/hangup", entity_id:f.hangup, entry_id:f.entry, intercom_call_id:"aabbccdd-1"}]);
     now = at + 30 * 60_000;
     await card._actionButtonEl.dispatch("click");
-    assert.equal(f.calls.length, 1, "the rendered Hang Up is no longer valid");
+    assert.equal(f.ws.length, 1, "the rendered Hang Up is no longer valid");
     card.hass = f.h;
     assert.match(card._secondaryEl.textContent, /^Idle \/ /);
     assert.equal(card._actionButtonEl.title, "Call");
     assert.equal(card._actionButtonEl.disabled, false);
     await card._actionButtonEl.dispatch("click");
-    assert.deepEqual(f.calls.slice(1), [["button", "press", {entity_id: f.call}]]);
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
   } finally { card.disconnectedCallback(); }
 });
 
@@ -2093,13 +2099,15 @@ test("intercom cards at the same display address cannot hang up one another's ca
       assert.equal(other._actionButtonEl.title, "Call");
       assert.equal(other._actionButtonEl.disabled, true);
       assert.match(other._secondaryEl.textContent, /^Station in an intercom call \/ /);
-      inside.calls.length = 0;
+      inside.calls.length = inside.ws.length = 0;
       await other._actionButtonEl.dispatch("click");
-      assert.deepEqual(inside.calls, []);
+      assert.deepEqual([inside.calls, inside.ws], [[], []]);
       assert.equal(owner._actionButtonEl.title, "Hang Up");
       assert.equal(owner._actionButtonEl.disabled, false);
       await owner._actionButtonEl.dispatch("click");
-      assert.deepEqual(inside.calls, [["button", "press", {entity_id: inside.hangup}]]);
+      assert.deepEqual(inside.calls, []);
+      assert.deepEqual(inside.ws, [{type:"bticino_c300x/intercom/hangup", entity_id:inside.hangup,
+        entry_id:inside.entry, intercom_call_id:"aabbccdd-1"}]);
       inside.fire("ended", {...attrs, phase: "ended", reason: "end_frame"});
       internal.hass = external.hass = inside.h;
       assert.match(owner._secondaryEl.textContent, /^Last call: outgoing, answered,/);

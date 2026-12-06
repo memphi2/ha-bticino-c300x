@@ -565,6 +565,7 @@ ROUTES_ADDED = frozenset({
     # 3.3.0: the station calls one of its internal or external intercom units and ends its intercom call.
     "/api/v1/intercom/actions/call",
     "/api/v1/intercom/actions/hangup",
+    "/api/v1/intercom/calls/",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -633,7 +634,7 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         # the general call, the pager and its hang-up.
         assert capabilities.pop("intercom_calls") == {"supported": True, "call": True, "call_external": True,
                                                       "call_peer_kind": True, "call_general": True, "call_pager": True,
-                                                      "hangup": True}
+                                                      "hangup": True, "hangup_instance": True}
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.

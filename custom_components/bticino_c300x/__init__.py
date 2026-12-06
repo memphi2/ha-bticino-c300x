@@ -46,6 +46,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     from .camera_media.ring_preview_ws import async_register_ring_preview_ws
     from .debug_ws import async_register_debug_ws
     from .frontend import async_setup_frontend
+    from .intercom_hangup_ws import async_register_intercom_hangup_ws
     from .services import async_setup_services
 
     hass.data.setdefault(DOMAIN, {})
@@ -55,6 +56,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_register_debug_ws(hass)
     async_register_home_call_ws(hass)
     async_register_ring_preview_ws(hass)
+    async_register_intercom_hangup_ws(hass)
     return True
 
 

@@ -8,6 +8,7 @@
 #include "door_contact.h"
 #include "http_request.h"
 #include "intercom_call.h"
+#include "openwebnet_guard.h"
 #include "outdoor_units.h"
 
 struct c300x_config;
@@ -27,6 +28,7 @@ struct c300x_unlock_resolved {
 struct c300x_call_hub {
     struct c300x_calls calls;
     struct c300x_intercom intercom; /* the station's intercom call, never in calls */
+    struct c300x_openwebnet_guard hangup_guard;
     struct c300x_outdoor_units units;
     struct c300x_camera_catalog camera_catalog;
     int camera_view;

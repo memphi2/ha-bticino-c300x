@@ -23,7 +23,7 @@ static void emit(void *context, const char *type, const char *data)
 static void reset(void)
 {
     event_count = 0;
-    c300x_intercom_init(&intercom, emit, &intercom);
+    c300x_intercom_init(&intercom, "1234abcd", emit, &intercom);
 }
 
 static void bus(const char *frame, long long now) { c300x_intercom_frame(&intercom, frame, 0, OWN, now); }
@@ -32,9 +32,14 @@ static void state(int code, long long now) { c300x_intercom_station(&intercom, c
 
 static void expect(int index, const char *data)
 {
-    if (index > event_count || strcmp(events[index - 1], data) != 0) {
+    char expected[320];
+    unsigned long seq;
+    const char *at = strstr(data, ",\"answered\":");
+    assert(at && sscanf(strstr(data, "\"call_seq\":"), "\"call_seq\":%lu", &seq) == 1);
+    snprintf(expected, sizeof(expected), "%.*s,\"intercom_call_id\":\"1234abcd-%lu\"%s", (int)(at - data), data, seq, at);
+    if (index > event_count || strcmp(events[index - 1], expected) != 0) {
         fprintf(stderr, "event %d of %d: %s\nexpected: %s\n", index, event_count,
-                index <= event_count ? events[index - 1] : "(none)", data);
+                index <= event_count ? events[index - 1] : "(none)", expected);
         assert(0);
     }
 }
@@ -402,7 +407,7 @@ static void timeout_and_json(void)
     assert(event_count == 2);
     assert(c300x_intercom_json(&intercom, 3000, json, sizeof(json)));
     assert(strcmp(json, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\","
-                        "\"call_seq\":1,\"answered\":false,\"reason\":null,\"age_ms\":2000}") == 0);
+                        "\"call_seq\":1,\"intercom_call_id\":\"1234abcd-1\",\"answered\":false,\"reason\":null,\"age_ms\":2000}") == 0);
     c300x_intercom_tick(&intercom, 2000 + C300X_INTERCOM_RINGING_TIMEOUT_MS);
     expect(3, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":false,"
               "\"reason\":\"timeout\"}");

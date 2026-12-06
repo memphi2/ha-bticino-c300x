@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/select.h>
@@ -184,6 +185,39 @@ static int handshake(int fd, char *error, size_t error_len)
     return expect_ack(fd, "openwebnet_handshake", error, error_len);
 }
 
+/* Never hold this lock for a connect, handshake or ACK. A short nonblocking
+ * write is serialized with revocation; a partial frame is never completed. */
+static pthread_mutex_t guard_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void c300x_openwebnet_guard_set(struct c300x_openwebnet_guard *guard, unsigned long generation, long long deadline_ms)
+{
+    pthread_mutex_lock(&guard_lock);
+    guard->generation = generation;
+    guard->deadline_ms = deadline_ms;
+    pthread_mutex_unlock(&guard_lock);
+}
+
+static int send_command(int fd, struct c300x_openwebnet_scope scope, const char *command, char *error, size_t error_len)
+{
+    int ok;
+    if (!scope.guard) {
+        ok = write_all(fd, command);
+    } else {
+        size_t length = strlen(command);
+        pthread_mutex_lock(&guard_lock);
+        int current = scope.generation && scope.guard->generation == scope.generation
+            && c300x_monotonic_ms() < scope.guard->deadline_ms;
+        ok = current && send(fd, command, length, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)length;
+        pthread_mutex_unlock(&guard_lock);
+        if (!current) {
+            set_error(error, error_len, "call_not_current");
+            return 0;
+        }
+    }
+    if (!ok) set_error(error, error_len, "openwebnet_command_write_failed");
+    return ok;
+}
+
 static int send_now(
     const struct c300x_openwebnet_call *config,
     const char *command,
@@ -203,8 +237,7 @@ static int send_now(
         close(fd);
         return 0;
     }
-    if (!write_all(fd, command)) {
-        set_error(error, error_len, "openwebnet_command_write_failed");
+    if (!send_command(fd, config->scope, command, error, error_len)) {
         close(fd);
         return 0;
     }
@@ -313,6 +346,7 @@ static int write_readback_now(
 int c300x_openwebnet_call_same(const struct c300x_openwebnet_call *left, const struct c300x_openwebnet_call *right)
 {
     return left->kind == right->kind && left->port == right->port
+        && left->scope.guard == right->scope.guard && left->scope.generation == right->scope.generation
         && left->timeout_ms == right->timeout_ms && left->delay_ms == right->delay_ms
         && strcmp(left->host, right->host) == 0 && strcmp(left->first, right->first) == 0
         && strcmp(left->second, right->second) == 0;
@@ -359,7 +393,6 @@ void c300x_openwebnet_execute(struct c300x_openwebnet_call *call)
 static int run_call(const struct c300x_config *config, struct c300x_openwebnet_call *call,
     int kind, const char *first, int delay_ms, const char *second, char *error, size_t error_len)
 {
-    memset(call, 0, sizeof(*call));
     call->kind = kind;
     call->delay_ms = delay_ms;
     call->port = config->openwebnet_port;
@@ -385,7 +418,14 @@ static int run_call(const struct c300x_config *config, struct c300x_openwebnet_c
 int c300x_openwebnet_send(const struct c300x_config *config, const char *command,
     char *reply, size_t reply_len, char *error, size_t error_len)
 {
-    struct c300x_openwebnet_call call;
+    return c300x_openwebnet_send_scoped(config, (struct c300x_openwebnet_scope){0}, command,
+        reply, reply_len, error, error_len);
+}
+
+int c300x_openwebnet_send_scoped(const struct c300x_config *config, struct c300x_openwebnet_scope scope,
+    const char *command, char *reply, size_t reply_len, char *error, size_t error_len)
+{
+    struct c300x_openwebnet_call call = {.scope = scope};
     if (!run_call(config, &call, C300X_OPENWEBNET_SEND, command, 0, NULL, error, error_len)) {
         return 0;
     }
@@ -396,7 +436,7 @@ int c300x_openwebnet_send(const struct c300x_config *config, const char *command
 int c300x_openwebnet_sequence(const struct c300x_config *config, const char *first_command,
     int delay_ms, const char *second_command, char *error, size_t error_len)
 {
-    struct c300x_openwebnet_call call;
+    struct c300x_openwebnet_call call = {0};
     return run_call(config, &call, C300X_OPENWEBNET_SEQUENCE, first_command, delay_ms,
         second_command, error, error_len);
 }
@@ -405,7 +445,7 @@ int c300x_openwebnet_write_readback(const struct c300x_config *config, const cha
     int delay_ms, const char *readback_command, char *write_reply, size_t write_reply_len,
     char *readback_reply, size_t readback_reply_len, char *error, size_t error_len)
 {
-    struct c300x_openwebnet_call call;
+    struct c300x_openwebnet_call call = {0};
     if (!run_call(config, &call, C300X_OPENWEBNET_WRITE_READBACK, write_command, delay_ms,
             readback_command, error, error_len)) {
         /* The write reply is reported even when the readback failed, as before. */

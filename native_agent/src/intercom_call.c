@@ -35,9 +35,9 @@ static int call_json(const struct c300x_intercom *intercom, char *out, size_t ou
     if (intercom->peer[0] != '\0') snprintf(peer, sizeof(peer), "\"%s\"", intercom->peer);
     return c300x_appendf(out, out_len, used,
                          "{\"phase\":\"%s\",\"direction\":\"%s\",\"kind\":%s,\"requested_kind\":%s,\"peer\":%s,"
-                         "\"call_seq\":%lu,\"answered\":%s",
+                         "\"call_seq\":%lu,\"intercom_call_id\":\"%s\",\"answered\":%s",
                          phase_name(intercom->phase), intercom->outgoing ? "outgoing" : "incoming", kind, requested,
-                         peer, intercom->seq, intercom->answered ? "true" : "false");
+                         peer, intercom->seq, intercom->id, intercom->answered ? "true" : "false");
 }
 
 /* intercom.call, unless the last one said the same. */
@@ -76,6 +76,7 @@ static void start(struct c300x_intercom *intercom, int outgoing, const char *kin
     intercom->answered = 0;
     c300x_copy_string(intercom->peer, sizeof(intercom->peer), peer);
     intercom->seq++;
+    snprintf(intercom->id, sizeof(intercom->id), "%s-%lu", intercom->boot_id, intercom->seq);
     intercom->started_ms = now;
     intercom->station_busy = intercom->station_code > 0;
     intercom->held_kind = NULL;
@@ -90,10 +91,11 @@ static void end(struct c300x_intercom *intercom, const char *reason, long long n
     publish(intercom, now);
 }
 
-void c300x_intercom_init(struct c300x_intercom *intercom, c300x_intercom_emit_fn emit, void *context)
+void c300x_intercom_init(struct c300x_intercom *intercom, const char *boot_id, c300x_intercom_emit_fn emit, void *context)
 {
     memset(intercom, 0, sizeof(*intercom));
     intercom->station_code = -1;
+    intercom->boot_id = boot_id;
     intercom->emit = emit;
     intercom->context = context;
 }

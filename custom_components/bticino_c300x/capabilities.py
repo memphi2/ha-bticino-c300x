@@ -333,6 +333,11 @@ def intercom_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
     return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("hangup") is True
 
 
+def intercom_instance_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
+    """The agent enforces the intercom instance at the end-frame write."""
+    return intercom_hangup_supported(capabilities) and capabilities["intercom_calls"].get("hangup_instance") is True
+
+
 def entry_gui_function_patch_active(entry: Any) -> bool:
     """Return true when the loaded entry reports the full C300X Display patch."""
 

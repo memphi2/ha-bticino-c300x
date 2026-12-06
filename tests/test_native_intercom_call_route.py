@@ -25,8 +25,11 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -116,10 +119,8 @@ class Station:
         return body, self.bus.frames[before:]
 
 
-@pytest.fixture
-def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Station]:
-    """The agent on a station whose conf.xml names its own where (or not), or with another archive."""
-    param = getattr(request, "param", OWN)
+@contextmanager
+def running_station(binary: Path, tmp_path: Path, param: str = OWN) -> Iterator[Station]:
     own, archive = (OWN, param) if param.startswith("<archive>") else (param, ARCHIVE)
     (tmp_path / "doors.xml").write_text(archive)
     (tmp_path / "station.xml").write_text(CONF.format(own))
@@ -147,6 +148,13 @@ def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Ite
                 process.wait(timeout=10)
 
 
+@pytest.fixture
+def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Station]:
+    """The agent on a station whose conf.xml names its own where (or not), or with another archive."""
+    with running_station(binary, tmp_path, getattr(request, "param", OWN)) as current:
+        yield current
+
+
 @pytest.mark.parametrize(("peer", "kind", "frame"), [
     ("18", "internal", "*8*1#6#2#11*18##"),
     # An external unit: kind 7 and its where exactly as the archive names it.
@@ -156,7 +164,7 @@ def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Ite
 def test_the_station_calls_a_unit_as_its_display_does(station: Station, peer: str, kind: str, frame: str) -> None:
     assert api_get(station.api_port, "/api/v1/capabilities")["capabilities"]["intercom_calls"] == {
         "supported": True, "call": True, "call_external": True, "call_general": True, "call_pager": True,
-        "call_peer_kind": True, "hangup": True}
+        "call_peer_kind": True, "hangup": True, "hangup_instance": True}
     body, sent = station.call({"peer": peer})
     assert body == {"ok": True, "kind": kind, "peer": peer}
     assert sent == [STATE_QUERY, frame]
@@ -353,6 +361,74 @@ def test_a_refused_hangup_is_reported(station: Station) -> None:
     station.bus.refused.add("*8*3#6#2*411##")
     station.frames("*8*1#6#2#125*11##", phase="ringing")
     assert station.hangup(502) == ({"ok": False, "error": "command_refused"}, ["*8*3#6#2*411##"])
+
+
+def test_call_bound_hangup_only_ends_its_displayed_instance(station: Station) -> None:
+    start, peer, end = "*8*1#6#2#125*11##", "*8*9#6#2*18##", "*8*3#6#2*411##"
+    first = station.frames(start, peer, phase="ringing")["intercom_call_id"]
+    assert station.frames(end, phase="ended")["intercom_call_id"] == first
+    current = station.frames(start, peer, phase="ringing")["intercom_call_id"]
+    boot = api_get(station.api_port, "/api/v1/calls")["boot_id"]
+    assert (first, current) == (f"{boot}-1", f"{boot}-2")
+    mark = len(station.bus.frames)
+    for rejected in (first, ("0" if boot[0] != "0" else "1") + current[1:]):
+        assert api_post(station.api_port, f"/api/v1/intercom/calls/{rejected}/actions/hangup", {},
+                        expected_status=409)["error"] == "call_not_current"
+    assert station.bus.frames[mark:] == []
+    assert api_post(station.api_port, f"/api/v1/intercom/calls/{current}/actions/hangup", {})["ok"]
+    assert station.bus.frames[mark:] == [end]
+
+
+def test_agent_restart_reusing_intercom_sequence_one_does_not_inherit_hangup(binary: Path, tmp_path: Path) -> None:
+    start = "*8*1#6#2#125*11##", "*8*9#6#2*18##"
+    with running_station(binary, tmp_path) as station:
+        before = station.frames(*start, phase="ringing")
+    with running_station(binary, tmp_path) as station:
+        after = station.frames(*start, phase="ringing")
+        assert before["call_seq"] == after["call_seq"] == 1
+        assert before["intercom_call_id"] != after["intercom_call_id"]
+        mark = len(station.bus.frames)
+        path = f"/api/v1/intercom/calls/{before['intercom_call_id']}/actions/hangup"
+        assert api_post(station.api_port, path, {}, expected_status=409)["error"] == "call_not_current"
+        assert station.bus.frames[mark:] == []
+
+
+@pytest.mark.parametrize("replacement", ["same_peer", "ended", "door"])
+def test_replacement_during_bus_handshake_gets_no_end_frame(
+    station: Station, monkeypatch: pytest.MonkeyPatch, replacement: str,
+) -> None:
+    start, peer, end = "*8*1#6#2#125*11##", "*8*9#6#2*18##", "*8*3#6#2*411##"
+    shown = station.frames(start, peer, phase="ringing")["intercom_call_id"]
+    pending, proceed = threading.Event(), threading.Event()
+    read_frame = smoke.read_frame
+
+    def held_handshake(sock: socket.socket) -> str:
+        frame = read_frame(sock)
+        if frame == "*99*0##":
+            pending.set()
+            assert proceed.wait(5)
+        return frame
+
+    monkeypatch.setattr(smoke, "read_frame", held_handshake)
+    mark = len(station.bus.frames)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        response = pool.submit(api_post, station.api_port, f"/api/v1/intercom/calls/{shown}/actions/hangup",
+                               {}, expected_status=409)
+        try:
+            assert pending.wait(3)
+            if replacement == "door":
+                send_udp_event(station.udp_port, "*8*1#1#4#21*11##")
+                until = time.monotonic() + 2
+                while not api_get(station.api_port, "/api/v1/calls")["current_call_id"]:
+                    assert time.monotonic() < until
+            else:
+                station.frames(end, phase="ended")
+                if replacement == "same_peer":
+                    assert station.frames(start, peer, phase="ringing")["intercom_call_id"] != shown
+        finally:
+            proceed.set()
+        assert response.result()["error"] == "call_not_current"
+    assert station.bus.frames[mark:] == []
 
 
 @pytest.mark.parametrize("station", [""], indirect=True, ids=["none"])

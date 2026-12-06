@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from ._api_calls import valid_press_seq
+from ._api_calls import valid_intercom_call_id, valid_press_seq
 from .event_types import agent_event_key as agent_event_key
 
 _INTERCOM_PHASES = frozenset({"ringing", "answered", "ended"})
@@ -75,6 +75,9 @@ def intercom_call_event(data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] |
         "answered": payload.get("answered") is True,
         "reason": _intercom_value(payload.get("reason"), _INTERCOM_REASONS) if phase == "ended" else None,
     }
+    call_id = valid_intercom_call_id(payload.get("intercom_call_id"))
+    if call_id and valid_press_seq(payload.get("call_seq")) == int(call_id[9:]):
+        attributes["intercom_call_id"] = call_id
     if payload.get("update") is True and phase != "ended":
         return "peer_identified", attributes
     return (direction if phase == "ringing" else phase), attributes

@@ -250,6 +250,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
 | `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#<kind>#2#<own where>*<target>##`: the station calls one of its internal (kind 6) or external (kind 7) intercom units, or every indoor unit with the general call (kind 6, target 4) or the pager (kind 14, target 4). |
 | `POST` | `/api/v1/intercom/actions/hangup` | API | While the agent follows a live intercom call, sends `*8*3#<kind>#2*4<own where>##`: the station ends it. |
+| `POST` | `/api/v1/intercom/calls/{intercom_call_id}/actions/hangup` | API | Ends only that live intercom call. A stale call ID cannot end its replacement. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current ring matching `press_seq` in the JSON body. Optional `unit` also requires that entrance to be confirmed by a caller frame. |
@@ -2271,13 +2272,14 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
 are true with configured video. `capabilities.intercom_calls` is
-`{"supported": true, "call": true, "call_external": true, "call_peer_kind": true, "call_general": true, "call_pager": true, "hangup": true}`:
+`{"supported": true, "call": true, "call_external": true, "call_peer_kind": true, "call_general": true, "call_pager": true, "hangup": true, "hangup_instance": true}`:
 `supported`, the agent reports the station's intercom calls; `call`, it
 offers `POST /api/v1/intercom/actions/call`; `call_external`, that route also
 calls external intercom units; `call_peer_kind`, it checks a peer's expected
 kind and address before dialing; `call_general` and `call_pager`, it also makes
 the general call and the pager call; `hangup`, `POST
-/api/v1/intercom/actions/hangup` (see Intercom calls below).
+/api/v1/intercom/actions/hangup` for the manual button; `hangup_instance`,
+the call-bound route for a card displaying one intercom call (see below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
@@ -2507,7 +2509,7 @@ call at a time and sends the event `intercom.call` on every change:
 
 ```json
 {"phase": "ringing", "direction": "incoming", "kind": "internal", "requested_kind": null, "peer": "12",
- "call_seq": 3, "answered": false, "update": true}
+ "call_seq": 3, "intercom_call_id": "a1b2c3d4-3", "answered": false, "update": true}
 ```
 
 - `phase`: `ringing` (the call was placed and nobody answered yet),
@@ -2536,6 +2538,8 @@ call at a time and sends the event `intercom.call` on every change:
   in follows then (`update: true`); the same content is never sent twice.
 - `call_seq`: counts the intercom calls since the agent started; all events
   of one call carry the same number.
+- `intercom_call_id`: the agent's boot ID and this intercom sequence. It is
+  unchanged on peer/phase updates and is not an ID in the door call table.
 - `answered`: whether the call was answered, also in its `ended` event: an
   `ended` call with `answered: false` was missed or not taken.
 - `update`: `false` for the event of a new `phase`, `true` when the phase is
@@ -2657,6 +2661,14 @@ Errors:
 | 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
 
 ### `POST /api/v1/intercom/actions/hangup`
+
+The card uses a separate, authenticated route:
+`POST /api/v1/intercom/calls/{intercom_call_id}/actions/hangup` with `{}`,
+when `intercom_calls.hangup_instance` is true. Keep the ID of the
+displayed event. A replacement call, even to the same peer, is never
+substituted. A mismatched ID or revocation before the bus write is
+refused with `409 call_not_current`; an ended call is not a target.
+The station button keeps the unqualified action below.
 
 Authentication: normal API token. Body: `{}`.
 

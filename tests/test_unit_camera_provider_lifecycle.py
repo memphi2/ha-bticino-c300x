@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
@@ -95,7 +96,7 @@ def test_plain_consumer_gets_the_ring_preview_while_the_unit_rings(ring, capabil
     assert camera.supported_features
 
 
-@pytest.mark.parametrize("replacement", ["other_unit", "same_unit_repress"])
+@pytest.mark.parametrize("replacement", ["other_unit", "same_unit_repress", "audio_only"])
 def test_ring_preview_revokes_on_replacement(tmp_path, replacement):
     async def run():
         hass = await _hass(tmp_path)
@@ -132,15 +133,30 @@ def test_ring_preview_revokes_on_replacement(tmp_path, replacement):
             await front.async_ring_preview_offer(call_id, "sdp", "preview", send)
             send.assert_called_once_with(WebRTCAnswer("answer"))
             assert (await front.stream_source()).endswith(f"/ring-preview/{call_id}/20")
-            unit, seq = ("21", 1) if replacement == "other_unit" else ("20", 2)
-            registry.calls[call_id] = Call(call_id, "ring", "ringing", unit, "caller_frame", None, None, press_seq=seq)
             front.async_write_ha_state = Mock()
-            front._ring_state_changed()
+            if replacement == "audio_only":
+                front._last_source = front._live_source()
+                registry.units["20"] = replace(registry.units["20"], video=False)
+                front._inventory_changed(entry.entry_id)
+                assert await front.stream_source() is None, "HomeKit cannot preview an audio-only ring"
+                assert not front.supported_features
+                assert "ring_preview_call_id" not in front.extra_state_attributes
+            else:
+                unit, seq = ("21", 1) if replacement == "other_unit" else ("20", 2)
+                registry.calls[call_id] = replace(registry.calls[call_id], unit=unit, press_seq=seq)
+                front._ring_state_changed()
             provider.async_close_session.assert_called_once_with("preview")
             messages[0](WebRTCAnswer("stale"))
             send.assert_called_once()
             with pytest.raises(HomeAssistantError, match="Fixed camera unavailable"):
                 await front.async_ring_preview_offer(call_id, "sdp", "late", send)
+            if replacement == "audio_only":
+                # Do not suppress a different or unconfirmed caller, or the unit's normal audio path after answer.
+                ringing = registry.calls[call_id]
+                for overrides in ({"state": "answered"}, {"attribution": "default_fallback"}, {"unit": "21"}):
+                    registry.calls[call_id] = replace(ringing, **overrides)
+                    assert (await front.stream_source()).endswith("/outdoor-units/20/video")
+                    assert front.supported_features
         finally:
             await hass.async_stop()
 

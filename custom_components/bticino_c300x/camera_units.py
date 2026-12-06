@@ -64,6 +64,7 @@ def current_call_attributes(hass: HomeAssistant | None, entry: BticinoC300XConfi
         "call_id": call.call_id if call is not None else None,
         "call_kind": call.kind if call is not None else None,
         "call_attribution": call.attribution if call is not None else None,
+        "call_media_unit_confirmed": call is not None and call.media_unit_confirmed,
         "call_state": call.state if call is not None else None,
         "call_unit": call.unit if call is not None else None,
         "call_unit_name": (registry.unit_name(call.unit) if call is not None and call.unit else None)

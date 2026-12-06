@@ -2333,6 +2333,10 @@ the call-bound route for a card displaying one intercom call (see below).
   ring: a frame of the first press's unit marks a later press of another
   unit. A frame after the call ended no longer counts for it. The agent sees
   every bus frame, also one whose event Home Assistant never received.
+  `media_unit_confirmed` is separate from the action target: only an exact
+  qualified address or a unique plain address confirms that unit for media.
+  A pending or defaulted call has no such proof. Without affirmative proof,
+  use the current dialog's negotiated media, not a selected unit's camera capability.
   `station_state` is the station's own call state from its frame
   `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
@@ -2497,7 +2501,10 @@ belongs to (the ring call, or the newest view), `null` when none is live.
 `attribution`, `raw`) names the ring call's unit: its caller frame
 (`attribution: "caller_frame"`), else 1 s after the ring the default unit
 (`"default_fallback"`, `raw: null`), whether the call still rings or was
-answered before then.
+answered before then. This event and `call.view_started` include the initial
+media proof. If only that proof changes, `video.view_changed` carries
+`call_id`, `press_seq` (0 for a view), `unit` and `media_unit_confirmed`;
+this is not another caller or view start.
 
 ### Intercom calls
 

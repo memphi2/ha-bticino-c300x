@@ -110,6 +110,7 @@ class Call:
     # A view frame since the call started showed something other than its
     # unit; None when the agent did not say (an event, not its call list).
     display_other: bool | None = None
+    media_unit_confirmed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

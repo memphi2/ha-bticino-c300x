@@ -680,6 +680,31 @@ test("a fallback to an audio-only default does not change the current ring's med
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
+for (const proof of [false, undefined, "true"]) {
+  test(`an ambiguous or unverified caller preserves station preview and answer tracks (${proof})`, async () => {
+    const registry = installFakeDom();
+    await import(`../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?ambiguous-ring-${proof}`);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const {h, attrs, peers} = pinFixture();
+    trackStreams();
+    const microphones = fakeMicrophones({granted: true});
+    Object.assign(h.states["camera.garten_camera"].attributes, {unit_id: "21_2", bus_address: "21#2", video: false});
+    Object.assign(h.states["camera.garage_camera"].attributes, {unit_id: "21_3", bus_address: "21#3", video: true});
+    Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+      call_id: "abcdef01-1", call_state: "ringing", call_kind: "ring", call_unit: "21_2",
+      call_attribution: "caller_frame", call_media_unit_confirmed: proof});
+    try {
+      card.setConfig({entity: stationCamera});
+      card.hass = h;
+      await tick();
+      assert.equal(card._videoEl.hidden, false);
+      assert.deepEqual(peers.at(-1)?.tracks, [{kind: "video", direction: "recvonly"}]);
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+    } finally { card.disconnectedCallback(); microphones.restore(); }
+  });
+}
+
 test("the ring of a unit without a camera shows no picture and starts no video preview", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-ring");
@@ -691,7 +716,7 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   const microphones = fakeMicrophones({granted: true});
   const ring = unit => Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring",
     call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: unit,
-    call_id: `abcdef0${unit.at(-1)}-1`});
+    call_id: `abcdef0${unit.at(-1)}-1`, call_media_unit_confirmed: true});
   try {
     card.setConfig({entity: "camera.garage_camera"});
     card.hass = h;
@@ -740,7 +765,8 @@ for (const timing of ["preview starting", "preview", "answer pending", "answer b
     const microphones = fakeMicrophones({granted: true});
     const callId = "abcdef01-3";
     Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
-      call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: callId});
+      call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: callId,
+      call_media_unit_confirmed: true});
     let acknowledge, answering;
     if (timing === "answer pending") {
       h.callService = (...args) => { calls.push(args); return new Promise(resolve => { acknowledge = resolve; }); };
@@ -806,7 +832,8 @@ test("a late audio-only caller retires the silent preview of a ring answered els
   const {h, attrs, peers, calls} = pinFixture();
   trackStreams();
   Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
-    call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3"});
+    call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3",
+    call_media_unit_confirmed: true});
   try {
     card.setConfig({entity: stationCamera});
     card.hass = h;
@@ -893,7 +920,7 @@ test("an audio unit card answers its unit's ring with audio only and previews no
   // A ring of unit 21 whose picture preview and picture controls Home Assistant offers.
   Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring", video_owner: "ring",
     call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3",
-    picture_controls_supported: true});
+    call_media_unit_confirmed: true, picture_controls_supported: true});
   h.states["camera.garten_camera"].attributes.ring_preview_call_id = "abcdef01-3";
   const plain = new Card(), card = new Card();
   try {

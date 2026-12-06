@@ -34,6 +34,7 @@ struct c300x_call {
     enum c300x_call_state state;
     int view;
     int latest_press_identified;     /* a caller frame since the last ring press */
+    int media_unit_confirmed;        /* the observed address uniquely named unit, not just its action target */
     unsigned int press_seq;          /* one-based within this ring session */
     char unit[C300X_UNIT_WHERE_LEN]; /* unit id, empty while not known */
     char caller_where[C300X_UNIT_WHERE_LEN]; /* address actually received, not a default or a resolved alias */
@@ -101,6 +102,8 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
  * ignored frames and camera views. Only that unit may learn from the frame. */
 struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
                                              const char *frame, long long now);
+/* Revoke a live media match contradicted by a changed inventory. Only a new frame can confirm it. */
+void c300x_calls_recheck_media(struct c300x_calls *calls, const struct c300x_call_sink *sink);
 /* The station's call state (*#8**35, repeats ignored): its conversation or
  * its answering machine answers the ringing call, the conversation not while
  * the agent's own on-demand view runs without its ring leg (that view

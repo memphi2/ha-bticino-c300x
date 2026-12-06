@@ -10,6 +10,7 @@ the form is the one to type the addresses in.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -20,7 +21,7 @@ from homeassistant.components import network
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE
+from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE, CONF_MAINTENANCE_TOKEN, CONF_STATION_ID
 from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _step
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,7 @@ class _Supervisor:
         if isinstance(info, Exception):
             raise info
         return SimpleNamespace(name=info.get("name", "C300X Dashboard Renderer"), options=info.get("options", {}),
+                               schema=info.get("schema", []),
                                url=info.get("url", PROJECT), repository=slug.split("_", 1)[0],
                                network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566}))
 
@@ -285,6 +287,43 @@ def test_managed_page_saves_only_after_monitor_confirmation(supervisor, monkeypa
     else:
         assert result["step_id"] == "ha_dashboard_page_renderer"
         assert result["errors"]["base"] == "dashboard_pair_failed"
+
+
+@pytest.mark.parametrize(("cause", "expected"), [
+    ("assigned", "dashboard_touch_assigned"),
+    ("no_key", "dashboard_touch_credential"),
+    ("old_app", "dashboard_touch_update"),
+])
+def test_pairing_refusal_shows_its_own_form_error_without_logging_credentials(supervisor, monkeypatch, caplog, cause, expected):
+    from unittest.mock import AsyncMock
+
+    slug = "f2ff750e_c300x_dashboard"
+    secret = "test-only-private-renderer-credential"
+    admin = "test-only-private-station-maintenance-credential"
+    options = {"touch_enabled": True, "touch_psk": secret}
+    if cause == "assigned":
+        options["touch_station"] = "c300x-abcdef123456"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": options, "schema": [] if cause == "old_app" else [{"name": "touch_psk"}]}
+    monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))
+    entry = _entry()
+    entry.data[CONF_STATION_ID] = "c300x-001122334455"
+    if cause != "no_key":
+        entry.data[CONF_MAINTENANCE_TOKEN] = admin
+    entry.runtime_data.api = AsyncMock()
+    caplog.set_level(logging.DEBUG)
+    flow, form = _open(entry)
+    values = {**_shown(form), "enabled": True}
+    refused = _step(flow, form["step_id"], values)
+    assert refused["step_id"] == "ha_dashboard_page_renderer"
+    assert refused["errors"] == {"base": expected}
+    assert _shown(refused) == values
+    assert CONF_HA_DASHBOARD_PAGE not in entry.options
+    flow.hass.data[ir.DATA_REGISTRY].async_delete.assert_not_called()
+    entry.runtime_data.api.async_check_dashboard_touch.assert_not_awaited()
+    assert expected in caplog.text
+    assert secret not in caplog.text and admin not in caplog.text
+
 
 @pytest.mark.parametrize("change", ["stopped", "uninstalled", "custom_stream", "custom_touch"])
 def test_changed_renderer_never_saves_unconfirmed_touch(supervisor, change):

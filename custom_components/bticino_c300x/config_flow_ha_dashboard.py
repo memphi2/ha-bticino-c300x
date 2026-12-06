@@ -31,6 +31,7 @@ from .ha_dashboard_page import (
     STILL_URL_KEY,
     STREAM_URL_KEY,
     TOUCH_URL_KEY,
+    ha_dashboard_page_active,
     normalize_ha_dashboard_page,
     valid_address,
 )
@@ -111,10 +112,14 @@ class HaDashboardPageSteps:
         errors: dict[str, str] = {}
         host = str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or "")
         identity = str(entry_config_value(self._config_entry, CONF_STATION_ID, "") or "")
+        saved = normalize_ha_dashboard_page(self._dashboard_options.get(CONF_HA_DASHBOARD_PAGE))
+        assigned_only = ha_dashboard_page_active(saved) and bool(saved.get(TOUCH_URL_KEY))
         if user_input is None:
-            values = normalize_ha_dashboard_page(self._dashboard_options.get(CONF_HA_DASHBOARD_PAGE))
+            values = saved
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
-            renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
+            renderer = await async_renderer_addon(
+                self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only,
+            )
             if renderer is not None:
                 if renderer.managed_touch:
                     values[TOUCH_URL_KEY] = renderer.addresses[TOUCH_URL_KEY]
@@ -137,9 +142,15 @@ class HaDashboardPageSteps:
                             self.hass.config_entries.async_get_entry(entry.entry_id) is entry
                             and entry.data is data and entry.options is options
                             and getattr(entry, "runtime_data", None) is runtime
+                            and (
+                                not assigned_only
+                                or normalize_ha_dashboard_page(entry_config_value(entry, CONF_HA_DASHBOARD_PAGE)) == saved
+                            )
                         )
 
-                    renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
+                    renderer = await async_renderer_addon(
+                        self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only,
+                    )
                     if not renderer or not renderer.managed_touch or any(
                         values.get(key) != renderer.addresses.get(key) for key in ADDRESS_KEYS
                     ):

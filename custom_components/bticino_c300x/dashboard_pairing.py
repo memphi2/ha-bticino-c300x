@@ -93,8 +93,11 @@ async def _options(client: Any, target: Target) -> dict[str, Any]:
     options = dict(info.options)
     if not supports_station_touch(options):
         raise ValueError("renderer touch disabled or incompatible picture size")
-    if options.get("touch_station") not in (None, "", target.identity):
+    owner = options.get("touch_station")
+    if owner not in (None, "", target.identity):
         raise RendererAssigned("renderer belongs to another station")
+    if target.addon.assigned_station and owner != target.addon.assigned_station:
+        raise ValueError("renderer assignment changed since discovery")
     if not any(item.get("name") == "touch_psk" for item in info.schema or []):
         raise RendererNeedsUpdate("renderer needs update")
     mapped = renderer_addresses(target.addon.host, info)

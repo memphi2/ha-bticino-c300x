@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.hassio import is_hassio
 
+from .discovery_move import async_ipv4_addresses
 from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
 
 _LOGGER = logging.getLogger(__name__)
@@ -161,16 +162,16 @@ async def _async_host_address(hass: HomeAssistant, agent_host: str) -> str | Non
 
     from homeassistant.components import network
 
-    try:
-        target = str(ipaddress.IPv4Address(agent_host.strip()))
-    except ValueError:
-        target = None
-    try:
-        source = (
-            await network.async_get_source_ip(hass, target) if target
-            else await network.async_get_source_ip(hass)
-        )
-        address = ipaddress.IPv4Address(source)
-    except (HomeAssistantError, ValueError):
+    if not agent_host.strip():
         return None
-    return None if address.is_loopback or address.is_unspecified or address.is_link_local else str(address)
+    sources: set[str] = set()
+    for target in await async_ipv4_addresses(agent_host):
+        try:
+            address = ipaddress.IPv4Address(await network.async_get_source_ip(hass, target))
+        except (HomeAssistantError, ValueError):
+            return None
+        if address.is_loopback or address.is_unspecified or address.is_link_local or address.is_multicast:
+            return None
+        sources.add(str(address))
+    # A name resolving across different interfaces has no unique advertised host.
+    return sources.pop() if len(sources) == 1 else None

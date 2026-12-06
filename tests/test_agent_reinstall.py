@@ -34,16 +34,20 @@ from custom_components.bticino_c300x.device_installer import (
     DEFAULT_REMOTE_DIR,
     C300XDeviceInstallError,
     C300XDeviceInstallRequest,
+    C300XDeviceInstallResult,
 )
+from custom_components.bticino_c300x.display_settings import INTEGRATION_VERSION
 from custom_components.bticino_c300x.install_identity import (
     CONF_STATION_WLAN_ID,
     InstallBinding,
+    decide_install,
     install_intent,
 )
 from custom_components.bticino_c300x.station_identity import (
     STATION_UNREADABLE,
     WRONG_STATION,
 )
+from tests import station_flow_harness
 from tests.test_agent_init_script import (
     FIRMWARES,
     _alive,
@@ -58,16 +62,25 @@ ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "custom_components/bticino_c300x"
 
 
-def _setup_flow(needs_token: bool) -> BticinoC300XConfigFlow:
+def _setup_flow(needs_token: bool, entries=None) -> BticinoC300XConfigFlow:
     flow = BticinoC300XConfigFlow()
-    flow.hass = SimpleNamespace()
-    flow.context = {"source": "user"}
-    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
+    station_flow_harness.attach(flow, station_flow_harness.hass(entries))
+    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "192.0.2.10", CONF_AGENT_PORT: 8091}
     flow._setup_agent_needs_token = needs_token
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()
-    flow._async_find_entry_of_setup_station = AsyncMock()
-    flow._async_adopt_agent_unique_id = AsyncMock()
     return flow
+
+
+def _setup_verification(monkeypatch, station_id):
+    bundle = {"agent_version": INTEGRATION_VERSION, "api_version": "2", "bundle_hash": "test-bundle"}
+    ready = AsyncMock(return_value={
+        "device_id": station_id, "version": INTEGRATION_VERSION, "api_version": "2", "model": "C300X",
+        "agent": {"bundle_hash": bundle["bundle_hash"]},
+    })
+    monkeypatch.setattr(config_flow, "async_identity_proven", AsyncMock(return_value=True))
+    monkeypatch.setattr(config_flow, "_async_agent_ready_for_setup", ready)
+    monkeypatch.setattr(config_flow, "load_packaged_bundle_metadata", lambda: bundle)
+    return ready
 
 
 def _fields(result) -> dict[str, object]:
@@ -101,18 +114,24 @@ def test_the_access_key_is_still_asked_for_without_the_reinstall(monkeypatch):
 
 def test_setup_without_the_keys_installs_the_agent_with_new_ones(monkeypatch):
     flow = _setup_flow(True)
-    installer = AsyncMock(return_value=SimpleNamespace(display_pending=False, display_kind="qt4_ondisk"))
-    probe = AsyncMock(return_value="reachable")
+
+    def install(request, **_keys):
+        return C300XDeviceInstallResult(
+            request.remote_dir, (), (), decide_install(request.identity, None, WLAN_ID),
+            display_kind="qt4_ondisk",
+        )
+
+    installer = AsyncMock(side_effect=install)
+    probe = _setup_verification(monkeypatch, WLAN_ID)
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
-    monkeypatch.setattr(config_flow, "_async_probe_agent", probe)
     monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
     result = asyncio.run(flow.async_step_agent_auth({CONF_AGENT_TOKEN: "", CONF_REINSTALL_AGENT: True}))
     assert result["step_id"] == "user_features"
     request = installer.await_args.args[0]
     keys = installer.await_args.kwargs
     # The factory login first; nothing typed, nothing stored.
-    assert request.factory_login is True and request.host == "a.local"
+    assert request.factory_login is True and request.host == "192.0.2.10"
     assert len(keys["api_token"]) >= 32 and keys["api_token"] != keys["maintenance_token"]
     assert flow._setup_connection[CONF_AGENT_TOKEN] == keys["api_token"]
     assert flow._setup_connection[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
@@ -180,8 +199,10 @@ def test_reauth_offers_the_reinstall():
 
 
 def _installed_for(entry, *, display_pending=False):
-    return SimpleNamespace(binding=InstallBinding(entry.entry_id, entry.unique_id, wlan_id=WLAN_ID),
-                           display_pending=display_pending)
+    return C300XDeviceInstallResult(
+        DEFAULT_REMOTE_DIR, (), (), InstallBinding(entry.entry_id, entry.unique_id, wlan_id=WLAN_ID),
+        display_pending=display_pending, display_kind="qt4_ondisk",
+    )
 
 
 def test_reauth_reinstall_stores_the_new_keys_in_the_entry(monkeypatch):

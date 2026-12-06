@@ -910,6 +910,8 @@ class _FlowErrors(ast.NodeVisitor):
         function = node.func
         if isinstance(function, ast.Attribute) and function.attr == "setdefault" and _is_errors(function.value):
             self.report(node.args[1] if len(node.args) > 1 else None)
+        if isinstance(function, ast.Attribute) and function.attr == "_show_bootstrap_verify_error" and node.args:
+            self.report(node.args[0])
         for keyword in node.keywords:
             if keyword.arg == "errors":
                 self.report_dict(keyword.value)

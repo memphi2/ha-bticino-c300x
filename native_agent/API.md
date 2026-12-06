@@ -2316,7 +2316,10 @@ the call-bound route for a card displaying one intercom call (see below).
   or a unique plain one. An archive sibling beyond the 16 listed outdoor
   units still makes its plain address ambiguous. The agent also remembers
   up to 16 omitted bus-discovered addresses in memory to reject conflicting
-  plain callers. Beyond that bound only qualified addresses can establish
+  plain callers. This includes qualifiers folded into a plain archive row
+  even below the table limit (for example `21#2` and `21#3` at archive
+  address `21`). These exclusions do not create units or prove a qualified
+  match. Beyond that bound only qualified addresses can establish
   media capability from frames or ring audio for the rest of that agent run.
   The agent keeps it in `outdoor-units-media` next to its configuration.
   `500 out_of_memory` when the agent cannot allocate the answer.

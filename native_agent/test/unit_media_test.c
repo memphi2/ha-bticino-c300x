@@ -220,6 +220,68 @@ static void caller_capacity(struct c300x_config *config)
     config->video_enabled = 1;
 }
 
+/* A plain archive row remains the legacy target for several qualified bus
+ * addresses even with room left in the table. None of those aliases is an
+ * exact physical entrance for media. */
+static void collapsed_qualifiers(struct c300x_config *config)
+{
+    const char *archive_xml = "<archive><obj cid='10050' dev='2'><ist where='1'/><ist where='2#4'/></obj></archive>";
+    const char *exact_xml = "<archive><obj cid='10050' dev='2'><ist where='1'/><ist where='1#2'/>"
+                            "<ist where='2#4'/></obj></archive>";
+    const struct { const char *frame, *id; int expected, aliases, exact; } cases[] = {
+        {"*8*9#1#2*21##", "21", -1, 2, 0},       /* ambiguous explicit bus audio */
+        {"*8*9#1#4*21##", "21", -1, 2, 0},       /* ambiguous explicit bus video */
+        {"*8*9#1#3*21##", "21", -1, 2, 0},       /* ambiguous ring SIP audio */
+        {"*8*1#5#2#21*11##", "21", -1, 2, 0},    /* station's own audio view */
+        {"*8*9#1#4*21#2##", "21", -1, 2, 0},    /* omitted, never an exact match */
+        {"*8*9#1#4*21#2##", "21_2", 1, 2, 1},   /* now represented by its exact address */
+        {"*8*9#1#3*22##", "22_4", 0, 16, 0},    /* duplicates do not fill the veto list */
+        {"*8*9#1#4*22##", "22_4", -1, 17, 0},   /* overflow vetoes plain matches */
+        {"*8*9#1#4*22#4##", "22_4", 1, 17, 0},  /* not exact matches */
+    };
+    config->video_enabled = 0;
+    struct c300x_video *video = c300x_video_create(config, NULL, 0);
+    assert(video);
+    simulated = video;
+    sip_session = 1;
+    int failures = 0;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct c300x_station_archive archive;
+        static struct c300x_call_hub hub;
+        char event[256], frame[64];
+        struct sink sink = {0};
+        unlink(media);
+        c300x_call_hub_init(&hub, config, emit, &sink);
+        c300x_station_archive_parse(&archive, archive_xml, NULL);
+        c300x_outdoor_units_build(&hub.units, &archive, "ok", "20");
+        c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+        for (int j = 0; j < cases[i].aliases; j++) {
+            snprintf(frame, sizeof(frame), "*8*9#1#3*21#%d##", 2 + j);
+            c300x_call_hub_frame(&hub, frame);
+            c300x_call_hub_frame(&hub, frame);
+        }
+        assert(!strcmp(c300x_calls_current(&hub.calls)->unit, "21"));
+        c300x_call_hub_media_closed(&hub, C300X_VIDEO_EVENT_RING, 0);
+        assert(hub.units.count == 3 && !sink.changed && access(media, F_OK) != 0);
+        if (cases[i].exact) c300x_station_archive_parse(&archive, exact_xml, NULL);
+        c300x_outdoor_units_build(&hub.units, &archive, "ok", "20");
+        c300x_call_hub_bind(&hub, &video, NULL);
+        c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+        strcpy(hub.own_where, "11");
+        c300x_call_hub_frame(&hub, cases[i].frame);
+        int learned = c300x_unit_media_get(media, cases[i].id);
+        if (learned != cases[i].expected || sink.changed != (cases[i].expected >= 0)
+            || (cases[i].expected < 0 && access(media, F_OK) == 0)) {
+            fprintf(stderr, "%s: %s persisted video=%d, expected %d\n", cases[i].frame, cases[i].id, learned, cases[i].expected);
+            failures++;
+        }
+    }
+    assert(failures == 0);
+    simulated = NULL;
+    c300x_video_destroy(video);
+    config->video_enabled = 1;
+}
+
 static void ring_backend(struct c300x_config *config)
 {
     static struct c300x_call_hub hub;
@@ -354,6 +416,7 @@ int main(void)
     hub(&config);
     ring_backend(&config);
     caller_capacity(&config);
+    collapsed_qualifiers(&config);
     answers();
     view(&config, -1, 0);
     view(&config, 1, 0);

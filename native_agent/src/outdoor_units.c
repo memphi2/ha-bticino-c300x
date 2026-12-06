@@ -243,8 +243,8 @@ int c300x_outdoor_units_note_caller(struct c300x_outdoor_units *units, const cha
         if (strcmp(action, where) != 0 && strcmp(unit->source, "archive") != 0) {
             c300x_copy_string(unit->where, sizeof(unit->where), where);
             *changed = 1;
-        } else if (strcmp(action, where) != 0 && units->count == C300X_MAX_OUTDOOR_UNITS) {
-            /* The full table kept the archive's plain address, not this caller's qualifier. */
+        } else if (strcmp(action, where) != 0) {
+            /* The plain archive row kept its address, even with room left in the table. */
             note_omitted_seen(units, where);
         }
         return index;

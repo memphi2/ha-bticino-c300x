@@ -56,9 +56,8 @@ const char *c300x_intercom_target_check(struct c300x_intercom_target *target, co
     }
     kind = strcmp(target->where, own) == 0 ? 0 : c300x_inventory_intercom_kind(target->where);
     if (kind < 0) {
-        /* An internal and an external unit at this where: no guess. */
         *status = 409;
-        return "ambiguous_peer";
+        return kind == C300X_PEER_INCOMPLETE ? "peer_inventory_incomplete" : "ambiguous_peer";
     }
     if (kind == 0) {
         return "unknown_peer";

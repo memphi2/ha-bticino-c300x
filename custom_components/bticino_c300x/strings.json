@@ -2123,7 +2123,7 @@
       "message": "The station does not list a matching intercom unit at bus address {peer}."
     },
     "intercom_call_ambiguous_peer": {
-      "message": "The station lists bus address {peer} both as an internal and as an external intercom unit, so it does not know which one to call. Correct the station's configuration."
+      "message": "The station cannot verify a unique intercom target at bus address {peer}. Check the station's inventory for missing or conflicting entries."
     },
     "intercom_call_own_address_unknown": {
       "message": "The station's own bus address is not known, so it cannot place or end an intercom call."

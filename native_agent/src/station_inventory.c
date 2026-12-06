@@ -176,14 +176,18 @@ int c300x_inventory_intercom_kind(const char *address)
     struct inventory *s = calloc(1, sizeof(*s));
     int found = 0;
     if (!s) return 0;
-    if (!strcmp(read_inventory(s), "ok"))
-        for (size_t i = 0; i < s->count; i++) {
-            if (strcmp(s->rows[i].address, address)) continue;
-            if (!strcmp(s->rows[i].type, "internal_intercom")) found |= 1;
-            if (!strcmp(s->rows[i].type, "external_intercom")) found |= 2;
+    if (!strcmp(read_inventory(s), "ok")) {
+        if (s->partial || s->truncated) found = C300X_PEER_INCOMPLETE;
+        for (size_t i = 0; found >= 0 && i < s->count; i++) {
+            const struct row *r = &s->rows[i];
+            int kind = !strcmp(r->type, "internal_intercom") ? 6 : !strcmp(r->type, "external_intercom") ? 7 : 0;
+            if (!kind) continue;
+            if (!r->address[0]) found = C300X_PEER_INCOMPLETE;
+            else if (!strcmp(r->address, address)) found = found && found != kind ? C300X_PEER_AMBIGUOUS : kind;
         }
+    }
     free(s);
-    return found == 3 ? -1 : found == 2 ? 7 : found == 1 ? 6 : 0;
+    return found;
 }
 
 int c300x_inventory_has(const char *type)

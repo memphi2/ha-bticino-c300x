@@ -41,6 +41,7 @@ _REFUSALS = {
     "unknown_peer": "intercom_call_unknown_peer",
     "peer_kind_mismatch": "intercom_call_unknown_peer",
     "ambiguous_peer": "intercom_call_ambiguous_peer",
+    "peer_inventory_incomplete": "intercom_call_ambiguous_peer",
     "own_where_unknown": "intercom_call_own_address_unknown",
     "station_state_unknown": "intercom_call_state_unknown",
 }

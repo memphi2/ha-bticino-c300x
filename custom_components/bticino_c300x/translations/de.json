@@ -2123,7 +2123,7 @@
       "message": "Die Station führt unter der Busadresse {peer} keine passende Sprechstelle."
     },
     "intercom_call_ambiguous_peer": {
-      "message": "Die Station führt die Busadresse {peer} sowohl als interne als auch als externe Sprechstelle und weiß daher nicht, welche sie rufen soll. Korrigiere die Konfiguration der Station."
+      "message": "Die Station kann der Busadresse {peer} kein eindeutiges Rufziel zuordnen. Prüfe den Bestand der Station auf fehlende oder widersprüchliche Einträge."
     },
     "intercom_call_own_address_unknown": {
       "message": "Die eigene Busadresse der Station ist nicht bekannt, deshalb kann sie keinen Intercom-Ruf starten oder beenden."

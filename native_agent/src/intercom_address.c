@@ -3,6 +3,17 @@
 #include <stdio.h>
 #include <string.h>
 
+int c300x_intercom_peer_valid(const char *peer)
+{
+    size_t n = strspn(peer, "0123456789");
+    return n >= 2 && n <= 3 && peer[0] == '1' && (!peer[n] || !strcmp(peer + n, "#2"));
+}
+
+int c300x_intercom_kind_number(const char *kind)
+{
+    return kind && !strcmp(kind, "external") ? 7 : kind && !strcmp(kind, "pager") ? 14 : 6;
+}
+
 const char *c300x_intercom_call_kind(const struct c300x_intercom_bus_frame *frame)
 {
     if (frame->kind == 7) return "external";
@@ -34,8 +45,6 @@ const char *c300x_intercom_end_frame(const struct c300x_intercom *call, const ch
     /* An external call placed as internal still ends with kind 7, as on the
      * display. A call known only from the station state ends with kind 6. */
     const char *kind = call->requested_kind ? call->requested_kind : call->kind;
-    int number = kind && !strcmp(kind, "external") ? 7 : kind && !strcmp(kind, "pager") ? 14 : 6;
-
-    snprintf(out, size, "*8*3#%d#2*4%s##", number, own);
+    snprintf(out, size, "*8*3#%d#2*4%s##", c300x_intercom_kind_number(kind), own);
     return kind;
 }

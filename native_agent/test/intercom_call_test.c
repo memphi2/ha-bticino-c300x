@@ -178,16 +178,18 @@ static void outgoing_without_gui_frame(void)
     expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(6, 5000);
     assert(event_count == 1);
+    /* No start named a kind or a target. A shared-bus answer cannot do so. */
     bus("*8*2#6#2*12##", 5020);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    bus("*8*3#6#2*411##", 5040);
+    assert(event_count == 1 && intercom.phase == C300X_INTERCOM_RINGING && !intercom.peer[0]);
     state(0, 9000);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(2, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
     /* Unanswered: 5, then idle. */
     state(5, 20000);
     state(0, 50000);
-    assert(event_count == 5);
-    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
+    assert(event_count == 4);
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
 }
 
@@ -337,6 +339,93 @@ static void gui_channel(void)
     c300x_intercom_frame(&intercom, "*8*1#6#2#11*12##", 1, "", 600);
     c300x_intercom_frame(&intercom, "*8*1#6#2#11*12##", 1, NULL, 600);
     assert(event_count == 2);
+}
+
+/* An unrelated OPEN frame changes neither the published call nor its deadline. */
+static void unrelated(const char *text, const char *own)
+{
+    int before = event_count, timeout = c300x_intercom_timeout_ms(&intercom, 500);
+    char old[320], current[320];
+    assert(c300x_intercom_json(&intercom, 500, old, sizeof(old)));
+    c300x_intercom_frame(&intercom, text, 0, own, 500);
+    assert(c300x_intercom_json(&intercom, 500, current, sizeof(current)));
+    if (event_count != before || strcmp(old, current) || c300x_intercom_timeout_ms(&intercom, 500) != timeout) {
+        fprintf(stderr, "%s changed %s to %s\n", text, old, current);
+        assert(0);
+    }
+}
+
+static void directed_answer(void)
+{
+    reset();
+    gui("*8*1#6#2#11*18##", 0);
+    unrelated("*8*2#6#2*19##", OWN);
+    unrelated("*8*2#6#2*18#2##", OWN);
+    unrelated("*8*2#7#2*18##", OWN);
+    unrelated("*8*2#6#4*18##", OWN);
+    bus("*8*2#6#2*18##", 600);
+    assert(event_count == 2 && intercom.answered && !strcmp(intercom.peer, "18"));
+
+    reset();
+    bus("*8*1#6#2#125*11##", 0);
+    bus("*8*9#6#2*18##", 100);
+    unrelated("*8*2#6#2*18##", OWN); /* The caller did not answer this station. */
+    unrelated("*8*2#14#2*11##", OWN);
+    unrelated("*8*2#6#2*11##", NULL);
+    bus("*8*2#6#2*11##", 600);
+    assert(event_count == 3 && intercom.answered && !strcmp(intercom.peer, "18"));
+}
+
+static void addressed_end(void)
+{
+    reset();
+    gui("*8*1#6#2#11*18##", 0);
+    unrelated("*8*3#6#2*418##", OWN);
+    unrelated("*8*3#6#2*11##", OWN);
+    unrelated("*8*3#6#2*411#2##", OWN);
+    unrelated("*8*3#14#2*411##", OWN);
+    unrelated("*8*3#6#4*411##", OWN);
+    unrelated("*8*3#6#2*411##", "");
+    bus("*8*3#6#2*411##", 600);
+    assert(event_count == 2 && intercom.phase == C300X_INTERCOM_ENDED && !intercom.answered);
+}
+
+static void external_follow(void)
+{
+    reset();
+    gui("*8*1#7#2#11*18#2##", 0);
+    unrelated("*8*2#6#2*19##", OWN);
+    unrelated("*8*2#7#2*18##", OWN);
+    unrelated("*8*2#6#2*18#3##", OWN);
+    unrelated("*8*3#6#2*418##", OWN);
+    bus("*8*2#7#2*18#2##", 600);
+    unrelated("*8*3#6#2*411##", OWN); /* The apartment interface already took it. */
+    bus("*8*3#7#2*411##", 700);
+    assert(event_count == 3 && intercom.phase == C300X_INTERCOM_ENDED && !intercom.requested_kind);
+
+    reset();
+    bus("*8*1#7#2#125*11##", 0);
+    unrelated("*8*2#6#2*11##", OWN); /* This station did not place the call. */
+    unrelated("*8*3#6#2*411##", OWN);
+    bus("*8*2#7#2*11##", 600);
+    assert(intercom.answered && !intercom.requested_kind);
+}
+
+static void collective_answer(void)
+{
+    const char *starts[] = {"*8*1#6#2#11*4##", "*8*1#14#2#11*4##"};
+    for (int i = 0; i < 2; i++) {
+        reset();
+        gui(starts[i], 0);
+        unrelated(i ? "*8*2#6#2*18##" : "*8*2#14#2*18##", OWN);
+        unrelated(i ? "*8*2#14#2*4##" : "*8*2#6#2*4##", OWN);
+        unrelated(i ? "*8*2#14#2*20##" : "*8*2#6#2*20##", OWN);
+        bus(i ? "*8*2#14#2*18##" : "*8*2#6#2*18##", 600);
+        assert(event_count == 2 && intercom.answered && !strcmp(intercom.peer, "18"));
+        unrelated(i ? "*8*2#14#2*19##" : "*8*2#6#2*19##", OWN);
+        bus(i ? "*8*3#14#2*411##" : "*8*3#6#2*411##", 700);
+        assert(event_count == 3 && intercom.phase == C300X_INTERCOM_ENDED);
+    }
 }
 
 /* A station at address 25: its own where is 125, the placeholder bt_vct
@@ -651,11 +740,12 @@ static void timeout_and_json(void)
     assert(strstr(json, "\"phase\":\"ended\"") && strstr(json, "\"reason\":\"timeout\",\"age_ms\":199000}"));
     assert(!c300x_intercom_json(&intercom, 200000, json, 40));
 
-    state(5, 300000);
+    gui("*8*1#6#2#11*12##", 300000);
+    state(5, 300010);
     bus("*8*2#6#2*12##", 301000);
     assert(c300x_intercom_timeout_ms(&intercom, 301000) == C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
     c300x_intercom_tick(&intercom, 301000 + C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
-    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2,\"answered\":true,\"update\":false,"
+    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2,\"answered\":true,\"update\":false,"
               "\"reason\":\"timeout\"}");
 }
 
@@ -673,6 +763,10 @@ int main(int argc, char **argv)
         {"outgoing_recorded", outgoing_recorded},
         {"no_intercom_call", no_intercom_call},
         {"gui_channel", gui_channel},
+        {"directed_answer", directed_answer},
+        {"addressed_end", addressed_end},
+        {"external_follow", external_follow},
+        {"collective_answer", collective_answer},
         {"timeout_and_json", timeout_and_json},
         {"outgoing_external", outgoing_external},
         {"own_where_is_placeholder", own_where_is_placeholder},

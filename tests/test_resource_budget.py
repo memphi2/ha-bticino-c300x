@@ -93,6 +93,7 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         # The intercom bus frames the tracker reads.
         "intercom_frame.c": (2_500, 80),
         "intercom_address.c": (2_000, 55),
+        "intercom_follow.c": (2_300, 65),
         # What the call route calls: a unit, the general call or the pager.
         "intercom_target.c": (3_000, 80),
         # The station calls one of its internal intercom units on request.

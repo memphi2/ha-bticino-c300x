@@ -105,7 +105,7 @@ static int save(const struct table *table, const char *path)
     return file != NULL && c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
 }
 
-int c300x_unit_media_learn(const char *path, const char *unit, int video)
+static int learn(const char *path, const char *unit, int video, int unknown_only)
 {
     struct table table;
     int changed = 0;
@@ -122,12 +122,22 @@ int c300x_unit_media_learn(const char *path, const char *unit, int video)
         c300x_copy_string(table.unit[index], sizeof(table.unit[0]), unit);
         table.video[index] = -1;
     }
-    if (index >= 0 && table.video[index] != video) {
+    if (index >= 0 && table.video[index] != video && (!unknown_only || table.video[index] < 0)) {
         table.video[index] = video;
         changed = save(&table, path);
     }
     pthread_mutex_unlock(&learn_mutex);
     return changed;
+}
+
+int c300x_unit_media_learn(const char *path, const char *unit, int video)
+{
+    return learn(path, unit, video, 0);
+}
+
+int c300x_unit_media_learn_ring_audio(const char *path, const char *unit)
+{
+    return learn(path, unit, 0, 1);
 }
 
 void c300x_unit_media_apply(struct c300x_outdoor_units *units, const char *path)

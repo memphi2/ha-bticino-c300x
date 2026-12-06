@@ -36,6 +36,7 @@ struct c300x_call {
     int latest_press_identified;     /* a caller frame since the last ring press */
     unsigned int press_seq;          /* one-based within this ring session */
     char unit[C300X_UNIT_WHERE_LEN]; /* unit id, empty while not known */
+    char caller_where[C300X_UNIT_WHERE_LEN]; /* address actually received, not a default or a resolved alias */
     const char *attribution;         /* pending, caller_frame, default_fallback */
     const char *answered_by;         /* NULL, ha, station */
     const char *end_reason;

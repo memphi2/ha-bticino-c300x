@@ -162,6 +162,18 @@ int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const
     return -1;
 }
 
+int c300x_outdoor_units_unique_caller(const struct c300x_outdoor_units *units, const char *where)
+{
+    int found = -1;
+    const int qualified = strchr(where, '#') != NULL;
+    for (int i = 0; i < units->count; i++) {
+        if (strcmp(qualified ? units->items[i].where : units->items[i].action_where, where)) continue;
+        if (found >= 0) return -1;
+        found = i;
+    }
+    return found;
+}
+
 /* The unit with this plain action address whose own where has no
  * qualifier (want_plain) or any; the default unit first. */
 static int find_action(const struct c300x_outdoor_units *units, const char *action, int want_plain)

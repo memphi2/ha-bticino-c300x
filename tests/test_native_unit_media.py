@@ -20,7 +20,7 @@ def test_native_unit_media(sanitize: bool, tmp_path: Path) -> None:
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
             "-D_POSIX_C_SOURCE=200809L", *includes, *flags,
             str(native / "test/unit_media_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
-            "-o", str(output),
+            "-Wl,--wrap=c300x_media_bridge_status", "-Wl,--wrap=c300x_media_scoped_call_state", "-o", str(output),
         ],
         check=True, capture_output=True, timeout=60,
     )

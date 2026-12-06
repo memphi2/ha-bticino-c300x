@@ -749,6 +749,9 @@ def test_a_setup_whose_restart_failed_keeps_the_keys_and_its_retry_ends_cleanly(
                                                                               existing):
     station = _station(network, tmp_path, firmware, "door.local")
     entries = [_saved_entry(UNIQUE_ID, "door.local")] if existing else []
+    if existing:
+        # A usable but retired key permits a definite mismatch before the simulated restart failure.
+        entries[0].options[CONF_AGENT_TOKEN] = SECOND_KEYS[0]
     ha = HA(entries)
     ha.station = station
     station.fail_next("restart")
@@ -1032,12 +1035,88 @@ def test_moved_entry_requires_the_restarted_agent_to_report_the_same_identity(ne
     assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (IP, KEYS[0])
 
 
-def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_path):
+@pytest.mark.parametrize("weak_key", ["short", None], ids=["short-override", "missing"])
+@pytest.mark.parametrize(("mixed", "first_interface"), [(False, "usb0"), (True, "usb0"), (True, "wlan0")],
+                         ids=["only-owner", "mixed-saved-id", "mixed-different-id"])
+def test_uncheckable_station_owner_blocks_reinstall(network, tmp_path, weak_key, mixed, first_interface):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                       legacy_identity=True)
+    station.legacy_first_interface = first_interface
+    response = station.answer("POST", "/api/v1/identity/proof", {}, {"nonce": "0" * 64}, (SECOND_IP, PORT))
+    assert response[1]["id"] == (SECOND if first_interface == "wlan0" else SHARED)
+    owner = _entry_with_the_keys(IP)
+    if weak_key is None:
+        del owner.data[CONF_AGENT_TOKEN]
+    else:
+        owner.options[CONF_AGENT_TOKEN] = weak_key
+    other = _saved_entry(UNIQUE_ID, "192.0.2.77")
+    other.options.clear()  # A different station with a proof-length key.
+    entries = [other, owner] if mixed else [owner]
+    ha = HA(entries)
+    files = station.files()
+    before = [(item.unique_id, dict(item.data), dict(item.options)) for item in entries]
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    _nothing_written(station, files)
+    assert "stationId" not in station.config()["device"]
+    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert ha.entries == entries and [(e.unique_id, e.data, e.options) for e in ha.entries] == before
+    assert ha.registry.reloaded == []
+    assert sum(r.path == "/api/v1/identity/proof" for r in network.requests) == int(mixed)
+    _assert_keys_only_to(network)
+
+
+def test_unrelated_uncheckable_entry_does_not_block_a_proven_owner(network, tmp_path):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                      legacy_identity=True)
+    weak = _saved_entry(UNIQUE_ID, "192.0.2.77")
+    weak.options[CONF_AGENT_TOKEN] = "short"
+    before = dict(weak.data), dict(weak.options)
+    owner = _entry_with_the_keys(IP)
+    ha = HA([weak, owner])
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert (weak.data, weak.options) == before
+    assert result["type"] == "abort" and result["reason"] == "reinstall_entry_updated"
+    assert ha.entries == [weak, owner] and target.config()["device"]["stationId"] == SHARED
+    assert owner.data[CONF_AGENT_HOST] == SECOND_IP
+    assert (owner.data[CONF_AGENT_TOKEN], owner.data[CONF_MAINTENANCE_TOKEN]) == target.held_keys()
+
+
+def test_retired_key_cleared_during_lookup_cannot_rule_out_its_entry(network, tmp_path, monkeypatch):
+    station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    owner = _entry_with_the_keys(IP, SECOND_KEYS)
+    ha = HA([owner])
+    files = station.files()
+    answer = station.answer
+
+    def reply(method, path, *args):
+        response = answer(method, path, *args)
+        if path == "/api/v1/identity/proof":
+            del owner.data[CONF_AGENT_TOKEN]
+        return response
+
+    monkeypatch.setattr(station, "answer", reply)
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    _nothing_written(station, files)
+    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert ha.entries == [owner] and CONF_AGENT_TOKEN not in owner.data and ha.registry.reloaded == []
+
+
+@pytest.mark.parametrize(("saved_token", "mixed"), [(KEYS[0], False), ("short", False), ("", False), ("short", True)],
+                         ids=["checkable", "short", "missing", "mixed"])
+def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_path, saved_token, mixed):
     station = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SECOND, wifi=SECOND_WIFI)
     _reflash(station)
     entry = _entry_with_the_keys(IP)
-    before = (dict(entry.data), dict(entry.options))
-    ha = HA([entry])
+    entry.data[CONF_AGENT_TOKEN] = saved_token
+    entries = [entry]
+    if mixed:
+        other = _saved_entry(UNIQUE_ID, "192.0.2.77")
+        other.options.clear()
+        entries.append(other)
+    before = [(item.unique_id, dict(item.data), dict(item.options)) for item in entries]
+    ha = HA(entries)
 
     async def run():
         flow = ha.flow()
@@ -1046,8 +1125,10 @@ def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_pa
         return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
 
     assert asyncio.run(run())["type"] == "create_entry"
-    assert (entry.data, entry.options) == before and ha.registry.reloaded == []
-    assert len(ha.entries) == 2 and ha.entries[1].unique_id == SECOND.replace("-", "")
+    assert [(item.unique_id, item.data, item.options) for item in ha.entries[:-1]] == before and ha.registry.reloaded == []
+    assert len(ha.entries) == len(entries) + 1 and ha.entries[-1].unique_id == SECOND.replace("-", "")
+    assert station.config()["device"]["stationId"] == SECOND
+    assert (ha.entries[-1].data[CONF_AGENT_TOKEN], ha.entries[-1].data[CONF_MAINTENANCE_TOKEN]) == station.held_keys()
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)

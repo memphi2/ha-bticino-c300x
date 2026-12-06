@@ -46,6 +46,7 @@ from .config_flow_identity import (
 from .const import CONF_AGENT_HOST, CONF_AGENT_PORT, CONF_AGENT_TOKEN, DOMAIN
 from .discovery import discovery_matches_entry, discovery_model_conflicts
 from .http_body import read_capped_body
+from .station_identity import names_a_station
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -261,7 +262,7 @@ def _next_attempt_in(hass: Any, entry_id: str) -> float:
 
 
 class EntryProofUnavailable(Exception):
-    """The agent did not return a usable identity reply; its station may already be configured."""
+    """The lookup could not establish whether this station already has an entry."""
 
 
 def _proof_reply(reply: Any) -> bool:
@@ -342,25 +343,33 @@ class StationEntryProof:
 async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> StationEntryProof | None:
     """The entry whose station answers at IPv4 host:port, None when none is proven.
 
-    No eligible entries or a complete reply matching none returns None.
-    An unavailable or malformed reply raises EntryProofUnavailable instead.
+    No known owner or a definite mismatch returns None. Only a verified
+    match can settle a lookup that includes an uncheckable station entry:
+    an old agent can derive a different ID from the same interfaces.
     """
-    candidates = [
-        StationEntryProof(entry, str(entry.unique_id), (host, port), saved) for entry in entries
-        if not entry_uses_manual_setup_unique_id(entry)
-        and len(str((saved := entry_identity_connection(entry))[CONF_AGENT_TOKEN] or "")) >= _MIN_TOKEN_LENGTH
-    ]
-    if not candidates:
-        return None
-    nonce = secrets.token_hex(32)
-    status, reply = await _async_request_proof(hass, host, port, nonce)
-    if status != 200 or not _proof_reply(reply):
-        raise EntryProofUnavailable
-    for candidate in candidates:
-        if _proves(reply, candidate.unique_id, candidate.saved[CONF_AGENT_TOKEN], host, port, nonce):
+    candidates: list[StationEntryProof] = []
+    inconclusive = False
+    for entry in entries:
+        if entry_uses_manual_setup_unique_id(entry):
+            continue
+        saved = entry_identity_connection(entry)
+        token = saved[CONF_AGENT_TOKEN]
+        if isinstance(token, str) and len(token) >= _MIN_TOKEN_LENGTH:
+            candidates.append(StationEntryProof(entry, str(entry.unique_id), (host, port), saved))
+        elif names_a_station(entry.unique_id):
+            inconclusive = True
+    if candidates:
+        nonce = secrets.token_hex(32)
+        status, reply = await _async_request_proof(hass, host, port, nonce)
+        if status != 200 or not _proof_reply(reply):
+            raise EntryProofUnavailable
+        for candidate in candidates:
             if not candidate.is_current(hass):
-                raise EntryProofUnavailable
-            return candidate
+                inconclusive = True
+            elif _proves(reply, candidate.unique_id, candidate.saved[CONF_AGENT_TOKEN], host, port, nonce):
+                return candidate
+    if inconclusive:
+        raise EntryProofUnavailable
     return None
 
 

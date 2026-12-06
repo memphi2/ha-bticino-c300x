@@ -1791,6 +1791,35 @@ test("an intercom card hangs up the station's live call with its unit through th
   } finally { t.mock.timers.reset(); card.disconnectedCallback(); }
 });
 
+test("the intercom card keeps Hang Up at minute eleven and drops it at the native timeout", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-deadline");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture();
+  const at = Date.parse("2026-12-05T19:45:00Z");
+  let now = at;
+  t.mock.method(Date, "now", () => now);
+  try {
+    f.addHangup();
+    f.fire("answered", {direction: "incoming", peer: "18", phase: "answered", answered: true}, new Date(at));
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+    now = at + 11 * 60_000; card.hass = f.h;
+    assert.match(card._secondaryEl.textContent, /^In conversation \/ /);
+    assert.equal(card._actionButtonEl.title, "Hang Up");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.hangup}]]);
+    now = at + 30 * 60_000;
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(f.calls.length, 1, "the rendered Hang Up is no longer valid");
+    card.hass = f.h;
+    assert.match(card._secondaryEl.textContent, /^Idle \/ /);
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls.slice(1), [["button", "press", {entity_id: f.call}]]);
+  } finally { card.disconnectedCallback(); }
+});
+
 test("an intercom card shows the calls with its unit and calls it through its HA button", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-call");

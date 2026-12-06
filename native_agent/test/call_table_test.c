@@ -102,7 +102,7 @@ static void ring(long long now)
              call->unit, call->attribution);
     record(NULL, "doorbell.pressed", data);
 }
-static void frame(const char *text, long long now) { c300x_calls_frame(&calls, &sink, text, now); }
+static void frame(const char *text, long long now) { c300x_calls_frame(&calls, &sink, text, "11", now); }
 /* A *#8**35 frame on the multicast path, sent three times as the station does. */
 static void station(const char *text, long long now)
 {

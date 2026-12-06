@@ -13,6 +13,8 @@
  * per unit. A unit without a line is unknown (-1). */
 #define C300X_UNIT_MEDIA_FILE "outdoor-units-media"
 
+int c300x_view_targets_station(const char *own, const char *target, size_t length);
+
 /* 1 for a frame that tells a unit's media, with its where and *video:
  * a ring's caller frame *8*9#1#<4|2>*<where>##, and mode 2 in a view frame
  * of this station, own its internal unit (*8*1#5#2#<where>*<own>##). The

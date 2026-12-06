@@ -99,9 +99,10 @@ void c300x_calls_init(struct c300x_calls *calls, const char *boot_id);
 const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struct c300x_call_sink *sink,
                                           long long now);
 /* The outdoor unit this caller or view frame actually identified; NULL for
- * ignored frames and camera views. Only that unit may learn from the frame. */
+ * ignored frames and camera views. A view is media proof only at the known
+ * local indoor address (own); other views still report their legacy unit. */
 struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                                             const char *frame, long long now);
+                                             const char *frame, const char *own, long long now);
 /* Revoke a live media match contradicted by a changed inventory. Only a new frame can confirm it. */
 void c300x_calls_recheck_media(struct c300x_calls *calls, const struct c300x_call_sink *sink);
 /* The station's call state (*#8**35, repeats ignored): its conversation or

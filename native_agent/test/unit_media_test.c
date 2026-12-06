@@ -148,6 +148,30 @@ static void hub(const struct c300x_config *config)
     assert(unit >= 0 && units->items[unit].video == 0);
 }
 
+static void addressed_view(const struct c300x_config *config)
+{
+    static struct c300x_call_hub hub;
+    assert(access("doors.xml", F_OK) != 0);
+    FILE *conf = fopen("station.xml", "w");
+    assert(conf);
+    fputs("<configuratore><setup><vdes><communication><dev>1</dev><address>12</address>"
+          "</communication></vdes></setup></configuratore>", conf);
+    assert(!fclose(conf));
+    c300x_call_hub_init(&hub, config, NULL, NULL);
+    c300x_call_hub_frame(&hub, "*8*1#5#4#20*112##");
+    const struct c300x_call *view = c300x_calls_current(&hub.calls);
+    assert(!strcmp(hub.units.archive, "missing") && view && view->view && view->media_unit_confirmed);
+    c300x_call_hub_frame(&hub, "*8*1#5#4#20*12##");
+    assert(c300x_calls_current(&hub.calls) == view && !strcmp(view->unit, "20") && !view->media_unit_confirmed);
+    c300x_call_hub_frame(&hub, "*8*1#5#2#20*112##");
+    assert(c300x_calls_current(&hub.calls) == view && view->media_unit_confirmed);
+    assert(!unlink("station.xml"));
+    c300x_call_hub_init(&hub, config, NULL, NULL);
+    c300x_call_hub_frame(&hub, "*8*1#5#4#20*112##");
+    view = c300x_calls_current(&hub.calls);
+    assert(!hub.own_where[0] && view && view->view && !view->media_unit_confirmed);
+}
+
 static int fake_play(struct c300x_scoped_view *view, int fd, char *reason)
 {
     (void)view, (void)fd, (void)reason;
@@ -414,6 +438,7 @@ int main(void)
     frames();
     store();
     hub(&config);
+    addressed_view(&config);
     ring_backend(&config);
     caller_capacity(&config);
     collapsed_qualifiers(&config);

@@ -8,6 +8,7 @@
 
 #include "json_util.h"
 #include "string_util.h"
+#include "unit_media.h"
 #include "video_rtsp.h"
 
 #define FRAME_LEN 64
@@ -264,7 +265,7 @@ static struct c300x_outdoor_unit *caller(struct c300x_calls *calls, const struct
 }
 
 static struct c300x_outdoor_unit *view_started(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                                               const char *where, long long now)
+                                               const char *where, int local, long long now)
 {
     struct c300x_outdoor_unit *unit = resolve(calls, sink, where);
     struct c300x_call *call;
@@ -275,7 +276,7 @@ static struct c300x_outdoor_unit *view_started(struct c300x_calls *calls, const 
     }
     calls->view_shows = C300X_VIEW_SHOWS_UNIT;
     c300x_copy_string(calls->view_unit, sizeof(calls->view_unit), unit->id);
-    int confirmed = media_matches(sink, where, unit->id);
+    int confirmed = local && media_matches(sink, where, unit->id);
     call = live_view(calls, unit->id);
     if (call != NULL) {
         call->updated_ms = now;
@@ -300,7 +301,7 @@ static struct c300x_outdoor_unit *view_started(struct c300x_calls *calls, const 
 
 /* *8*<what>#<kind>#<mode>[#<where>]*<where>## */
 static struct c300x_outdoor_unit *calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                                              const char *frame, long long now)
+                                              const char *frame, const char *own, long long now)
 {
     int what, kind, mode, consumed = 0;
     char head_where[C300X_UNIT_WHERE_LEN] = "";
@@ -337,7 +338,7 @@ static struct c300x_outdoor_unit *calls_frame(struct c300x_calls *calls, const s
             calls->view_shows = C300X_VIEW_SHOWS_CAMERA;
             return NULL;
         }
-        return view_started(calls, sink, head_where, now);
+        return view_started(calls, sink, head_where, c300x_view_targets_station(own, tail_where, strlen(tail_where)), now);
     }
     return NULL;
 }
@@ -356,9 +357,9 @@ static void display_shown(struct c300x_calls *calls, const char *unit)
 }
 
 struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                                             const char *frame, long long now)
+                                             const char *frame, const char *own, long long now)
 {
-    struct c300x_outdoor_unit *unit = calls_frame(calls, sink, frame, now);
+    struct c300x_outdoor_unit *unit = calls_frame(calls, sink, frame, own, now);
     /* Every view frame counts, also one this table cannot read. */
     if (frame != NULL && strncmp(frame, "*8*1#5#", 7) == 0) {
         struct c300x_call *view = live_view(calls, NULL);

@@ -198,6 +198,7 @@ from .device_installer import (
     async_install_device_agent,
 )
 from .device_profile import station_model_data
+from .discovery import discovery_matches_entry
 from .discovery_move import async_follow_proven_move
 from .display_patch_sync import async_mark_display_setting
 from .display_support import (
@@ -375,17 +376,15 @@ class BticinoC300XConfigFlow(
             await self._async_abort_if_manual_setup_duplicate()
             await self._async_find_entry_of_setup_station()
             api_token, maintenance_token = self._setup_install_keys()
-            request = C300XDeviceInstallRequest(
-                host=self._setup_connection[CONF_AGENT_HOST],
-                **install_login(user_input, self._setup_login_model()),
-                agent_port=int(
-                    self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
-                ),
-                apply_gui_patch=False,
-                **self._setup_install_scope(),
-            )
             try:
                 await async_ensure_installer_dependencies(self.hass)
+                request = C300XDeviceInstallRequest(
+                    host=self._setup_connection[CONF_AGENT_HOST],
+                    **install_login(user_input, self._setup_login_model()),
+                    agent_port=int(self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)),
+                    apply_gui_patch=False,
+                    **self._setup_install_scope(),
+                )
                 install_result = await async_install_device_agent(
                     request,
                     api_token=api_token,
@@ -503,6 +502,9 @@ class BticinoC300XConfigFlow(
             api_token=api_token,
             setup_data_target=self._setup_agent_info,
         )
+        entry = self._setup_proven_target()
+        if entry is not None and not discovery_matches_entry(unique_id, entry.unique_id):
+            raise AbortFlow("unique_id_mismatch")
         if unique_id is None:
             return
         self._setup_unique_id = unique_id
@@ -516,7 +518,6 @@ class BticinoC300XConfigFlow(
         from .discovery import (
             discovery_connection_updates,
             discovery_display_name,
-            discovery_matches_entry,
             discovery_model,
             discovery_model_conflicts,
             discovery_unique_id,

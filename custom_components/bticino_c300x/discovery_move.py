@@ -28,6 +28,7 @@ import re
 import secrets
 import socket
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
 
@@ -321,27 +322,46 @@ async def async_identity_proven(
     return await _async_identity_proven(hass, host, port, unique_id, token)
 
 
-async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> Any | None:
+@dataclass(frozen=True, slots=True)
+class StationEntryProof:
+    """The entry, credentials and endpoint matched by one nonce reply."""
+
+    entry: Any = field(repr=False)
+    unique_id: str
+    endpoint: tuple[str, int]
+    saved: dict[str, Any] = field(repr=False)
+
+    def is_current(self, hass: Any) -> bool:
+        return (
+            hass.config_entries.async_get_entry(self.entry.entry_id) is self.entry
+            and self.entry.unique_id == self.unique_id
+            and entry_identity_connection(self.entry) == self.saved
+        )
+
+
+async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> StationEntryProof | None:
     """The entry whose station answers at IPv4 host:port, None when none is proven.
 
     No eligible entries or a complete reply matching none returns None.
     An unavailable or malformed reply raises EntryProofUnavailable instead.
     """
-    keys = {
-        entry.entry_id: token for entry in entries
+    candidates = [
+        StationEntryProof(entry, str(entry.unique_id), (host, port), saved) for entry in entries
         if not entry_uses_manual_setup_unique_id(entry)
-        and len(token := str(entry_identity_connection(entry)[CONF_AGENT_TOKEN] or "")) >= _MIN_TOKEN_LENGTH
-    }
-    if not keys:
+        and len(str((saved := entry_identity_connection(entry))[CONF_AGENT_TOKEN] or "")) >= _MIN_TOKEN_LENGTH
+    ]
+    if not candidates:
         return None
     nonce = secrets.token_hex(32)
     status, reply = await _async_request_proof(hass, host, port, nonce)
     if status != 200 or not _proof_reply(reply):
         raise EntryProofUnavailable
-    return next((
-        entry for entry in entries
-        if entry.entry_id in keys and _proves(reply, str(entry.unique_id), keys[entry.entry_id], host, port, nonce)
-    ), None)
+    for candidate in candidates:
+        if _proves(reply, candidate.unique_id, candidate.saved[CONF_AGENT_TOKEN], host, port, nonce):
+            if not candidate.is_current(hass):
+                raise EntryProofUnavailable
+            return candidate
+    return None
 
 
 async def _async_identity_proven(

@@ -201,6 +201,8 @@ class C300XDeviceInstallRequest:
     new_station_id: bool = False
     # With an inconclusive identity lookup, bootstrap only a station without an agent config.
     require_missing_config: bool = False
+    # Bind an HTTP identity proof to the configuration read on this SSH connection.
+    proven_api_token: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,9 +357,11 @@ def _install_device_agent_sync(
         existing = _read_remote_config_sync(client, config_path)
         if request.require_missing_config and existing is not None:
             raise C300XDeviceInstallError("reinstall_identity_unavailable")
+        if request.proven_api_token is not None:
+            _check_proven_config(existing, request)
         kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
         # A required station is checked also without a name: nothing proves it then.
-        if request.station_id or request.require_station:
+        if request.proven_api_token is None and (request.station_id or request.require_station):
             _check_station_sync(client, request)
         if display is not None:
             display.kind = kind
@@ -447,6 +451,17 @@ def _install_device_agent_sync(
     finally:
         client.close()
     return tuple(changed_files)
+
+
+def _check_proven_config(existing: Any, request: C300XDeviceInstallRequest) -> None:
+    """A shared interface address cannot authenticate a replacement at the proven IP."""
+
+    expected = agent_station_id(request.station_id)
+    if expected is None or not isinstance(existing, dict) or _agent_keys(existing)[0] != request.proven_api_token:
+        raise C300XDeviceInstallError("reinstall_identity_unavailable")
+    device = existing.get("device")
+    if isinstance(device, dict) and device.get("stationId", expected) != expected:
+        raise C300XDeviceInstallError("reinstall_identity_unavailable")
 
 
 def _check_station_sync(client: _DeviceSshClient, request: C300XDeviceInstallRequest) -> None:

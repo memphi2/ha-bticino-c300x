@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 from custom_components.bticino_c300x.camera import C300XDoorbellCamera
 from custom_components.bticino_c300x.capabilities import events_for_capabilities
 from custom_components.bticino_c300x.const import (
@@ -94,6 +95,33 @@ async def _heartbeat(hass: Any, camera: Any) -> None:
 
     camera._handle_system_metrics_changed(camera._entry.entry_id)
     await hass.async_block_till_done()
+
+
+def test_media_proof_push_changes_only_the_matching_live_call(tmp_path) -> None:
+    async def run() -> None:
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
+        try:
+            calls = camera._entry.runtime_data.calls = C300XCallRegistry()
+            call = {"call_id": "abcdf012-1", "unit": "21_2", "press_seq": 1, "attribution": "caller_frame"}
+            calls.apply_event("doorbell_pressed", {**call, "attribution": "pending", "unit": None})
+            calls.apply_event("call_caller_identified", call)
+            api.failures = 1  # No status request is needed for this push.
+            events = []
+            hass.bus.async_listen(EVENT_AGENT_EVENT_RECEIVED, events.append)
+            for delta in ({"press_seq": 2}, {"press_seq": True}, {"unit": "21_3"}, {"call_id": "abcdf012-2"}):
+                await push("video.view_changed", {**call, **delta, "media_unit_confirmed": True})
+                assert camera.extra_state_attributes["call_media_unit_confirmed"] is False
+            for proof in (True, False):
+                await push("video.view_changed", {**call, "media_unit_confirmed": proof})
+                a = camera.extra_state_attributes
+                assert (a["call_media_unit_confirmed"], a["call_unit"], a["call_attribution"]) == (proof, "21_2", "caller_frame")
+            assert not events and api.failures == 1
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
 
 
 def test_a_lost_view_event_heals_on_the_heartbeat(tmp_path) -> None:

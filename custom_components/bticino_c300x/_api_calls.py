@@ -128,6 +128,7 @@ def normalize_call(item: Any) -> Call | None:
         can_hangup=item.get("can_hangup") is True,
         press_seq=valid_press_seq(item.get("press_seq")),
         display_other=display_other if isinstance(display_other := item.get("display_other"), bool) else None,
+        media_unit_confirmed=item.get("media_unit_confirmed") is True,
     )
 
 

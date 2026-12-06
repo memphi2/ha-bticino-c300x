@@ -32,6 +32,7 @@ CASES = (
     "hangup_refusals",
     "recorded_ring_after_hangup",
     "plain_address_is_the_qualified_unit",
+    "caller_media_identity",
     "seen_units_survive_restart",
     "default_qualifier_survives_restart",
     "archive_objects_by_cid",

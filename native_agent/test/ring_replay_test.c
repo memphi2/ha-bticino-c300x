@@ -3454,12 +3454,25 @@ static void ring_audio_invite(const char *scenario) {
     } else if (!strcmp(scenario, "_plain") || !strcmp(scenario, "_qualified")) {
         bool qualified = !strcmp(scenario, "_qualified");
         bus(qualified ? "*8*9#1#3*21#3##" : "*8*9#1#3*21##");
-        wait_event("call.caller_identified", 1, NULL, 0);
+        wait_event("call.caller_identified", 1, data, sizeof(data));
+        assert(strstr(data, qualified ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
         bus("*#8**35*2*0*0##");
         wait_event("station.call_state", 2, NULL, 0);
         expect_unit_video("21_2", "null");
         expect_unit_video("21_3", qualified ? "false" : "null");
         assert(count_events("outdoor_units.changed") == (qualified ? 1 : 0));
+        if (!qualified) {
+            /* The old action target stays 21_2. Only media proof changes. */
+            for (int exact = 1; exact >= 0; exact--) {
+                bus(exact ? "*8*9#1#3*21#2##" : "*8*9#1#3*21##");
+                wait_event("video.view_changed", 2 - exact, data, sizeof(data));
+                assert(strstr(data, id) && strstr(data, "\"unit\":\"21_2\"") && strstr(data, "\"view\":null"));
+                assert(strstr(data, exact ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
+                assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+                assert(strstr(data, exact ? "\"media_unit_confirmed\":true" : "\"media_unit_confirmed\":false"));
+            }
+            assert(count_events("call.caller_identified") == 1);
+        }
     } else if (!strcmp(scenario, "_video_caller")) {
         bus("*8*9#1#4*21##");
         wait_event("call.caller_identified", 1, NULL, 0);

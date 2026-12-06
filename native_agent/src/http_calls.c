@@ -107,6 +107,7 @@ static void load_units(struct c300x_call_hub *hub)
         c300x_door_contacts_load(&hub->doors, hub->doors_path);
     }
     c300x_unit_media_apply(&hub->units, hub->media_path);
+    c300x_calls_recheck_media(&hub->calls, &hub->sink);
 }
 
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub)
@@ -140,7 +141,9 @@ static void media_state(const struct c300x_call_hub *hub, struct c300x_call_medi
 static void door_frame(struct c300x_call_hub *hub, const char *frame, const char *where, int open)
 {
     int changed = 0;
+    int omitted = hub->units.omitted_count;
     int index = c300x_outdoor_units_note_caller(&hub->units, where, &changed);
+    if (changed || omitted != hub->units.omitted_count) c300x_calls_recheck_media(&hub->calls, &hub->sink);
     const struct c300x_outdoor_unit *unit = index >= 0 ? &hub->units.items[index] : NULL;
     int result = unit != NULL ? c300x_door_contacts_note(&hub->doors, unit->id, open, c300x_monotonic_ms()) : -1;
     char data[160];

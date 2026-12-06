@@ -74,7 +74,8 @@ export async function checkLateAudioRing(page) {
       device_id: "front-unit", translation_key: "unit_camera"}};
     h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20"}},
       [lab.camera]: {state: "streaming", attributes: {media_state: "ring_preview_active", media_primary_action: "answer_ring",
-        call_id: "abcdef01-5", call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "20"}}};
+        call_id: "abcdef01-5", call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "20",
+        call_media_unit_confirmed: true}}};
     lab.card.hass = {...h};
   });
   await page.waitForFunction(() => lab.card._lifecycle.ringPreviewActive && lab.card._videoEl.videoWidth > 0);

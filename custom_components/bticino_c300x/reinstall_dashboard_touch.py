@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from homeassistant.helpers import aiohttp_client
@@ -25,6 +26,8 @@ from .ha_dashboard_page import (
     ha_dashboard_page_active,
     normalize_ha_dashboard_page,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def clear_touch_repair(hass: Any, entry: Any) -> None:
@@ -79,8 +82,7 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
             if current():
                 async_create_touch_repair(hass, entry)
             raise
-        except Exception:
-            # A renderer failure must not undo the install or expose its credentials.
-            pass
+        except Exception as err:
+            _LOGGER.debug("Dashboard touch pairing failed after reinstall: %s", type(err).__name__)
     if current():
         async_create_touch_repair(hass, entry)

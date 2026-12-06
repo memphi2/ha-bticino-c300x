@@ -51,6 +51,8 @@ from .live_cameras import entry_live_camera_supported
 from .schema_compat import vol
 
 PAGE_LIST_STEP = "dashboard_page_list"
+# Keep the renderer page out of the released options menu without changing saved displays.
+PAGE_ZERO_IN_OPTIONS = False
 NEW_PAGE_STEP = "page_new"
 DISPLAY_STEP = "display"
 
@@ -84,6 +86,7 @@ def page_list(dashboard_input: dict[str, Any], *, ha_dashboard: bool = False) ->
     free.
     """
 
+    ha_dashboard = ha_dashboard and PAGE_ZERO_IN_OPTIONS
     if ha_dashboard and normalize_ha_dashboard_page(dashboard_input.get(CONF_HA_DASHBOARD_PAGE))[ENABLED_KEY]:
         return [HA_DASHBOARD_STEP]
     used = len(dashboard_page_layout(dashboard_input))

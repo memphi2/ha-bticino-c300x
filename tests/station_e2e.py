@@ -155,6 +155,8 @@ class Station:
     commands: list[str] = field(default_factory=list)
     # The station is on, but its SSH port does not answer.
     ssh_down: bool = False
+    # The first usable interface found by a v3.0.0 agent without a pinned ID.
+    legacy_first_interface: str = "usb0"
 
     @property
     def profile(self) -> dict[str, Any]:
@@ -311,7 +313,7 @@ class Station:
         token, admin = config["api"]["token"], config["maintenance"]["adminToken"]
         # v3.0.0 derived its advertised/proven ID without writing the config.
         station_id = config["device"].get("stationId") or (
-            "c300x-" + self.read("/sys/class/net/usb0/address").strip().replace(":", "")
+            "c300x-" + self.read(f"/sys/class/net/{self.legacy_first_interface}/address").strip().replace(":", "")
         )
         if path == "/api/v1/identity/proof" and method == "POST":
             nonce = str((body or {}).get("nonce", ""))

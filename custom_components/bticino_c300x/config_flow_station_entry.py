@@ -270,9 +270,8 @@ class StationEntrySteps:
         station proves that entry's identity with the entry's own access key
         (discovery_move). The install then keeps the station id that entry is
         named after, and the entry gets the new keys once the agent runs.
-        A complete reply signed by a different key is not a match. If no
-        usable reply arrives, only a station without an existing agent
-        configuration may be installed.
+        Without a match, an unavailable reply or an uncheckable station
+        entry permits only an install with no existing agent configuration.
         """
 
         self._setup_entry_proof = None

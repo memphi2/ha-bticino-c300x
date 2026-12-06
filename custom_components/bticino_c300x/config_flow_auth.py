@@ -34,8 +34,10 @@ from .const import (
     DEFAULT_AGENT_PORT,
 )
 from .discovery import discovery_matches_entry
+from .entry_config import entry_config_value
 from .identity import valid_station_id
 from .install_pcmu import InstallPcmuSteps
+from .reinstall_dashboard_touch import async_restore_changed_touch_key
 from .runtime_auth import REAUTH_MAINTENANCE
 
 _KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
@@ -123,12 +125,15 @@ class AuthFlowSteps(C100XOptInSteps, ReinstallSteps, StationEntrySteps, InstallP
         setup, errors = await async_validate_connection(self.hass, self._setup_connection)
         return errors or cast(dict[str, str], self._setup_identity_error(setup))
 
-    def _async_update_reconfigured_entry(
+    async def _async_update_reconfigured_entry(
         self: Any, entry: Any, data_updates: dict[str, Any], clear_keys: frozenset[str],
     ) -> ConfigFlowResult:
-        return async_update_reconfigured_entry(
+        previous = entry_config_value(entry, CONF_MAINTENANCE_TOKEN, "")
+        result = async_update_reconfigured_entry(
             self, entry, data_updates, clear_keys, force_reload=True,
         )
+        await async_restore_changed_touch_key(self.hass, entry, previous)
+        return result
 
     def _note_setup_rejection(self: Any, errors: dict[str, str], candidate: dict[str, Any]) -> None:
         """Remember the key value the device rejected, per field.
@@ -275,6 +280,7 @@ class AuthFlowSteps(C100XOptInSteps, ReinstallSteps, StationEntrySteps, InstallP
                     entry, data_updates=keys, options=options,
                 )
                 async_ensure_entry_reload(self.hass, entry, changed=changed, had_listeners=had_listeners, force=True)
+                await async_restore_changed_touch_key(self.hass, entry, connection[CONF_MAINTENANCE_TOKEN])
                 return cast(ConfigFlowResult, result)
         return cast(ConfigFlowResult, self.async_show_form(
             step_id="reauth_confirm", data_schema=_agent_auth_schema(False, reinstall=True), errors=errors,

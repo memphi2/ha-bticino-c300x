@@ -61,7 +61,7 @@ def test_restore_touch_pairing_error_logging(monkeypatch, caplog, error_type):
     else:
         (record,) = records
         assert record.levelno == logging.DEBUG
-        assert record.getMessage() == "Dashboard touch pairing failed after reinstall: RuntimeError"
+        assert record.getMessage() == "Dashboard touch pairing failed: RuntimeError"
         assert record.exc_info is None and record.stack_info is None
 
 

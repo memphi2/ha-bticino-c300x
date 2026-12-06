@@ -14,6 +14,18 @@ from .ha_dashboard_page import TOUCH_URL_KEY
 from .ha_dashboard_renderer import RendererAddon
 
 
+class InvalidStationCredential(ValueError):
+    """The monitor identity or maintenance credential cannot derive a touch key."""
+
+
+class RendererAssigned(ValueError):
+    """Another monitor already owns this renderer."""
+
+
+class RendererNeedsUpdate(ValueError):
+    """The installed renderer does not support station credentials."""
+
+
 @dataclass(frozen=True)
 class Target:
     station: str
@@ -23,7 +35,7 @@ class Target:
 
 def touch_psk(admin: str, station_id: str, url: str) -> str:
     if len(admin.encode()) < 32 or not re.fullmatch(r"c300x-[0-9a-f]{12}", station_id):
-        raise ValueError("strong station credential required")
+        raise InvalidStationCredential("invalid station identity or maintenance credential")
     context = f"c300x-dashboard-touch-psk-v1\n{station_id}\n{url}"
     return hmac.new(admin.encode(), context.encode(), hashlib.sha256).hexdigest()
 
@@ -57,10 +69,12 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
         slug = target.addon.slug
         info = await api.addon_info(slug)
         options = dict(info.options)
-        if options.get("touch_enabled") is not True or options.get("touch_station") not in (None, "", target.identity):
-            raise ValueError("renderer disabled or assigned to another station")
+        if options.get("touch_enabled") is not True:
+            raise ValueError("renderer touch disabled")
+        if options.get("touch_station") not in (None, "", target.identity):
+            raise RendererAssigned("renderer belongs to another station")
         if not any(item.get("name") == "touch_psk" for item in info.schema or []):
-            raise ValueError("renderer needs update")
+            raise RendererNeedsUpdate("renderer needs update")
         restarted = options.get("touch_psk") != psk or options.get("touch_station") != target.identity
         if restarted:
             await api.set_addon_options(slug, AddonsOptions(config={**options, "touch_station": target.identity, "touch_psk": psk}))

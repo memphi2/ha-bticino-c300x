@@ -13,6 +13,7 @@ addresses, to be typed.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, cast
 
 from homeassistant.config_entries import ConfigFlowResult
@@ -46,6 +47,8 @@ from .live_cameras import (
     live_camera_addresses,
 )
 from .schema_compat import vol
+
+_LOGGER = logging.getLogger(__name__)
 
 HA_DASHBOARD_STEP = "ha_dashboard_page"
 HA_DASHBOARD_RENDERER_STEP = "ha_dashboard_page_renderer"
@@ -144,8 +147,18 @@ class HaDashboardPageSteps:
                             await pairing.configure_touch(self.hass, target, str(
                                 entry_config_value(self._config_entry, CONF_MAINTENANCE_TOKEN, "") or ""
                             ), self._config_entry.runtime_data.api)
-                        except Exception:
+                        except pairing.InvalidStationCredential:
+                            errors["base"] = "dashboard_touch_credential"
+                        except pairing.RendererAssigned:
+                            errors["base"] = "dashboard_touch_assigned"
+                        except pairing.RendererNeedsUpdate:
+                            errors["base"] = "dashboard_touch_update"
+                        except Exception as err:
+                            # Exception messages from Supervisor may contain submitted options.
+                            _LOGGER.debug("Touch confirmation failed: %s", type(err).__name__)
                             errors["base"] = "dashboard_pair_failed"
+                    if errors:
+                        _LOGGER.debug("Page 0 touch was not saved: %s", next(iter(errors.values())))
                 if not errors:
                     self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
                     return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))

@@ -61,7 +61,8 @@ STATE_QUERY = "*#8**35##"
 CONF = ("<configuratore><setup><vdes><communication>{}<p_default><dev>2</dev><address>0</address></p_default>"
         "</communication></vdes></setup></configuratore>")
 OWN = "<dev>1</dev><address>1</address>"
-# Internal intercom units at 18, 11 (the station itself) and 16; external ones
+# Internal intercom units at 18, 11 (a second station at the station's own
+# address, both ringing for the door) and 16; external ones
 # at 18#2 (created on the display: on the public riser), 13 (written without
 # the level) and 16, the same where as an internal one; the general call and
 # an outdoor unit.
@@ -288,11 +289,27 @@ def test_no_call_while_the_station_is_not_idle(station: Station, code: int) -> N
 
 
 def test_only_the_stations_intercom_units(station: Station) -> None:
-    # 19: none; 11: the station itself; 14: no unit (the general call is at 4); 13#2 and 16#2: the
+    # 19: none; 14: no unit (the general call is at 4); 13#2 and 16#2: the
     # archive names those units without the level, 11#2 none.
-    for peer in ("19", "11", "14", "13#2", "16#2", "11#2"):
+    for peer in ("19", "14", "13#2", "16#2", "11#2"):
         body, sent = station.call({"peer": peer}, 404)
         assert (body, sent) == ({"ok": False, "error": "unknown_peer"}, []), peer
+
+
+# Proven on two C300X 1.7.19 stations at where 11 (2026-12-06): each one's
+# archive lists the other as an internal intercom unit at its own address,
+# and its display calls it with *8*1#6#2#11*11##.
+@pytest.mark.parametrize("payload", [{"kind": "internal", "address": "11"}, {"peer": "11"}],
+                         ids=["typed", "untyped"])
+def test_the_station_calls_a_unit_at_its_own_address_its_archive_lists(station: Station, payload: dict) -> None:
+    assert station.call(payload) == ({"ok": True, "kind": "internal", "peer": "11"}, [STATE_QUERY, "*8*1#6#2#11*11##"])
+
+
+@pytest.mark.parametrize("station", [ARCHIVE.replace('<ist where="1" descr="Hall"/>', "")], indirect=True,
+                         ids=["no-unit-at-own-address"])
+def test_no_call_to_its_own_address_without_a_unit_there(station: Station) -> None:
+    for payload in ({"kind": "internal", "address": "11"}, {"kind": "external", "address": "11"}, {"peer": "11"}):
+        assert station.call(payload, 404) == ({"ok": False, "error": "unknown_peer"}, []), payload
 
 
 def test_a_peer_must_be_an_indoor_where(station: Station) -> None:

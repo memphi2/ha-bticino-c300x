@@ -44,7 +44,7 @@ const char *c300x_intercom_target_parse(const char *body, struct c300x_intercom_
     return NULL;
 }
 
-const char *c300x_intercom_target_check(struct c300x_intercom_target *target, const char *own, int *status)
+const char *c300x_intercom_target_check(struct c300x_intercom_target *target, int *status)
 {
     int kind;
 
@@ -54,7 +54,9 @@ const char *c300x_intercom_target_check(struct c300x_intercom_target *target, co
         return c300x_inventory_has(strcmp(target->name, "general") == 0 ? "general_intercom" : "pager")
             ? NULL : "not_configured";
     }
-    kind = strcmp(target->where, own) == 0 ? 0 : c300x_inventory_intercom_kind(target->where);
+    /* Also the own where: the archive lists a unit there only for another
+     * station at the same address, which the display calls the same way. */
+    kind = c300x_inventory_intercom_kind(target->where);
     if (kind < 0) {
         *status = 409;
         return kind == C300X_PEER_INCOMPLETE ? "peer_inventory_incomplete" : "ambiguous_peer";

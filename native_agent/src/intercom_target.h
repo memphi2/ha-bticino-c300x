@@ -15,8 +15,10 @@ struct c300x_intercom_target {
 
 /* The request body: NULL, or the refusal (invalid_peer, invalid_kind). */
 const char *c300x_intercom_target_parse(const char *body, struct c300x_intercom_target *target);
-/* The station's archive and own where: NULL, or the refusal with *status
- * (404 unknown_peer, not_configured; 409 ambiguous_peer, peer_inventory_incomplete, peer_kind_mismatch). */
-const char *c300x_intercom_target_check(struct c300x_intercom_target *target, const char *own, int *status);
+/* The station's archive: NULL, or the refusal with *status (404
+ * unknown_peer, not_configured; 409 ambiguous_peer, peer_inventory_incomplete,
+ * peer_kind_mismatch). A unit at the station's own where is called only when
+ * the archive lists one there: another station at the same address. */
+const char *c300x_intercom_target_check(struct c300x_intercom_target *target, int *status);
 
 #endif

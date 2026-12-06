@@ -1604,8 +1604,8 @@ for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the se
   } finally { card.disconnectedCallback(); }
 });
 
-function equipmentFixture(kind, address = "21#2") {
-  const base = pinFixture(), {h} = base;
+function equipmentFixture(kind, address = "21#2", base = pinFixture()) {
+  const {h} = base;
   const station = "c300x-001122334455", child = kind + "-device", entry = "entry-1";
   const sensor = "sensor.renamed_" + kind, camera = "camera.renamed_catalog", button = "button.renamed_output";
   const source = kind + "_" + address.replaceAll("#", "_");
@@ -1699,9 +1699,9 @@ test("intercom is exact device details only; actuator dispatches only its verifi
   } finally {card.disconnectedCallback();}
 });
 
-function intercomFixture(kind = "internal_intercom", address = "18") {
-  const f = equipmentFixture(kind, address), {h} = f, station = "c300x-001122334455";
-  const call = "button.kitchen_call", event = "event.indoor_intercom_call";
+function intercomFixture(kind = "internal_intercom", address = "18", base) {
+  const f = equipmentFixture(kind, address, base), {h} = f, station = "c300x-001122334455";
+  const call = "button.call_" + kind, event = "event.indoor_intercom_call";
   h.entities[call] = {entity_id: call, device_id: f.child, config_entry_id: f.entry, platform: "bticino_c300x",
     translation_key: "intercom_call", unique_id: station + "_accessory_" + kind + "_" + address + "_call"};
   h.states[call] = {state: "unknown", attributes: {}};
@@ -1934,6 +1934,44 @@ test("an internal intercom card is not the external unit at the same number", as
       phase: "answered", answered: true}); card.hass = h;
     assert.equal(card._secondaryEl.textContent.split(" / ")[0], "Station in an intercom call");
   } finally { card.disconnectedCallback(); }
+});
+
+test("intercom cards at the same display address cannot hang up one another's calls", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-shared-address");
+  const inside = intercomFixture(), outside = intercomFixture("external_intercom", "18", inside);
+  const makeCard = f => {
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+    return card;
+  };
+  const internal = makeCard(inside), external = makeCard(outside);
+  inside.addHangup();
+  try {
+    for (const [kind, requested, owner, other] of [
+      ["internal", null, internal, external],
+      ["external", null, external, internal],
+      ["internal", "external", external, internal],
+    ]) await t.test(requested ? "external call downgraded to internal" : kind, async () => {
+      const attrs = {direction: "outgoing", kind, requested_kind: requested, peer: "18", answered: true};
+      inside.fire("answered", {...attrs, phase: "answered"});
+      internal.hass = external.hass = inside.h;
+      assert.equal(other._actionButtonEl.title, "Call");
+      assert.equal(other._actionButtonEl.disabled, true);
+      assert.match(other._secondaryEl.textContent, /^Station in an intercom call \/ /);
+      inside.calls.length = 0;
+      await other._actionButtonEl.dispatch("click");
+      assert.deepEqual(inside.calls, []);
+      assert.equal(owner._actionButtonEl.title, "Hang Up");
+      assert.equal(owner._actionButtonEl.disabled, false);
+      await owner._actionButtonEl.dispatch("click");
+      assert.deepEqual(inside.calls, [["button", "press", {entity_id: inside.hangup}]]);
+      inside.fire("ended", {...attrs, phase: "ended", reason: "end_frame"});
+      internal.hass = external.hass = inside.h;
+      assert.match(owner._secondaryEl.textContent, /^Last call: outgoing, answered,/);
+      assert.match(other._secondaryEl.textContent, /^Idle \/ /);
+    });
+  } finally { internal.disconnectedCallback(); external.disconnectedCallback(); }
 });
 
 test("an intercom card without its usable Call button cannot call", async () => {

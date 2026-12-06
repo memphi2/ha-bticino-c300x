@@ -77,6 +77,23 @@ test("an external unit's call that rang as an internal one says so", () => {
     + ", rang as an internal call: no apartment interface answered");
 });
 
+test("known local-riser peers and the external #2 alias do not grant other cards ownership", () => {
+  const status = (kind, peer, cardKind, address) => intercomStatus(event("answered", {
+    direction: "outgoing", kind, peer, phase: "answered", answered: true,
+  }), address, now, cardKind);
+  for (const kind of ["general", "pager"]) {
+    assert.equal(status(kind, "18", "internal_intercom", "18").mine, true, kind);
+    assert.equal(status(kind, "18", "external_intercom", "18").mine, false, kind);
+  }
+  for (const cardKind of ["internal_intercom", "external_intercom"]) {
+    assert.deepEqual(status(null, "18", cardKind, "18"), {key: "intercom_station_busy", busy: true, mine: false});
+  }
+  for (const [peer, address] of [["18#2", "18"], ["18", "18#2"]]) {
+    assert.equal(status("external", peer, "external_intercom", address).mine, true);
+  }
+  assert.equal(status("external", "18#3", "external_intercom", "18").mine, false);
+});
+
 test("every card language names the intercom states", async () => {
   const {C300X_TRANSLATIONS} = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
   const keys = ["intercom_call", "intercom_ringing", "intercom_conversation", "intercom_station_busy", "intercom_last",

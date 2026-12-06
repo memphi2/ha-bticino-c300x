@@ -66,6 +66,16 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
+def test_page_zero_explains_managed_touch_and_standalone_viewing():
+    guide = section("classe-300x/3-display.md", "Page 0: HA dashboard")
+    readme = (ROOT / "README.md").read_text().split("### Use Your Home Assistant Dashboard", 1)[1].split("\n## ", 1)[0]
+    release = (ROOT / "CHANGELOG.md").read_text().split("## v3.3.0 -", 1)[1].split("\n- **Intercom", 1)[0]
+    for text in (guide, readme, release):
+        assert "standalone" in text.lower() and "view-only" in text.lower()
+        assert "add-on" not in text.lower()
+    assert "maintenance credential" in guide and "Touch input" in guide
+
+
 @pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])
 def test_pinned_entrance_guide_distinguishes_watching_from_a_call(model):
     guide = flat((DOCS / model / "2-use.md").read_text(encoding="utf-8"))

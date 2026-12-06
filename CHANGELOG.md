@@ -8,9 +8,10 @@ New:
   1.7.19 or 2.0.2): **Page 0: HA dashboard** at the top of the page list
   (options, **Display pages**), off by default, shows a Home Assistant
   dashboard on the whole display, drawn by a renderer that offers an RTSP
-  stream and a still picture of it; with a touch address the dashboard can
-  be used by touch. With the C300X Dashboard Renderer add-on installed, the
-  addresses are filled in from it. While Page 0 is on, it is the only page
+  stream and a still picture. With **Touch input** enabled in the running
+  C300X Dashboard Renderer app, saving the detected addresses sets up
+  encrypted touch. For a standalone renderer, enter the stream and still
+  addresses for a view-only page. While Page 0 is on, it is the only page
   of the display; the other pages keep their settings. A sideways swipe
   switches between the HA dashboards set in the renderer, and a small
   round back button shows at the bottom left after each touch.

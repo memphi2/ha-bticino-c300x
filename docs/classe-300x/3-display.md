@@ -89,40 +89,38 @@ when Page 0 is switched off.
 
 #### Renderer setup
 
-1. Install the [Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard)
-   on your HA host, not on the monitor. The app-store repository button in
-   the [README](../../README.md) adds its public source repository and lets
-   Home Assistant offer app updates. For a manual installation use the [local app instructions](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/other-installs.md#local-app-on-home-assistant-os).
-2. Select your dashboard in the renderer and start it. Leave **Touch input**
-   off for view-only operation.
-3. In the integration open **Display > Display pages > Page 0: HA dashboard**,
-   turn the page on, check the addresses, and save. Live video and the still
-   picture travel unencrypted: keep both on your trusted LAN.
-4. Saving Page 0 configures encrypted touch using the existing station
-   maintenance credential. Home Assistant may restart the renderer once and
-   then verifies the connection from the monitor. No SSH login, certificates
-   or key transfer are needed. Clear the touch URL for a view-only page.
-   See the renderer's [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
+**Home Assistant app (view-only or touch)**
 
-The dashboard is drawn by a renderer that opens it in a browser and offers
-the same full 800x480 picture twice: as an H.264 stream over RTSP
-(**Stream address**, with the rules of a **Live stream address**) and as a
-still picture over HTTP (**Still picture address**,
-`http://a.b.c.d[:port]/path`, PNG or JPEG, no name or password). Several
-dashboards set in the renderer are switched there by a sideways swipe.
+1. Install the [C300X Dashboard Renderer app](https://github.com/memphi2/ha-c300x-dashboard#start-here)
+   on the Home Assistant host, not the monitor. The [repository button](../../README.md#use-your-home-assistant-dashboard-on-the-c300x)
+   adds it to Home Assistant's app store. Select your dashboard views, enable **Touch input**
+   if you want to operate them from the monitor, and start the renderer. Check the
+   picture with **Open Web UI**.
+2. In the integration open **Display > Display pages > Page 0: HA dashboard**.
+   The form fills in the renderer's stream and still addresses and, if touch is
+   enabled and its port is mapped, the HTTPS touch address. Turn the page on
+   and save with the detected addresses unchanged.
+3. For touch, Home Assistant configures the running app using the existing
+   station maintenance credential, restarting the renderer if its settings change.
+   The monitor checks the encrypted connection without tapping the dashboard.
+   No SSH login or manual key transfer is needed. Open and save Page 0 again
+   if the host address, mapped ports or maintenance credential change.
+   For view-only use, turn off **Touch input** in the renderer and leave **Touch address**
+   empty. See [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
 
-- **[C300X Dashboard Renderer app](https://github.com/memphi2/ha-c300x-dashboard#start-here):**
-  Choose the dashboard views in the app and check its still picture with
-  **Open Web UI** before setting up the monitor. When the app is installed on this Home Assistant (with
-  the Supervisor), Page 0 opens with its addresses filled in and says so:
-  `rtsp://HOST:8564/dash` (the add-on's **rtsp_path**), `http://HOST:8565/still`
-  and `https://HOST:8566/touch` (not with the add-on's touch input off), with
-  the ports the add-on is mapped to and HOST the IPv4 address of this Home
-  Assistant host on the way to the station. Save to keep them; they are
-  taken when the form opens, so open and save Page 0 again after the host's
-  address or the add-on's ports change. The add-on has to run for the
-  display to show the dashboard.
-- **Renderer of your own:** without the add-on, enter its addresses.
+**Standalone renderer (view-only)**
+
+For a [Docker or Node installation](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/other-installs.md),
+enter the renderer host's numeric LAN IPv4 address in both picture URLs, for
+example `rtsp://192.0.2.10:8564/dash` and `http://192.0.2.10:8565/still`.
+Use the actual mapped ports and stream path. Leave **Touch address** empty:
+Home Assistant cannot provision standalone touch by saving a URL.
+
+Both setups use an 800x480 H.264 RTSP stream and an HTTP still picture (PNG
+or JPEG). Neither picture is encrypted; keep both on your trusted LAN.
+
+#### Using the page
+
 - The page shows the still picture at once on the whole screen and the
   stream as soon as it plays.
 - With a **Touch address** (`https://a.b.c.d[:port]/touch`, no name or

@@ -32,6 +32,7 @@ from custom_components.bticino_c300x.intercom_every_unit_button import (
 )
 from tests.test_api import _QueuedSession
 from tests.test_button import _FakeEntry, _FakeHass, _FakeRuntimeData
+from tests.test_event_entity import _expected_info
 
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
 STATION = "c300x-0123456789ab"
@@ -51,7 +52,7 @@ def test_each_button_on_the_station_with_its_capability_only() -> None:
         (f"{STATION}_intercom_general_call", "intercom_general_call"),
         (f"{STATION}_intercom_pager_call", "intercom_pager_call"),
     ]
-    assert buttons[0].device_info is not None and (DOMAIN, STATION) in buttons[0].device_info["identifiers"]
+    assert all(button.device_info == _expected_info() for button in buttons)
     assert [b.translation_key for b in _buttons({"intercom_calls": {**EVERY, "call_pager": False}})] == [
         "intercom_general_call"]
     for value in ({"supported": True, "call": True}, {"supported": True, "call_general": True, "call_pager": True},

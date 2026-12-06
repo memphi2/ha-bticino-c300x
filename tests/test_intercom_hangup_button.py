@@ -33,6 +33,7 @@ from custom_components.bticino_c300x.intercom_hangup_button import (
 )
 from tests.test_api import _QueuedSession
 from tests.test_button import _FakeEntry, _FakeHass, _FakeRuntimeData
+from tests.test_event_entity import _expected_info
 
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
 HANGUP = {"supported": True, "call": True, "hangup": True}
@@ -57,7 +58,7 @@ def test_the_hangup_capability_is_its_own_flag() -> None:
 def test_one_hangup_button_on_the_station_only_with_the_capability() -> None:
     [button] = _buttons({"intercom_calls": HANGUP})
     assert button.unique_id == "c300x-0123456789ab_intercom_hangup"
-    assert button.device_info["identifiers"] == {(DOMAIN, "c300x-0123456789ab")}
+    assert button.device_info == _expected_info()
     assert (button.translation_key, button.has_entity_name, button.entity_category) == ("intercom_hangup", True, None)
     assert _buttons({"intercom_calls": {"supported": True, "call": True}}) == []
     assert _buttons({"intercom_calls": True}) == []

@@ -2629,8 +2629,12 @@ the `#2` and is `1N` then. The `#2` is sent as it is. An internal and an
 external unit can share `N`: `18` and `18#2` are two units. When the archive
 lists the same where in both classes the agent refuses instead of guessing
 (`ambiguous_peer`). The own where is the station's from `conf.xml`
-(communication dev and address, `11` for dev 1, address 1). Before sending,
-the agent asks the station for its call state (`*#8**35##`).
+(communication dev and address, `11` for dev 1, address 1). It is a peer
+too when the archive lists an intercom unit there: another station at the
+same address (several stations at one address all ring for the door). The
+display calls it with `*8*1#6#2#<own where>*<own where>##`, and so does the
+agent; without such an archive entry the own where is `unknown_peer`.
+Before sending, the agent asks the station for its call state (`*#8**35##`).
 
 `{"kind": "general"}` makes the general call: `*8*1#6#2#<own where>*4##`,
 the frame the display sends for its general intercom item (archive class
@@ -2663,7 +2667,7 @@ Errors:
 | Status | `error` | When |
 | --- | --- | --- |
 | 400 | `invalid_peer` | the individual address is not a string of the form `1` followed by one or two digits and optionally `#2`, or no target was supplied |
-| 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer`, or `peer` is the station itself |
+| 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer` (also for the station's own where) |
 | 400 | `invalid_kind` | the kind is unknown or the request mixes target forms |
 | 409 | `peer_kind_mismatch` | the exact address now has a different kind from the requested one |
 | 404 | `not_configured` | the archive has no general intercom item (`general`) or no pager (`pager`) |

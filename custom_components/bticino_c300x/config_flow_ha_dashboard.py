@@ -122,7 +122,7 @@ class HaDashboardPageSteps:
             values = saved
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
             renderer = await async_renderer_addon(
-                self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only,
+                self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only, suggest_upgrade=True,
             )
             if renderer is not None and not (
                 saved.get(STILL_URL_KEY, "").startswith("https://")

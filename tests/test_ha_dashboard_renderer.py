@@ -162,6 +162,24 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
     assert _shown(_open(entry)[1]) == saved
 
 
+def test_saved_plain_picture_pair_can_discover_its_secure_renderer(supervisor):
+    identity = "c300x-001122334455"
+    supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
+    info = supervisor.infos[SLUG]
+    info["schema"] = [{"name": "touch_psk"}, {"name": "media_psk"}]
+    info["network"] = {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566, "8567/tcp": 18567}
+    info["options"]["touch_station"] = identity
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: VIEW_ONLY.copy()})
+    entry.data[CONF_STATION_ID] = identity
+    assert _shown(_open(entry)[1]) == {
+        "enabled": True, "stream_url": f"rtsps://{HOST}:8564/dash",
+        "still_url": f"https://{HOST}:18567/still", "touch_url": MANAGED_TOUCH,
+    }
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+    info["options"]["touch_station"] = "c300x-000000000001"
+    assert _shown(_open(entry)[1])["stream_url"] == VIEW_ONLY["stream_url"]
+
+
 def test_reopen_clear_and_confirm_managed_touch_in_ha_options_flow(supervisor, monkeypatch, tmp_path):
     identity = "c300x-001122334455"
     supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT

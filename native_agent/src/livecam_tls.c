@@ -72,9 +72,12 @@ fail:
 
 static void *open_session(int fd, const char *identity, const char *key)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
-    pthread_once(&once, load);
-    if (!tls.lib) return NULL;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&lock);
+    if (!tls.lib) load();
+    int ready = tls.lib != NULL;
+    pthread_mutex_unlock(&lock);
+    if (!ready) return NULL;
     struct connection *c = calloc(1,sizeof(*c));
     if (!c) return NULL;
     if (tls.init(&c->session,TLS_CLIENT|TLS_NONBLOCK|TLS_NO_SIGNAL)<0) goto fail;

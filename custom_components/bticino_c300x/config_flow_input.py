@@ -73,6 +73,7 @@ from .const import (
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_REINSTALL_AGENT,
     CONF_ROTATE_SHARED_SECRET,
+    CONF_SMARTPHONE_RING_HA,
     CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
@@ -534,6 +535,7 @@ def _feature_input(
     *,
     default_video_enabled: bool = False,
     default_create_homeassistant_user: bool = _CREATE_HOMEASSISTANT_USER_DEFAULT,
+    smartphone_ring_available: bool = True,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Validate common feature page input."""
 
@@ -551,6 +553,10 @@ def _feature_input(
         device_activation_stair_light_n,
     ) = _device_activation_input(user_input, errors)
     media_enabled = bool(user_input.get(CONF_VIDEO_ENABLED, default_video_enabled))
+    ha_access = media_enabled and bool(user_input.get(CONF_CREATE_HOMEASSISTANT_USER, default_create_homeassistant_user))
+    smartphone_ring = ha_access and user_input.get(CONF_SMARTPHONE_RING_HA) is True
+    if smartphone_ring and not smartphone_ring_available:
+        errors["base"] = "smartphone_ring_ha_unsupported"
     door_level, fine_gain = _audio_feature_input(
         user_input,
         errors,
@@ -586,16 +592,8 @@ def _feature_input(
                 and HA_SUPPORTS_NATIVE_CAMERA_TWO_WAY_AUDIO
                 and user_input.get(CONF_NATIVE_TWO_WAY_AUDIO, False) is True
             ),
-            CONF_CREATE_HOMEASSISTANT_USER: (
-                bool(
-                    user_input.get(
-                        CONF_CREATE_HOMEASSISTANT_USER,
-                        default_create_homeassistant_user,
-                    )
-                )
-                if media_enabled
-                else False
-            ),
+            CONF_CREATE_HOMEASSISTANT_USER: ha_access,
+            CONF_SMARTPHONE_RING_HA: smartphone_ring,
             CONF_DOOR_AUDIO_LEVEL_DB: (
                 door_level
                 if media_enabled

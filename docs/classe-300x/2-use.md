@@ -65,16 +65,34 @@ does not enable call controls here.
 | What | How | Needs |
 | --- | --- | --- |
 | Live video | Press **Stream** in the card. It shows the unit of the current call, else the default outdoor unit. | **Door station video and audio** on. |
-| Ring Call | Someone rings. Press **Answer**, later **Hang Up**. | Video on, and **Forwarding** on **Home Assistant**. |
+| Ring Call | Someone rings. Press **Answer**, later **Hang Up**. | Video on, and forwarding to HA, either directly or with the [smartphone option](#ring-both-destinations). |
 | Home Call | Press **Call Home** in the card. The station display rings; audio only. | Video on. |
 
 The **Forwarding** select on the device page decides where a ring goes:
 
 | Choice | Result |
 | --- | --- |
-| **Smartphone** | The manufacturer's app gets the call. Home Assistant cannot answer it. |
+| **Smartphone** | Calls go to the manufacturer's app. By default HA cannot answer; the optional setting below adds HA. |
 | **Home Assistant** | The card shows the ring with **Answer** and **Hang Up**. |
 | **Blocked** | Nobody can answer. Home Assistant still gets the ring event. |
+
+### Ring Both Destinations
+
+Leave **Forwarding** on **Smartphone**. In the integration, open **Configure >
+Video and audio > Live video and sound**. With **Set up Home Assistant video
+and audio access on the C300X** enabled, turn on **Also ring Home Assistant
+when forwarding to the smartphone**. The two settings are also together on
+the features page during setup and reconfiguration. On a C100X the access
+setting names that model instead.
+
+The extra recipient is **off by default**. It applies only when the agent
+recognizes the station's smartphone routing: the manufacturer's app keeps
+its route and the station also offers the ring call to the local HA media
+user. Saving the option does not change the **Forwarding** select. It has
+no effect in **Home Assistant** or **Blocked** mode. To return to app-only
+answering, turn the extra option off; leave media access on for live video.
+A **Station ring** event by itself does not mean HA can answer. Check for
+**Answer** on a fresh ring. [What leaves the station](../../PRIVACY.md#smartphone-ring-forwarding).
 
 Several browsers can show a ring. After one answers, only that one keeps the
 call controls. Automations answer with `bticino_c300x.answer_call` and end
@@ -655,8 +673,10 @@ called, or one outdoor unit. The **Floor bell** event of the indoor station
 works only with the doorbell notification: it starts no call, so the phone
 alerts have nothing to answer and the ring captures nothing to record.
 
-The phone alerts need **Forwarding** on **Home Assistant** and the Home
-Assistant Companion app on the phone. **Answer** opens the dashboard with the
+The Android and iOS phone alerts need the Home Assistant Companion app and
+an answerable ring call. Use **Forwarding** on **Home Assistant**, or
+**Smartphone** with the [extra HA recipient](#ring-both-destinations)
+confirmed by Media readiness. **Answer** opens the dashboard with the
 call; talk there. The alert stops ringing when a **Door** event of one of
 the station's outdoor units fires, whatever opened the door.
 

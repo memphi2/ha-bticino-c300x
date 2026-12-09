@@ -3,6 +3,7 @@
 #include "http_auth.h"
 #include "http_util.h"
 #include "json_util.h"
+#include "dashboard_media.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -42,7 +43,7 @@ static int reply(const struct c300x_livecam *livecam, int fd)
     int idle = livecam->state == C300X_LIVECAM_IDLE;
     size_t used = (size_t)snprintf(body, sizeof(body),
         "{\"ok\":true,\"supported\":%s,\"state\":\"%s\",\"camera\":%s,\"plane\":%s,\"result\":\"%s\","
-        "\"player\":%s,\"max_cameras\":%d,\"cameras\":[",
+        "\"paired_media\":true,\"player\":%s,\"max_cameras\":%d,\"cameras\":[",
         c300x_livecam_supported(livecam) ? "true" : "false", states[livecam->state],
         idle ? "null" : c300x_json_string(livecam->camera, text, sizeof(text)),
         idle ? "null" : livecam->alpha ? "\"alpha\"" : "\"page\"", livecam->result,
@@ -79,7 +80,6 @@ int c300x_http_livecam_route(struct c300x_livecam *livecam, int fd, const struct
 {
     const char *action = &request->path[sizeof(ROOT) - 1];
     const char *error = "";
-    char id[C300X_LIVECAM_ID_LEN], url[C300X_LIVECAM_URL_LEN];
 
     if (strncmp(request->path, ROOT, sizeof(ROOT) - 1) != 0 || (action[0] != '\0' && action[0] != '/')) {
         return 0;
@@ -100,13 +100,9 @@ int c300x_http_livecam_route(struct c300x_livecam *livecam, int fd, const struct
     if (action[0] != '\0') {
         return 0;
     }
-    if (c300x_json_string_field_checked(request->body, "id", id, sizeof(id)) != 1) {
-        return refuse_error(fd, "invalid_id");
-    }
-    if (c300x_json_string_field_checked(request->body, "url", url, sizeof(url)) != 1) {
-        return refuse_error(fd, "invalid_url");
-    }
-    return c300x_livecam_set_camera(livecam, id, url, &error) ? reply(livecam, fd) : refuse_error(fd, error);
+    int registered=c300x_dashboard_media_register(livecam,request,&error);
+    if (registered<0) return refuse(fd,403,"Forbidden","bearer_required");
+    return registered ? reply(livecam,fd) : refuse_error(fd,error);
 }
 
 int c300x_http_livecam_ui(struct c300x_livecam *livecam, int fd, const struct request *request, int loopback)

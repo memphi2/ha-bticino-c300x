@@ -168,7 +168,10 @@ condition:
       {{ entry_id not in ['', none] and call_id not in ['', none] }}
   - condition: template
     value_template: >-
-      {{ state_attr(forwarding_entity, 'state') == 'homeassistant' }}
+      {% set mode = state_attr(forwarding_entity, 'state') %}
+      {{ mode == 'homeassistant' or
+         (mode == 'enabled' and state_attr(media_readiness_entity, 'forwarding_state') == mode
+          and state_attr(media_readiness_entity, 'forwarding_homeassistant') is true) }}
   - condition: template
     value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
 

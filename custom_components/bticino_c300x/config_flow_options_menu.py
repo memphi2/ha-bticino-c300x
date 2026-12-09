@@ -11,7 +11,10 @@ from homeassistant.config_entries import ConfigFlowResult
 
 from .camera_media.ha_compat import HA_SUPPORTS_NATIVE_CAMERA_TWO_WAY_AUDIO
 from .config_flow_entry_update import async_ensure_entry_reload
-from .config_flow_features import current_connection_options
+from .config_flow_features import (
+    current_connection_options,
+    keep_smartphone_ring_choice,
+)
 from .config_flow_input import _feature_input
 from .const import (
     CONF_MAINTENANCE_TOKEN,
@@ -78,6 +81,7 @@ class OptionsMenuSteps:
             for key in RETIRED_AUDIO_OPTION_KEYS:
                 merged.pop(key, None)
             # Preserved values must still satisfy the current media prerequisites.
+            keep_smartphone_ring_choice(entry, merged)
             merged[CONF_NATIVE_TWO_WAY_AUDIO] = (
                 HA_SUPPORTS_NATIVE_CAMERA_TWO_WAY_AUDIO
                 and merged.get(CONF_VIDEO_ENABLED) is True

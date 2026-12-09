@@ -1,4 +1,6 @@
 #include "livecam_rtsp.h"
+#include "livecam_tls.h"
+#include "livecam_url.h"
 #include "media_base64.h"
 #include "time_util.h"
 
@@ -13,7 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { IDLE, CONNECTING, DESCRIBING, SETTING_UP, STARTING, STREAMING };
+enum { IDLE, CONNECTING, HANDSHAKING, DESCRIBING, SETTING_UP, STARTING, STREAMING };
 
 /* A whole RTP packet of the connection, and a reply with its description. */
 #define IN_SIZE (4 + 65535 + 1)
@@ -23,88 +25,6 @@ enum { IDLE, CONNECTING, DESCRIBING, SETTING_UP, STARTING, STREAMING };
 #define STALL_MS 6000
 #define KEEPALIVE_MS 20000
 
-struct target {
-    char host[16];
-    char path[C300X_LIVECAM_URL_LEN];
-    char user[96];
-    int port;
-};
-
-/* %41 to A; a wrong escape stays as it is. */
-static void unescape(char *text)
-{
-    char *out = text;
-
-    for (; *text != '\0'; text++) {
-        if (text[0] == '%' && isxdigit((unsigned char)text[1]) && isxdigit((unsigned char)text[2])) {
-            char digits[3] = {text[1], text[2], '\0'};
-            *out++ = (char)strtol(digits, NULL, 16);
-            text += 2;
-        } else {
-            *out++ = *text;
-        }
-    }
-    *out = '\0';
-}
-
-static int parse_url(const char *url, struct target *target)
-{
-    const char *rest = url + 7, *slash, *at, *colon;
-    struct in_addr address;
-    size_t len = strlen(url);
-    char authority[128];
-
-    if (strncmp(url, "rtsp://", 7) != 0 || len >= C300X_LIVECAM_URL_LEN) {
-        return 0;
-    }
-    for (size_t i = 0; i < len; i++) {
-        /* Nothing that would end a request line or a header. */
-        if (url[i] <= ' ' || url[i] > '~' || url[i] == '"' || url[i] == '\\') {
-            return 0;
-        }
-    }
-    slash = strchr(rest, '/');
-    if (slash == NULL || slash == rest || (size_t)(slash - rest) >= sizeof(authority)) {
-        return 0;
-    }
-    memcpy(authority, rest, (size_t)(slash - rest));
-    authority[slash - rest] = '\0';
-    at = strrchr(authority, '@');
-    target->user[0] = '\0';
-    if (at != NULL) {
-        if ((size_t)(at - authority) >= sizeof(target->user) || memchr(authority, ':', (size_t)(at - authority)) == NULL) {
-            return 0;
-        }
-        memcpy(target->user, authority, (size_t)(at - authority));
-        target->user[at - authority] = '\0';
-        unescape(target->user);
-    }
-    at = at != NULL ? at + 1 : authority;
-    colon = strchr(at, ':');
-    target->port = 554;
-    if (colon != NULL) {
-        char *end;
-        long port = strtol(colon + 1, &end, 10);
-        if (end == colon + 1 || *end != '\0' || port < 1 || port > 65535) {
-            return 0;
-        }
-        target->port = (int)port;
-    }
-    len = colon != NULL ? (size_t)(colon - at) : strlen(at);
-    if (len == 0 || len >= sizeof(target->host)) {
-        return 0;
-    }
-    memcpy(target->host, at, len);
-    target->host[len] = '\0';
-    snprintf(target->path, sizeof(target->path), "%s", slash);
-    return inet_pton(AF_INET, target->host, &address) == 1;
-}
-
-int c300x_livecam_url_valid(const char *url)
-{
-    struct target target;
-    return parse_url(url, &target);
-}
 
 void c300x_livecam_rtsp_init(struct c300x_livecam_rtsp *rtsp)
 {
@@ -118,6 +38,12 @@ int c300x_livecam_rtsp_active(const struct c300x_livecam_rtsp *rtsp)
     return rtsp->state != IDLE;
 }
 
+static ssize_t write_request(struct c300x_livecam_rtsp *rtsp, const char *request, size_t size)
+{
+    return rtsp->tls ? c300x_livecam_tls_write(rtsp->tls, request, size)
+        : send(rtsp->fd, request, size, MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
 void c300x_livecam_rtsp_close(struct c300x_livecam_rtsp *rtsp)
 {
     const char *error = rtsp->error;
@@ -128,8 +54,9 @@ void c300x_livecam_rtsp_close(struct c300x_livecam_rtsp *rtsp)
             char request[sizeof(rtsp->base) + 512];
             int len = snprintf(request, sizeof(request), "TEARDOWN %s RTSP/1.0\r\nCSeq: %d\r\nSession: %s\r\n%s\r\n",
                 rtsp->base, ++rtsp->cseq, rtsp->session, rtsp->auth);
-            (void)send(rtsp->fd, request, (size_t)len, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (len > 0 && (size_t)len < sizeof(request)) (void)write_request(rtsp, request, (size_t)len);
         }
+        c300x_livecam_tls_close(rtsp->tls);
         close(rtsp->fd);
     }
     free(rtsp->in);
@@ -155,7 +82,7 @@ static void request(struct c300x_livecam_rtsp *rtsp, int state, const char *meth
         rtsp->session[0] != '\0' ? "\r\n" : "", more);
 
     if (len <= 0 || (size_t)len >= sizeof(text)
-        || send(rtsp->fd, text, (size_t)len, MSG_NOSIGNAL | MSG_DONTWAIT) != len) {
+        || write_request(rtsp, text, (size_t)len) != len) {
         fail(rtsp, "send_failed");
         return;
     }
@@ -168,13 +95,19 @@ static void request(struct c300x_livecam_rtsp *rtsp, int state, const char *meth
 int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     c300x_livecam_nal_fn sink, void *context)
 {
-    struct target target;
+    return c300x_livecam_rtsp_open_pair(rtsp,url,sink,context,NULL,NULL);
+}
+
+int c300x_livecam_rtsp_open_pair(struct c300x_livecam_rtsp *rtsp, const char *url,
+    c300x_livecam_nal_fn sink, void *context, const char *identity, const char *key)
+{
+    struct c300x_livecam_target target;
     struct sockaddr_in address = {.sin_family = AF_INET};
 
     c300x_livecam_rtsp_close(rtsp);
     rtsp->dropped = 0;
     rtsp->error = "invalid_url";
-    if (!parse_url(url, &target)) {
+    if (!c300x_livecam_parse_url(url, &target) || (identity && (!target.secure || target.user[0]))) {
         return 0;
     }
     if (target.user[0] != '\0') {
@@ -184,7 +117,10 @@ int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
         }
         snprintf(rtsp->auth, sizeof(rtsp->auth), "Authorization: Basic %s\r\n", encoded);
     }
-    snprintf(rtsp->url, sizeof(rtsp->url), "rtsp://%s:%d%s", target.host, target.port, target.path);
+    snprintf(rtsp->url, sizeof(rtsp->url), "%s://%s:%d%s", target.secure ? "rtsps" : "rtsp",
+        target.host, target.port, target.path);
+    strcpy(rtsp->host, target.host);
+    rtsp->port = (unsigned short)target.port;
     snprintf(rtsp->base, sizeof(rtsp->base), "%s", rtsp->url);
     rtsp->error = "out_of_memory";
     rtsp->in = malloc(IN_SIZE);
@@ -195,6 +131,10 @@ int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     }
     (void)fcntl(rtsp->fd, F_SETFD, FD_CLOEXEC);
     (void)fcntl(rtsp->fd, F_SETFL, O_NONBLOCK);
+    if (target.secure && !(rtsp->tls = identity ? c300x_livecam_tls_pair(rtsp->fd,identity,key) : c300x_livecam_tls_open(rtsp->fd))) {
+        fail(rtsp, "tls_unavailable");
+        return 0;
+    }
     address.sin_port = htons((unsigned short)target.port);
     (void)inet_pton(AF_INET, target.host, &address.sin_addr);
     if (connect(rtsp->fd, (struct sockaddr *)&address, sizeof(address)) != 0 && errno != EINPROGRESS) {
@@ -213,10 +153,12 @@ int c300x_livecam_rtsp_prepare(const struct c300x_livecam_rtsp *rtsp, struct pol
 {
     long long left;
 
-    *fd = (struct pollfd){.fd = rtsp->fd, .events = rtsp->state == CONNECTING ? POLLOUT : POLLIN};
+    *fd = (struct pollfd){.fd = rtsp->fd, .events = rtsp->state == CONNECTING ? POLLOUT
+        : rtsp->state == HANDSHAKING ? c300x_livecam_tls_events(rtsp->tls) : POLLIN};
     if (rtsp->state == IDLE) {
         return -1;
     }
+    if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
     left = rtsp->deadline_ms - c300x_monotonic_ms();
     return left <= 0 ? 0 : left < 1000 ? (int)left : 1000;
 }
@@ -283,6 +225,13 @@ static int describe(struct c300x_livecam_rtsp *rtsp, const char *sdp)
 }
 
 /* What SETUP names: the video's own address, whole or below the stream's. */
+static int same_secure_peer(const struct c300x_livecam_rtsp *rtsp, const char *url)
+{
+    struct c300x_livecam_target target;
+    return c300x_livecam_parse_url(url, &target) && target.secure && !target.user[0] &&
+        target.port == rtsp->port && !strcmp(target.host, rtsp->host);
+}
+
 static int control_url(struct c300x_livecam_rtsp *rtsp)
 {
     char control[sizeof(rtsp->control)];
@@ -293,8 +242,8 @@ static int control_url(struct c300x_livecam_rtsp *rtsp)
     if (strchr(control, ' ') != NULL) {
         return 0;
     }
-    if (strncmp(control, "rtsp://", 7) == 0) {
-        return 1;
+    if (strstr(control, "://") != NULL) {
+        return rtsp->tls ? same_secure_peer(rtsp, control) : strncmp(control, "rtsp://", 7) == 0;
     }
     len = control[0] == '\0' || strcmp(control, "*") == 0
         ? snprintf(rtsp->control, sizeof(rtsp->control), "%s", rtsp->base)
@@ -324,8 +273,8 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
     }
     switch (rtsp->state) {
     case DESCRIBING:
-        if (header(text, "Content-Base", value, sizeof(value)) && strncmp(value, "rtsp://", 7) == 0
-            && strchr(value, ' ') == NULL) {
+        if (header(text, "Content-Base", value, sizeof(value)) && strchr(value, ' ') == NULL &&
+            (rtsp->tls ? same_secure_peer(rtsp, value) : strncmp(value, "rtsp://", 7) == 0)) {
             snprintf(rtsp->base, sizeof(rtsp->base), "%s", value);
         }
         payload_type = describe(rtsp, body);
@@ -438,14 +387,19 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
         if (ready != 0) {
             if (getsockopt(rtsp->fd, SOL_SOCKET, SO_ERROR, &error, &len) != 0 || error != 0) {
                 fail(rtsp, "unreachable");
+            } else if (rtsp->tls) {
+                rtsp->state = HANDSHAKING;
             } else {
                 request(rtsp, DESCRIBING, "DESCRIBE", rtsp->url, "Accept: application/sdp\r\n");
             }
         }
-    } else if (ready != 0) {
+    } else if (rtsp->state != HANDSHAKING && (ready != 0 || c300x_livecam_tls_pending(rtsp->tls))) {
         /* A camera's burst does not hold the agent's other work up. */
         for (int round = 0; round < 8 && rtsp->state != IDLE; round++) {
-            ssize_t size = recv(rtsp->fd, rtsp->in + rtsp->in_used, IN_SIZE - 1 - rtsp->in_used, MSG_DONTWAIT);
+            unsigned char *data = rtsp->in + rtsp->in_used;
+            size_t length = IN_SIZE - 1 - rtsp->in_used;
+            ssize_t size = rtsp->tls ? c300x_livecam_tls_read(rtsp->tls, data, length)
+                : recv(rtsp->fd, data, length, MSG_DONTWAIT);
             if (size > 0) {
                 rtsp->in_used += (size_t)size;
                 consume(rtsp);
@@ -455,6 +409,11 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
                 break;
             }
         }
+    }
+    if (rtsp->state == HANDSHAKING && ready != 0) {
+        int result = c300x_livecam_tls_handshake(rtsp->tls, rtsp->host);
+        if (result > 0) request(rtsp, DESCRIBING, "DESCRIBE", rtsp->url, "Accept: application/sdp\r\n");
+        else if (result < 0) fail(rtsp, result == -2 ? "tls_certificate_invalid" : "tls_handshake_failed");
     }
     if (rtsp->state == IDLE) {
         return;

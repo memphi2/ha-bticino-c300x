@@ -12,15 +12,21 @@ from .api_errors import (
     C300XAgentApiError,
     C300XDeviceNotRegisteredError,
     C300XUnsupportedActiveRouteError,
+    SmartphoneRouteNotConfirmed,
 )
 from .const import DOMAIN
 from .device_user import (
     device_user_repair_reason,
     device_user_status_available,
-    homeassistant_account_label,
 )
 from .repair_issues import DEVICE_USER_REQUIRED_ISSUE, repair_issue_id
 from .repair_work import RepairStepWork, async_run_repair_step
+from .smartphone_ring_ha import (
+    RING_HA_MISMATCH,
+    async_ensure_entry_user,
+    manages_media_user,
+    ring_route_mismatch,
+)
 
 
 class DeviceUserRepairFlow(RepairsFlow):
@@ -57,10 +63,12 @@ class DeviceUserRepairFlow(RepairsFlow):
             return self.async_abort(reason="entry_not_loaded")
         if user_input is None:
             return self.async_show_form(step_id="confirm")
+        prior = getattr(entry.runtime_data, "device_user_status", {})
+        cleanup_only = not manages_media_user(entry) and ring_route_mismatch(entry, prior)
         try:
-            status = await entry.runtime_data.api.async_ensure_homeassistant_user(
-                account_label=homeassistant_account_label(self.hass)
-            )
+            status = await async_ensure_entry_user(self.hass, entry, cleanup_only=cleanup_only)
+        except SmartphoneRouteNotConfirmed:
+            return self.async_show_form(step_id="confirm", errors={"base": RING_HA_MISMATCH})
         except C300XDeviceNotRegisteredError:
             return self.async_show_form(
                 step_id="confirm",
@@ -79,14 +87,14 @@ class DeviceUserRepairFlow(RepairsFlow):
                 errors={"base": "device_user_setup_failed"},
             )
         entry.runtime_data.device_user_status = status
-        if status.get("media_identity_available") is False:
+        if not cleanup_only and status.get("media_identity_available") is False:
             return self.async_show_form(
                 step_id="confirm",
                 errors={"base": "device_not_registered"},
             )
         if (
             not device_user_status_available(status)
-            or device_user_repair_reason(status) is not None
+            or (not cleanup_only and device_user_repair_reason(status) is not None)
         ):
             # The agent answered, but the device still fails the check that
             # raised this issue, or its status could not be read.

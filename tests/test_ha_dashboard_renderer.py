@@ -162,8 +162,25 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
     assert _shown(_open(entry)[1]) == saved
 
 
+def test_saved_plain_picture_pair_can_discover_its_secure_renderer(supervisor):
+    identity = "c300x-001122334455"
+    supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
+    info = supervisor.infos[SLUG]
+    info["schema"] = [{"name": "touch_psk"}, {"name": "media_psk"}]
+    info["network"] = {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566, "8567/tcp": 18567}
+    info["options"]["touch_station"] = identity
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: VIEW_ONLY.copy()})
+    entry.data[CONF_STATION_ID] = identity
+    assert _shown(_open(entry)[1]) == {
+        "enabled": True, "stream_url": f"rtsps://{HOST}:8564/dash",
+        "still_url": f"https://{HOST}:18567/still", "touch_url": MANAGED_TOUCH,
+    }
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+    info["options"]["touch_station"] = "c300x-000000000001"
+    assert _shown(_open(entry)[1])["stream_url"] == VIEW_ONLY["stream_url"]
+
+
 def test_reopen_clear_and_confirm_managed_touch_in_ha_options_flow(supervisor, monkeypatch, tmp_path):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
     identity = "c300x-001122334455"
     supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
     info = supervisor.infos[SLUG]
@@ -512,6 +529,29 @@ def test_managed_page_saves_only_after_monitor_confirmation(supervisor, monkeypa
     else:
         assert result["step_id"] == "ha_dashboard_page_renderer"
         assert result["errors"]["base"] == "dashboard_pair_failed"
+
+
+@pytest.mark.parametrize(("failure", "expected"), [
+    ("StationAgentNeedsUpdate", "dashboard_agent_update"),
+    ("MediaDowngrade", "dashboard_media_downgrade"),
+])
+def test_encrypted_media_refusals_say_what_to_do(supervisor, monkeypatch, failure, expected):
+    from unittest.mock import AsyncMock
+
+    from custom_components.bticino_c300x import dashboard_pairing
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    entry = _entry()
+    entry.unique_id = "c300x-001122334455"
+    entry.runtime_data.api = SimpleNamespace(async_check_dashboard_touch=AsyncMock())
+    monkeypatch.setattr(dashboard_pairing, "configure_touch", AsyncMock(side_effect=getattr(dashboard_pairing, failure)()))
+    flow, form = _open(entry)
+    result = _step(flow, "ha_dashboard_page_renderer", {**_shown(form), "enabled": True})
+    assert result["step_id"] == "ha_dashboard_page_renderer"
+    assert result["errors"] == {"base": expected}
+    assert CONF_HA_DASHBOARD_PAGE not in entry.options
 
 
 @pytest.mark.parametrize(("cause", "expected"), [

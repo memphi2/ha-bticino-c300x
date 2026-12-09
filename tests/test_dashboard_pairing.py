@@ -52,6 +52,39 @@ async def _configure():
         api.set_addon_options.assert_awaited_once()
         assert agent.async_check_dashboard_touch.await_count == 2
 
+def test_one_save_provisions_both_purpose_bound_keys():
+    async def run():
+        from custom_components.bticino_c300x.ha_dashboard_renderer import (
+            renderer_addresses,
+        )
+
+        agent, api = AsyncMock(), AsyncMock()
+        info = SimpleNamespace(repository="local", url=PROJECT, options={"touch_enabled": True},
+                               schema=[{"name": "touch_psk"}, {"name": "media_psk"}], state="started",
+                               network={"8566/tcp": 8566, "8567/tcp": 9007})
+        addresses = renderer_addresses(TARGET.addon.host, info)
+        assert addresses["still_url"].endswith(":9007/still")
+        target = p.Target(TARGET.station, ID, RendererAddon("Renderer", TARGET.addon.host, addresses, True, TARGET.addon.slug))
+        api.addon_info.return_value = info
+        api.set_addon_options.side_effect = lambda _, posted: info.options.update(posted.config)
+        agent.async_live_cameras.return_value = {}
+        hass = SimpleNamespace(data={})
+        with patch.dict(sys.modules, {"homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)),
+                                      "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace)}):
+            with pytest.raises(ValueError, match="update station agent"):
+                await p.configure_touch(hass, target, "a" * 64, agent)
+            api.set_addon_options.assert_not_awaited()
+            agent.async_live_cameras.return_value = {"paired_media": True}
+            for _ in range(2):
+                await p.configure_touch(hass, target, "a" * 64, agent)
+            api.set_addon_options.assert_awaited_once()
+            api.restart_addon.assert_awaited_once()
+            assert info.options["media_psk"] == p.media_psk("a" * 64, ID, addresses["stream_url"])
+            assert len({info.options["media_psk"], info.options["touch_psk"], "a" * 64}) == 3
+
+    asyncio.run(run())
+
+
 def test_probe_retries_transient_refusal_only_after_restart():
     from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
 

@@ -19,6 +19,9 @@ RUNTIME_SYMBOLS: dict[str, tuple[str, ...]] = {
         "gnutls_psk_allocate_client_credentials", "gnutls_psk_free_client_credentials",
         "gnutls_psk_set_client_credentials", "gnutls_credentials_set", "gnutls_transport_set_int2",
         "gnutls_handshake", "gnutls_record_send", "gnutls_record_recv", "gnutls_record_get_direction",
+        "gnutls_global_deinit", "gnutls_record_check_pending",
+        "gnutls_certificate_allocate_credentials", "gnutls_certificate_free_credentials",
+        "gnutls_certificate_set_x509_trust_file", "gnutls_certificate_verify_peers",
     ),
     "libcurl.so.4": (
         "curl_easy_cleanup", "curl_easy_getinfo", "curl_easy_init", "curl_easy_perform",

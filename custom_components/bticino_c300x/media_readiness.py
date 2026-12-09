@@ -9,6 +9,7 @@ from .callback_target import callback_target_is_supported
 from .capabilities import capability_is_supported
 from .const import (
     CONF_VIDEO_ENABLED,
+    SMARTPHONE_FORWARDING_MODE_ENABLED,
     SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT,
     SMARTPHONE_FORWARDING_STATE_UNPROVISIONED,
 )
@@ -23,6 +24,7 @@ from .media_setup import (
     media_readiness_action,
     self_test_failure_is_optional_ipv6_only,
 )
+from .smartphone_ring_ha import reported_ring_route
 
 MEDIA_READINESS_STATUS_OPTIONS = ("ready", "warning", "blocked", "unavailable")
 MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
@@ -34,8 +36,6 @@ MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
     "device_routing",
     "startup",
 )
-# Checks whose "ok": null (the state could not be read) the user should see.
-MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS = ("firewall", "talkback_rtp")
 
 
 def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
@@ -82,12 +82,6 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
                 warnings.append(f"{name}:blocked_before_block")
             else:
                 failed.append(name)
-        elif (
-            ok is None
-            and name in MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS
-            and isinstance(checks.get(name), Mapping)
-        ):
-            warnings.append(f"{name}_unknown")
     if isinstance(self_test, Mapping) and not self_test:
         warnings.append("self_test_not_loaded")
 
@@ -97,7 +91,12 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
     forwarding_state = forwarding_state_from_value(
         getattr(getattr(runtime_data, "event_state", None), "smartphone_forwarding_mode", None)
     )
-    forwarding_homeassistant = forwarding_state == SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT
+    device_user_status = getattr(runtime_data, "device_user_status", {})
+    ring_route = reported_ring_route(device_user_status) if isinstance(device_user_status, Mapping) else None
+    forwarding_homeassistant = forwarding_state == SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT or (
+        forwarding_state == SMARTPHONE_FORWARDING_MODE_ENABLED and ring_route is True
+        and device_user_status.get("routes_consistent") is True
+    )
     if ring_call_supported and forwarding_state is not None and not forwarding_homeassistant:
         # Forwarding selects the incoming Ring Call target. It does not gate
         # on-demand video, Home Call, or talkback, and may intentionally remain
@@ -130,6 +129,16 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
 
     agent_info = getattr(runtime_data, "agent_info", {})
     agent_version = agent_info.get("version") if isinstance(agent_info, Mapping) else None
+    firewall = checks.get("firewall")
+    blocked_ports = []
+    if isinstance(firewall, Mapping):
+        for field, port, protocol in (
+            ("api_tcp_ok", "api_port", "TCP"),
+            ("rtsp_tcp_ok", "rtsp_port", "TCP"),
+            ("talkback_udp_ok", "talkback_rtp_port", "UDP"),
+        ):
+            if firewall.get(field) is False and type(firewall.get(port)) is int:
+                blocked_ports.append(f"{protocol} {firewall[port]}")
     return {
         "status": status,
         "agent_reachable": agent_reachable,
@@ -141,7 +150,10 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
         ),
         "forwarding_homeassistant": forwarding_homeassistant,
         "forwarding_state": forwarding_state,
+        "smartphone_ring_ha": ring_route,
         "rtsp_ok": check_results["rtsp"],
+        "firewall_ok": check_results["firewall"],
+        "firewall_blocked_ports": blocked_ports,
         "webrtc_available": video_enabled and doorbell_video_supported,
         "https_microphone_requirement": "secure_context_required_for_microphone",
         "talkback_rtp_ok": check_results["talkback_rtp"],

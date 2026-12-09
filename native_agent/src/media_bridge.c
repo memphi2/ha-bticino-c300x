@@ -1596,6 +1596,10 @@ static void handle_ring_invite(
     }
 
     pthread_mutex_lock(&bridge->mutex);
+    if (bridge->ring_stop) {
+        pthread_mutex_unlock(&bridge->mutex);
+        goto cleanup;
+    }
     close_ring_media_fds_locked(bridge);
     bridge->ring_audio_rtp_fd = audio_fd;
     bridge->ring_audio_rtcp_fd = audio_rtcp_fd;
@@ -5771,9 +5775,10 @@ void c300x_media_ring_receiver_stop(struct c300x_video *video) {
     g_bridge.ring_stop = true;
     g_bridge.ring_call_stop = true;
     g_bridge.ring_send_bye = true;
-    /* The receiver may close and recycle this fd as soon as we unlock. */
+    /* Wake the receiver under its fd ownership lock. Keep the write side for
+     * its final REGISTER with Expires: 0 before it closes the old flow. */
     if (g_bridge.ring_sip_fd >= 0) {
-        shutdown(g_bridge.ring_sip_fd, SHUT_RDWR);
+        shutdown(g_bridge.ring_sip_fd, SHUT_RD);
     }
     pthread_cond_broadcast(&g_bridge.ready_cond);
     pthread_mutex_unlock(&g_bridge.mutex);

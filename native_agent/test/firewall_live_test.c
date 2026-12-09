@@ -15,6 +15,7 @@
 #include <linux/netfilter_ipv4/ip_tables.h>
 #include <linux/netfilter_ipv6/ip6_tables.h>
 #include <linux/netfilter/xt_tcpudp.h>
+#include <linux/netfilter/xt_conntrack.h>
 
 #include "../src/firewall_live.h"
 
@@ -184,7 +185,17 @@ static unsigned int add_entry(const char *target, int verdict, int dport, int ta
     uint16_t target_offset;
     uint16_t next_offset;
 
-    if (dport > 0) {
+    if (dport == -1) {
+        struct xt_entry_match match = {0};
+        struct xt_conntrack_mtinfo3 ct = {.match_flags = XT_CONNTRACK_STATE, .state_mask = XT_CONNTRACK_STATE_INVALID};
+        match.u.user.match_size = XT_ALIGN(sizeof(match) + sizeof(ct));
+        strcpy(match.u.user.name, "conntrack");
+        match.u.user.revision = 3;
+        const size_t match_len = sizeof(match);
+        memcpy(entry + offset, &match, match_len);
+        memcpy(entry + offset + match_len, &ct, sizeof(ct));
+        offset += match.u.user.match_size;
+    } else if (dport > 0) {
         struct xt_entry_match match;
         struct xt_tcp tcp;
         size_t match_size = XT_ALIGN(sizeof(match) + sizeof(tcp));
@@ -244,6 +255,19 @@ static void set_verdict(unsigned int at, int extra)
 
 #define ACCEPT (-NF_ACCEPT - 1)
 #define DROP (-NF_DROP - 1)
+
+static void port_rule(int verdict, unsigned proto, int port)
+{
+    unsigned at = add_entry("", verdict, port, 0);
+    struct ipt_entry *e = (void *)(g_table.data + at);
+    e->ip.proto = proto;
+    if (proto == IPPROTO_UDP) {
+        struct xt_entry_match *m = (void *)e->elems;
+        struct xt_udp u = {.spts = {0, 65535}, .dpts = {port, port}};
+        strcpy(m->u.user.name, "udp");
+        memcpy(m->data, &u, sizeof(u));
+    }
+}
 
 static void begin_table(int family)
 {
@@ -630,6 +654,21 @@ int main(void)
         other_table(0, RAW_HOOKS, ACCEPT, NF_INET_PRE_ROUTING, "", DROP);
         run(CASE("no_filter_table_raw_drop"));
 #undef CASE
+    }
+    for (int scenario = 0; scenario < 4; scenario++) {
+        struct c300x_media_ports p = {.api = 8091, .rtsp = 6554, .rtp = 40004};
+        begin_table(AF_INET);
+        add_entry("", DROP, -1, 0); /* .60: INVALID-only DROP */
+        port_rule(DROP, IPPROTO_TCP, 21);
+        if (scenario == 1) port_rule(DROP, IPPROTO_UDP, 40004);
+        if (scenario == 2) port_rule(DROP, IPPROTO_TCP, 6554);
+        if (scenario == 3) add_entry("custom", 0, 0, 0);
+        port_rule(ACCEPT, IPPROTO_TCP, 8091);
+        port_rule(ACCEPT, IPPROTO_TCP, 6554);
+        port_rule(ACCEPT, IPPROTO_UDP, 40004);
+        end_table(DROP);
+        c300x_firewall_live_media(&p);
+        printf("media_%d=%d,%d,%d\n", scenario, p.api_ok, p.rtsp_ok, p.udp_ok);
     }
     {
         unsigned char tiny[8] = {0};

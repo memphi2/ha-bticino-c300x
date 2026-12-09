@@ -133,7 +133,6 @@ def test_confirm_and_propagate_assigned_renderer_move(installed, monkeypatch, tm
             agent = SimpleNamespace(async_check_dashboard_touch=AsyncMock(side_effect=confirm))
             entry.runtime_data.api = agent
             if operation == "options":
-                monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
                 manager = hass.config_entries.options
                 form = await manager.async_init(entry.entry_id)
                 for step in ("display", "dashboard_page_list", "ha_dashboard_page"):

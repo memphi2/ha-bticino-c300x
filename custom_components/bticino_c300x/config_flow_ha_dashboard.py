@@ -82,6 +82,10 @@ def ha_dashboard_input(
     if values[TOUCH_URL_KEY] and not valid_address(TOUCH_URL_KEY, values[TOUCH_URL_KEY]):
         errors[TOUCH_URL_KEY] = "invalid_dashboard_touch_address"
     if values[ENABLED_KEY]:
+        if values[STILL_URL_KEY].startswith("https://") and (
+            not values[STREAM_URL_KEY].startswith("rtsps://") or not values[TOUCH_URL_KEY]
+        ):
+            errors[TOUCH_URL_KEY] = "dashboard_touch_unmanaged"
         for key in (STREAM_URL_KEY, STILL_URL_KEY):
             if not values[key]:
                 errors.setdefault(key, "ha_dashboard_address_missing")
@@ -118,9 +122,12 @@ class HaDashboardPageSteps:
             values = saved
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
             renderer = await async_renderer_addon(
-                self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only,
+                self.hass, host, addresses=values, station_id=identity, assigned_only=assigned_only, suggest_upgrade=True,
             )
-            if renderer is not None:
+            if renderer is not None and not (
+                saved.get(STILL_URL_KEY, "").startswith("https://")
+                and not renderer.addresses.get(STILL_URL_KEY, "").startswith("https://")
+            ):
                 if renderer.managed_touch:
                     values[TOUCH_URL_KEY] = renderer.addresses[TOUCH_URL_KEY]
                 values[STREAM_URL_KEY] = renderer.addresses[STREAM_URL_KEY]
@@ -167,6 +174,10 @@ class HaDashboardPageSteps:
                             errors["base"] = "dashboard_touch_assigned"
                         except pairing.RendererNeedsUpdate:
                             errors["base"] = "dashboard_touch_update"
+                        except pairing.StationAgentNeedsUpdate:
+                            errors["base"] = "dashboard_agent_update"
+                        except pairing.MediaDowngrade:
+                            errors["base"] = "dashboard_media_downgrade"
                         except Exception as err:
                             # Exception messages from Supervisor may contain submitted options.
                             _LOGGER.debug("Touch confirmation failed: %s", type(err).__name__)

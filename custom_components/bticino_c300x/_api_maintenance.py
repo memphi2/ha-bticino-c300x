@@ -27,6 +27,7 @@ from .agent_contracts import (
 from .api_errors import (
     C300XAgentApiAuthError,
     C300XAgentApiResponseError,
+    SmartphoneRouteNotConfirmed,
 )
 
 _MAINTENANCE_JOB_TIMEOUT = 15.0
@@ -371,12 +372,17 @@ class _ApiMaintenanceMixin(_C300XApiCore):
         self,
         *,
         account_label: str | None = None,
+        smartphone_ring_ha: bool | None = None,
     ) -> dict[str, Any]:
         """Create or repair the dedicated Home Assistant Flexisip user."""
 
         payload: dict[str, Any] = {"confirm": "ensure_homeassistant_user"}
         if account_label:
             payload["account_label"] = account_label
+        if smartphone_ring_ha is not None:
+            if not isinstance(smartphone_ring_ha, bool):
+                raise ValueError("smartphone_ring_ha must be a boolean")
+            payload["smartphone_ring_ha"] = smartphone_ring_ha
         data = await self._request_json(
             "POST",
             "/api/v1/maintenance/device-user/actions/ensure-homeassistant",
@@ -384,7 +390,13 @@ class _ApiMaintenanceMixin(_C300XApiCore):
             extra_headers=self._maintenance_headers(),
             request_timeout=self._job_timeout(_QML_WRITE_JOB_TIMEOUT),
         )
-        return normalize_device_user_status(data)
+        status = normalize_device_user_status(data)
+        if smartphone_ring_ha is not None and (
+            status.get("smartphone_ring_ha_supported") is not True
+            or status.get("smartphone_ring_ha") is not smartphone_ring_ha
+        ):
+            raise SmartphoneRouteNotConfirmed(status)
+        return status
 
     async def async_restore_homeassistant_media_user_setup(self) -> dict[str, Any]:
         """Restore the device-side Home Assistant media user files from backups."""

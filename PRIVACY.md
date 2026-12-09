@@ -15,6 +15,24 @@ local station. The agent returns function types, display names and addresses,
 not the raw configuration archive or camera credentials. Viewing this
 overview does not write to the station or start a background inventory scan.
 
+### Smartphone Ring Forwarding
+
+**Smartphone** forwarding uses the station's existing route to the
+manufacturer's service. Turning on **Also ring Home Assistant when
+forwarding to the smartphone** adds a local HA recipient; it does not
+replace that service or make smartphone forwarding local-only. The service
+can still receive the station's call identifiers, smartphone recipient
+information and session description, including offered media addresses.
+The [setting is optional and off by default](docs/classe-300x/2-use.md#ring-both-destinations).
+
+In an [offline replay](docs/dev/behaviour-details.md#smartphone-routing-privacy-replay),
+the simulated service received the smartphone invitation even with no HA
+recipient registered. With a registered HA recipient the proxy sent it a
+separate local invitation. No tested HA SIP username, contact, address or
+dialog tag appeared in the complete messages received by the simulated
+service. This checks station-side SIP signalling for that route, not a
+live handset, manufacturer telemetry, media delivery or cloud retention.
+
 ## Data Stored by Home Assistant
 
 Home Assistant may store:

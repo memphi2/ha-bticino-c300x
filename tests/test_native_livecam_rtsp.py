@@ -350,3 +350,28 @@ def test_single_packet_helpers_match_the_format() -> None:
 
     packet = rtp(7, SLICE)
     assert struct.unpack("!BBH", packet[:4]) == (0x80, 96, 7) and packet[12:] == SLICE
+
+
+def test_tls_loads_again_after_the_trust_file_appears(tmp_path: Path) -> None:
+    ca = tmp_path / "trust.pem"
+    binary = tmp_path / "tls-retry"
+    result = subprocess.run(
+        ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
+         "-D_POSIX_C_SOURCE=200809L", f'-DC300X_LIVECAM_CA_FILE="{ca}"',
+         str(NATIVE / "test/livecam_tls_retry_test.c"), str(NATIVE / "src/livecam_tls.c"),
+         "-pthread", "-ldl", "-o", str(binary)],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    cert, key = tmp_path / "ca.pem", tmp_path / "ca.key"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=ca",
+                    "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=10)
+    # The program reads the marker file after its first open: it is created by renaming only afterwards.
+    marker = tmp_path / "go"
+    process = subprocess.Popen([str(binary), str(marker)], stdout=subprocess.PIPE, text=True)
+    assert process.stdout is not None
+    assert process.stdout.readline().strip() == "first=0"
+    ca.write_bytes(cert.read_bytes())
+    marker.write_text("go")
+    assert process.stdout.readline().strip() == "second=1"
+    assert process.wait(timeout=10) == 0

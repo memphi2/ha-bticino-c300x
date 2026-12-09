@@ -23,6 +23,7 @@ from .const import (
 from .entry_config import entry_config_value
 from .ha_dashboard_page import (
     ADDRESS_KEYS,
+    STILL_URL_KEY,
     TOUCH_URL_KEY,
     ha_dashboard_page_active,
     normalize_ha_dashboard_page,
@@ -80,6 +81,8 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
                     hass, host, station_id=identity, assigned_only=True,
                 )
                 if renderer and renderer.managed_touch and current():
+                    if addresses[STILL_URL_KEY].startswith("https://") and not renderer.addresses.get(STILL_URL_KEY, "").startswith("https://"):
+                        raise ValueError("renderer no longer supports encrypted media")
                     moved = renderer.addresses != addresses
                     if moved and not (identity and renderer.assigned_station == identity):
                         raise ValueError("renderer assignment does not authorize an address change")

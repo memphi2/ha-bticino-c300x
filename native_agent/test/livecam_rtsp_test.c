@@ -2,6 +2,11 @@
  * units, each after a start code, to a file: livecam_rtsp_test URL FILE SECONDS. */
 #include "../src/livecam_rtsp.h"
 #include "../src/time_util.h"
+#include "../src/dashboard_media.h"
+#include "../src/c300x_agent.h"
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +25,7 @@ int main(int argc, char **argv)
     long long end;
     FILE *out;
 
-    if (argc != 4 || (out = fopen(argv[2], "wb")) == NULL) {
+    if ((argc != 4 && argc != 6) || (out = fopen(argv[2], "wb")) == NULL) {
         return 2;
     }
     if (argv[1][0] == '?') {
@@ -29,7 +34,20 @@ int main(int argc, char **argv)
     }
     c300x_livecam_rtsp_init(&rtsp);
     end = c300x_monotonic_ms() + atoi(argv[3]) * 1000LL;
-    if (c300x_livecam_rtsp_open(&rtsp, argv[1], unit, out)) {
+    struct c300x_dashboard_media media = {0};
+    if (argc == 6) {
+        struct c300x_config cfg = {.station_id="c300x-000000000001",
+            .maintenance_admin_token="0123456789abcdef0123456789abcdef"};
+        if (!c300x_dashboard_media_pair(&media,&cfg,argv[1],argv[4])) return 2;
+        if (!strcmp(argv[5],"still")) {
+            int s[2]; char bytes[2048]; ssize_t n;
+            if (socketpair(AF_UNIX,SOCK_STREAM,0,s) || !c300x_dashboard_still(s[0],&media)) return 3;
+            close(s[0]);
+            while ((n=read(s[1],bytes,sizeof(bytes)))>0) fwrite(bytes,1,(size_t)n,out);
+            close(s[1]); fclose(out); return 0;
+        }
+    }
+    if (c300x_livecam_rtsp_open_pair(&rtsp, argv[1], unit, out,argc==6 ? media.id : NULL,media.key)) {
         while (c300x_livecam_rtsp_active(&rtsp) && c300x_monotonic_ms() < end) {
             int wait = c300x_livecam_rtsp_prepare(&rtsp, &fd);
             (void)poll(&fd, 1, wait < 0 || wait > 50 ? 50 : wait);

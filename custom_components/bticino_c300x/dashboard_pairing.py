@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .api_errors import C300XAgentApiConnectionError
-from .ha_dashboard_page import TOUCH_URL_KEY
+from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
 from .ha_dashboard_renderer import (
     RendererAddon,
     async_is_project_renderer,
@@ -21,7 +21,7 @@ from .ha_dashboard_renderer import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-_PAIR_KEYS = ("touch_station", "touch_psk")
+_PAIR_KEYS = ("touch_station", "touch_psk", "media_psk")
 
 
 class InvalidStationCredential(ValueError):
@@ -52,6 +52,13 @@ def touch_psk(admin: str, station_id: str, url: str) -> str:
     if len(admin.encode()) < 32 or not re.fullmatch(r"c300x-[0-9a-f]{12}", station_id):
         raise InvalidStationCredential("invalid station identity or maintenance credential")
     context = f"c300x-dashboard-touch-psk-v1\n{station_id}\n{url}"
+    return hmac.new(admin.encode(), context.encode(), hashlib.sha256).hexdigest()
+
+
+def media_psk(admin: str, station_id: str, stream: str) -> str:
+    if len(admin.encode()) < 32 or not re.fullmatch(r"c300x-[0-9a-f]{12}", station_id) or not stream.startswith("rtsps://"):
+        raise InvalidStationCredential("invalid dashboard media pairing")
+    context = f"c300x-dashboard-media-psk-v1\n{station_id}\n{stream}"
     return hmac.new(admin.encode(), context.encode(), hashlib.sha256).hexdigest()
 
 
@@ -157,12 +164,18 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
     if not target.addon.managed_touch:
         raise ValueError("renderer is not managed")
     pair = {"touch_station": target.identity, "touch_psk": psk}
+    if target.addon.addresses.get(STILL_URL_KEY, "").startswith("https://"):
+        if (await agent.async_live_cameras()).get("paired_media") is not True:
+            raise ValueError("update station agent before pairing encrypted media")
+        pair["media_psk"] = media_psk(admin, target.identity, target.addon.addresses[STREAM_URL_KEY])
     proof = hmac.new(psk.encode("ascii"), b"c300x-dashboard-touch-check-v1", hashlib.sha256).hexdigest()
     async with hass.data.setdefault("bticino_c300x.renderer_touch_lock", asyncio.Lock()):
         client = get_supervisor_client(hass)
         slug = target.addon.slug
         options = await _options(client, target)
         previous = _pair(options)
+        if previous.get("media_psk") and "media_psk" not in pair:
+            raise ValueError("cannot downgrade paired dashboard media")
         if previous == pair:
             try:
                 await _confirm_touch(agent, url, proof, restarted=False)

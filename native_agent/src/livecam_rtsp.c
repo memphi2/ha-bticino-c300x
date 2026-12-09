@@ -95,13 +95,19 @@ static void request(struct c300x_livecam_rtsp *rtsp, int state, const char *meth
 int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     c300x_livecam_nal_fn sink, void *context)
 {
+    return c300x_livecam_rtsp_open_pair(rtsp,url,sink,context,NULL,NULL);
+}
+
+int c300x_livecam_rtsp_open_pair(struct c300x_livecam_rtsp *rtsp, const char *url,
+    c300x_livecam_nal_fn sink, void *context, const char *identity, const char *key)
+{
     struct c300x_livecam_target target;
     struct sockaddr_in address = {.sin_family = AF_INET};
 
     c300x_livecam_rtsp_close(rtsp);
     rtsp->dropped = 0;
     rtsp->error = "invalid_url";
-    if (!c300x_livecam_parse_url(url, &target)) {
+    if (!c300x_livecam_parse_url(url, &target) || (identity && (!target.secure || target.user[0]))) {
         return 0;
     }
     if (target.user[0] != '\0') {
@@ -125,7 +131,7 @@ int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     }
     (void)fcntl(rtsp->fd, F_SETFD, FD_CLOEXEC);
     (void)fcntl(rtsp->fd, F_SETFL, O_NONBLOCK);
-    if (target.secure && !(rtsp->tls = c300x_livecam_tls_open(rtsp->fd))) {
+    if (target.secure && !(rtsp->tls = identity ? c300x_livecam_tls_pair(rtsp->fd,identity,key) : c300x_livecam_tls_open(rtsp->fd))) {
         fail(rtsp, "tls_unavailable");
         return 0;
     }

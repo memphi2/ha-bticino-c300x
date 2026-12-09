@@ -6,11 +6,14 @@ import json
 import os
 import secrets
 import signal
+import ssl
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -239,9 +242,64 @@ def capability(lab: Lab) -> object:
 def test_the_station_offers_the_view_and_shows_nothing_at_first(lab: Lab) -> None:
     assert capability(lab) == {"live_camera": True}
     assert lab.api() == {"ok": True, "supported": True, "state": "idle", "camera": None, "plane": None,
-                         "result": "", "player": IDLE_PLAYER, "max_cameras": 8, "cameras": []}
+                         "result": "", "paired_media": True, "player": IDLE_PLAYER, "max_cameras": 8, "cameras": []}
     assert lab.ui("status") == lab.api()
     assert lab.plane_log() == []
+
+
+def test_gui_reads_only_its_registered_paired_picture(binary, preload, tmp_path):
+    from custom_components.bticino_c300x.dashboard_pairing import media_psk
+
+    identity, admin = "c300x-000000000001", "0123456789abcdef" * 2
+    lab = start_lab(binary, preload, tmp_path, extra_config={"device": {"stationId": identity},
+                    "maintenance": {"adminToken": admin}})
+    stream = "rtsps://127.0.0.1:8564/dash"
+    key = bytes.fromhex(media_psk(admin, identity, stream))
+    data = bytes(range(256)) * 550
+
+    class Still(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            assert self.path == "/still"
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    try:
+        with ThreadingHTTPServer(("127.0.0.1", 0), Still) as server:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+            ctx.set_ciphers("PSK-AES128-GCM-SHA256")
+            ctx.set_psk_server_callback(lambda who: key if who == identity else b"")
+            server.socket = ctx.wrap_socket(server.socket, server_side=True)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                page = {"id": "ha_dashboard", "url": stream, "media_still": f"https://127.0.0.1:{server.server_port}/still"}
+                lab.api("", {**page, "id": "camera.other"}, status=400)
+                lab.api("", {**page, "media_still": "https://127.0.0.2:8567/still"}, status=400)
+                assert lab.api("", page)["cameras"] == ["ha_dashboard"]
+                code, _, _ = lab._request(lab.ui_port, "GET", "/ui/livecam/dashboard-still", None, {"Host": "foreign.local"})
+                assert code == 403
+                conn = HTTPConnection("127.0.0.1", lab.ui_port, timeout=7)
+                try:
+                    conn.request("GET", "/ui/livecam/dashboard-still")
+                    res = conn.getresponse()
+                    assert res.status == 200 and res.getheader("Cache-Control") == "no-store"
+                    assert res.read() == data
+                finally:
+                    conn.close()
+                lab.api("", {"id": "ha_dashboard", "url": ""})
+                code, _, _ = lab._request(lab.ui_port, "GET", "/ui/livecam/dashboard-still", None, {})
+                assert code == 503
+            finally:
+                server.shutdown()
+                thread.join()
+    finally:
+        stop_lab(lab)
 
 
 def test_cameras_are_named_by_home_assistant_and_their_addresses_stay_in_the_agent(lab: Lab) -> None:

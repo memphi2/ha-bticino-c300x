@@ -17,7 +17,7 @@ import hashlib
 import ipaddress
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import (
     CONF_DASHBOARD_ENTITIES,
@@ -28,6 +28,9 @@ from .entry_config import entry_config_value
 from .error_text import compact_error_text
 
 _LOGGER = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from .data import BticinoC300XRuntimeData
 
 # The override key of a tile that holds the address.
 LIVE_URL_KEY = "live_url"
@@ -143,7 +146,7 @@ async def async_sync_live_cameras(hass: Any, entry: Any, *, restarted: bool = Fa
     when no camera is configured.
     """
 
-    runtime = getattr(entry, "runtime_data", None)
+    runtime: BticinoC300XRuntimeData | None = getattr(entry, "runtime_data", None)
     if runtime is None or not entry_live_camera_supported(entry):
         return
     api = runtime.api
@@ -154,15 +157,30 @@ async def async_sync_live_cameras(hass: Any, entry: Any, *, restarted: bool = Fa
         return
     status = await api.async_live_cameras()
     known = set(status["cameras"])
-    if getattr(entry, "runtime_data", None) is not runtime:
+    def current() -> bool:
+        return getattr(entry, "runtime_data", None) is runtime
+
+    if not current():
         return
     # Forget first: the agent has a fixed number of places.
     for name in sorted(known - set(wanted)):
         await api.async_set_live_camera(name, "")
     for name, url in wanted.items():
         if send_all or name not in known:
-            await api.async_set_live_camera(name, url)
-    runtime.live_cameras_named = True
+            from .ha_dashboard_page import (
+                HA_DASHBOARD_CAMERA,
+                STILL_URL_KEY,
+                configured_ha_dashboard_page,
+            )
+
+            page = configured_ha_dashboard_page(entry) if name == HA_DASHBOARD_CAMERA else None
+            still = (page or {}).get(STILL_URL_KEY, "")
+            if still.startswith("https://"):
+                await api.async_set_live_camera(name, url, media_still=still)
+            else:
+                await api.async_set_live_camera(name, url)
+    if current():
+        runtime.live_cameras_named = True
 
 
 async def async_sync_live_cameras_safely(hass: Any, entry: Any, *, restarted: bool = False) -> None:

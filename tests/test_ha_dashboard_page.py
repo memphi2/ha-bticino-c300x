@@ -354,6 +354,20 @@ def test_the_stream_is_named_to_the_agent_before_the_camera_tiles():
     assert configured_live_cameras(entry) == {"camera.door": "rtsp://192.0.2.40/door"}
 
 
+def test_paired_page_registers_both_addresses_but_qml_gets_only_the_local_picture():
+    from unittest.mock import AsyncMock
+
+    stream, still = "rtsps://192.0.2.31:9564/dash", "https://192.0.2.31:9567/still"
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "stream_url": stream, "still_url": still, "touch_url": TOUCH}})
+    entry.runtime_data.api = agent = AsyncMock()
+    agent.async_live_cameras.return_value = {"ok": True, "cameras": [], "paired_media": True}
+    asyncio.run(async_sync_live_cameras(None, entry))
+    agent.async_set_live_camera.assert_awaited_once_with(HA_DASHBOARD_CAMERA, stream, media_still=still)
+    pages, payload = _payload(entry)
+    assert pages[0]["stream"]["still"] == "http://127.0.0.1:8090/ui/livecam/dashboard-still"
+    assert stream not in payload and still not in payload
+
+
 def test_camera_tiles_and_page_0_share_the_agents_places():
     cameras = [f"camera.c{index}" for index in range(8)]
     tiles = {camera: {"page": "Hall", "live_url": "rtsp://192.0.2.40/x"} for camera in cameras}

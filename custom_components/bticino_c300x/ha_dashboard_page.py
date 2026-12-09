@@ -49,6 +49,11 @@ def still_picture_url(value: Any) -> str:
     """
 
     url = str(value or "").strip()
+    if url.startswith("https://") and url[8:].partition("/")[2] == "still" and ":" in url[8:].partition("/")[0]:
+        if len(url) > LIVE_URL_MAX_LENGTH:
+            raise ValueError("invalid still picture address")
+        still_picture_url("http://" + url[8:])
+        return url
     if not url.startswith(_STILL_SCHEME) or len(url) > LIVE_URL_MAX_LENGTH:
         raise ValueError("invalid still picture address")
     if any(not "!" <= char <= "~" or char in '"\\' for char in url):
@@ -134,6 +139,8 @@ def ha_dashboard_display_page(page: Mapping[str, str]) -> dict[str, Any]:
     """Return the display's page: camera name, still and touch address, no stream address."""
 
     stream = {"camera": page["camera"], "still": page[STILL_URL_KEY]}
+    if stream["still"].startswith("https://"):
+        stream["still"] = "http://127.0.0.1:8090/ui/livecam/dashboard-still"
     if TOUCH_URL_KEY in page:
         stream["touch"] = page[TOUCH_URL_KEY]
     return {"title": HA_DASHBOARD_TITLE, "badges": [], "items": [], "weather": None, "stream": stream}

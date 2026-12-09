@@ -163,7 +163,6 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
 
 
 def test_reopen_clear_and_confirm_managed_touch_in_ha_options_flow(supervisor, monkeypatch, tmp_path):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
     identity = "c300x-001122334455"
     supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
     info = supervisor.infos[SLUG]

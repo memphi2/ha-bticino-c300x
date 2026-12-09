@@ -100,6 +100,12 @@ What each model can do: [Models and features](docs/reference.md#models-and-featu
 All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 [Classe 100X](docs/classe-100x/3-display.md).
 
+On the Classe 300X, [Page 0](docs/classe-300x/3-display.md#home-assistant-dashboard-page-0)
+can show a live Home Assistant dashboard instead of the built-in tile pages.
+It uses the separate [C300X Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard).
+
+[![Add the C300X Dashboard Renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
+
 ## More
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |

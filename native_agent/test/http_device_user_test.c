@@ -17,6 +17,7 @@
 
 static const char *test_case;
 static int response_status, responses, closes, writes, applied, ensured, restored, reads;
+static int phone_enabled, phone_removals;
 static char response_body[8192], write_reason[96];
 static long long time_offset;
 static volatile sig_atomic_t shutdown_requested;
@@ -68,6 +69,8 @@ int c300x_device_user_read_status(struct c300x_device_user_status *status)
     memset(status, 0, sizeof(*status));
     status->status_available = 1;
     status->supported = 1;
+    status->smartphone_ring_ha_supported = strcmp(test_case, "phone-unsupported") != 0;
+    status->smartphone_ring_ha = phone_enabled;
     c300x_copy_string(status->account_label, sizeof(status->account_label), "A \"quoted\" label");
     return 1;
 }
@@ -97,14 +100,29 @@ int c300x_device_routing_apply(struct c300x_device_routing_status *status, char 
     return strcmp(test_case, "routing-failure") != 0;
 }
 
-int c300x_device_user_ensure_homeassistant(struct c300x_device_user_status *status,
-    const char *label, char *error, size_t size)
+int c300x_device_user_ensure_mode(struct c300x_device_user_status *status,
+    const char *label, int mode, char *error, size_t size)
 {
     (void)status;
     assert(applied == 1 && strlen(label) <= C300X_DEVICE_USER_LABEL_LEN - 1);
+    int expected = strcmp(test_case, "phone-on") == 0 ? 1 : strcmp(test_case, "phone-off") == 0 ? 0 : -1;
+    assert(mode == expected);
+    if (mode >= 0) phone_enabled = mode;
     ensured++;
     c300x_copy_string(error, size, "user detail");
     return strncmp(test_case, "user-failure", 12) != 0;
+}
+
+int c300x_device_user_remove_smartphone_route(char *error, size_t size)
+{
+    assert(!restored && !phone_removals);
+    phone_removals++;
+    if (strcmp(test_case, "phone-remove-failure") == 0) {
+        c300x_copy_string(error, size, "unsupported_smartphone_route");
+        return 0;
+    }
+    phone_enabled = 0;
+    return 1;
 }
 
 int c300x_device_routing_restore(struct c300x_device_routing_status *status, char *error, size_t size)
@@ -123,6 +141,7 @@ int main(int argc, char **argv)
     struct pollfd fd;
     assert(argc == 4 && config != NULL && request != NULL);
     test_case = argv[1];
+    phone_enabled = strcmp(test_case, "phone-off") == 0;
     int transaction_test = strcmp(test_case, "transaction") == 0;
     if (transaction_test) {
         struct sigaction action = {0};
@@ -148,8 +167,14 @@ int main(int argc, char **argv)
     } else {
         c300x_copy_string(request->path, sizeof(request->path),
             "/api/v1/maintenance/device-user/actions/ensure-homeassistant");
-        c300x_copy_string(request->body, sizeof(request->body),
-            "{\"confirm\":\"ensure_homeassistant_user\",\"account_label\":\"My label\"}");
+        const char *phone = strcmp(test_case, "phone-on") == 0 || strcmp(test_case, "phone-unsupported") == 0 ? "true"
+            : strcmp(test_case, "phone-off") == 0 ? "false"
+            : strcmp(test_case, "phone-invalid-string") == 0 ? "\"true\""
+            : strcmp(test_case, "phone-invalid-number") == 0 ? "1"
+            : strcmp(test_case, "phone-invalid-null") == 0 ? "null" : NULL;
+        snprintf(request->body, sizeof(request->body),
+            "{\"confirm\":\"ensure_homeassistant_user\",\"account_label\":\"My label\"%s%s}",
+            phone ? ",\"smartphone_ring_ha\":" : "", phone ? phone : "");
     }
     if (strcmp(test_case, "unauthorized") == 0) {
         config->maintenance_no_auth_allowed = 0;
@@ -245,10 +270,22 @@ int main(int argc, char **argv)
             response_status, writes, restored, response_body);
     } else if (strcmp(test_case, "unauthorized") == 0 || strcmp(test_case, "unconfirmed") == 0) {
         assert(response_status == (strcmp(test_case, "unauthorized") == 0 ? 403 : 400));
-        assert(!applied && !ensured && !restored && !reads && !writes);
+        assert(!applied && !ensured && !restored && !phone_removals && !reads && !writes);
+    } else if (strncmp(test_case, "phone-invalid-", 14) == 0 || strcmp(test_case, "phone-unsupported") == 0) {
+        int unsupported = strcmp(test_case, "phone-unsupported") == 0;
+        assert(response_status == (unsupported ? 409 : 400) && reads == unsupported);
+        assert(strstr(response_body, unsupported ? "\"error\":\"unsupported_smartphone_route\""
+            : "\"error\":\"invalid_smartphone_ring_ha\"") != NULL);
+        assert(!asynchronous && !applied && !ensured && !restored && !phone_removals && !writes);
+    } else if (strcmp(test_case, "phone-remove-failure") == 0) {
+        assert(response_status == 500 && phone_removals == 1 && !restored && !writes);
+        assert(strstr(response_body, "\"error\":\"device_user_update_failed\"") != NULL);
+        assert(strstr(response_body, "\"detail\":\"unsupported_smartphone_route\"") != NULL);
     } else if (strcmp(operation, "status") == 0) {
         assert(response_status == 200 && writes == 0 && reads == 1);
         assert(strstr(response_body, "\"status_available\":true") != NULL);
+        assert(strstr(response_body, "\"smartphone_ring_ha_supported\":true") != NULL);
+        assert(strstr(response_body, "\"smartphone_ring_ha\":false") != NULL);
         assert(strstr(response_body, "\"account_label\":\"A \\\"quoted\\\" label\"") != NULL);
     } else if (strncmp(test_case, "label-", 6) == 0) {
         char marker[C300X_MAX_PATH_LEN + 16];
@@ -259,6 +296,7 @@ int main(int argc, char **argv)
         assert(strstr(response_body, rolled ? "\"rolled_back\":true" : "\"rolled_back\":false") != NULL);
         assert((access(marker, F_OK) == 0) == rolled);
     } else if (strcmp(test_case, "success") == 0 || strcmp(test_case, "overflow") == 0
+        || strcmp(test_case, "phone-on") == 0 || strcmp(test_case, "phone-off") == 0
         || strcmp(test_case, "c100x") == 0
         || strcmp(test_case, "busy-root") == 0
         || (strcmp(test_case, "missing") == 0 && strcmp(operation, "restore") == 0)) {
@@ -267,6 +305,9 @@ int main(int argc, char **argv)
         assert(strcmp(write_reason, strcmp(operation, "restore") == 0
             ? "restore_homeassistant_media_user_setup" : "ensure_homeassistant_user") == 0);
         assert(restored == (strcmp(operation, "restore") == 0));
+        assert(phone_removals == restored);
+        assert(strstr(response_body, strcmp(test_case, "phone-on") == 0
+            ? "\"smartphone_ring_ha\":true" : "\"smartphone_ring_ha\":false") != NULL);
         assert(strstr(response_body, strcmp(test_case, "busy-root") == 0
             ? "\"root_writable\":true" : "\"root_writable\":false") != NULL);
     } else {

@@ -86,6 +86,7 @@ from .config_flow_features import (
 from .config_flow_features import (
     feature_input_defaults as _feature_input_defaults,
 )
+from .config_flow_features import keep_smartphone_ring_choice, smartphone_ring_default
 from .config_flow_features import (
     options_connection_schema as _options_connection_schema,
 )
@@ -188,6 +189,7 @@ from .const import (
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_ROTATE_SHARED_SECRET,
     CONF_SHARED_SECRET,
+    CONF_SMARTPHONE_RING_HA,
     CONF_STATION_ID,
     CONF_VIDEO_ENABLED,
     CONF_WEBHOOK_ID,
@@ -676,6 +678,7 @@ class BticinoC300XConfigFlow(
                             )
                         ),
                         default_native_two_way_audio=feature_data[CONF_NATIVE_TWO_WAY_AUDIO],
+                        default_smartphone_ring_ha=feature_data[CONF_SMARTPHONE_RING_HA],
                     ),
                     errors=errors,
             )
@@ -1014,7 +1017,9 @@ class BticinoC300XConfigFlow(
         errors: dict[str, str] = {}
         if user_input is not None:
             feature_input = _feature_input_defaults(user_input, feature_defaults)
-            feature_data, errors = _feature_input(feature_input)
+            feature_data, errors = _feature_input(
+                feature_input, smartphone_ring_available=smartphone_ring_default(entry) is not None,
+            )
             if errors:
                 return self.async_show_form(
                     step_id="reconfigure_features",
@@ -1027,6 +1032,7 @@ class BticinoC300XConfigFlow(
                             )
                         ),
                         default_door_audio_level_db=int(feature_data[CONF_DOOR_AUDIO_LEVEL_DB]),
+                        default_smartphone_ring_ha=smartphone_ring_default(entry, feature_data[CONF_SMARTPHONE_RING_HA]),
                         default_audio_fine_gain_db=int(feature_data[CONF_AUDIO_FINE_GAIN_DB]),
                         default_webrtc_ice_policy=_webrtc_ice_policy_or_default(
                             user_input.get(
@@ -1328,6 +1334,7 @@ class BticinoC300XConfigFlow(
         rotate = bool(self._reconfigure_connection.pop(CONF_ROTATE_SHARED_SECRET))
         # The start after the reload applies the Display setting.
         data_updates = {**self._reconfigure_connection, **feature_data, CONF_DISPLAY_SETTING_PENDING: True}
+        keep_smartphone_ring_choice(entry, data_updates)
         if rotate:
             data_updates[CONF_SHARED_SECRET] = secrets.token_urlsafe(32)
             data_updates[CONF_EVENT_WEBHOOK_TOKEN] = secrets.token_urlsafe(32)
@@ -1442,7 +1449,9 @@ class BticinoC300XOptionsFlow(
         errors: dict[str, str] = {}
         if user_input is not None:
             feature_input = _feature_input_defaults(user_input, feature_defaults)
-            feature_data, errors = _feature_input(feature_input)
+            feature_data, errors = _feature_input(
+                feature_input, smartphone_ring_available=smartphone_ring_default(self._config_entry) is not None,
+            )
             if errors:
                 return self.async_show_form(
                     step_id="features",
@@ -1462,6 +1471,7 @@ class BticinoC300XOptionsFlow(
                             )
                         ),
                         native_two_way_audio=feature_data[CONF_NATIVE_TWO_WAY_AUDIO],
+                        smartphone_ring_ha=feature_data[CONF_SMARTPHONE_RING_HA],
                     ),
                     errors=errors,
                     description_placeholders=(

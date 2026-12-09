@@ -9,6 +9,10 @@ calls, sound, picture and network, use the
 applies to the Classe 100X as well. A Repair's title starts with the name
 of the station it belongs to; this page names the part after it.
 
+If only the manufacturer's app rings, check the
+[Smartphone forwarding setting and media readiness](../classe-300x/4-troubleshooting.md#the-card-shows-stream-instead-of-answer).
+Having a C100X alone does not establish that its configured smartphone route is supported.
+
 ## Setup and Update
 
 | Message | Meaning | Do this |

@@ -73,7 +73,8 @@
         "description": "Select the Home Assistant media features exposed by this {model} installation.",
         "data": {
           "video_enabled": "Door station video and audio",
-          "create_homeassistant_user": "Set up video and audio access on the {model}",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
           "door_audio_level_db": "Door level",
           "audio_fine_gain_db": "Fine adjustment (dB)",
           "webrtc_ice_policy": "Connection paths for the live picture",
@@ -81,7 +82,8 @@
         },
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
-          "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
           "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
@@ -186,7 +188,8 @@
         "description": "Update media and Home Assistant media user settings.",
         "data": {
           "video_enabled": "Door station video and audio",
-          "create_homeassistant_user": "Set up video and audio access on the {model}",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
           "door_audio_level_db": "Door level",
           "audio_fine_gain_db": "Fine adjustment (dB)",
           "webrtc_ice_policy": "Connection paths for the live picture",
@@ -194,7 +197,8 @@
         },
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
-          "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
           "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
@@ -817,6 +821,7 @@
       "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
+      "smartphone_ring_ha_unsupported": "This station does not support ringing Home Assistant in Smartphone mode.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",
       "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
       "invalid_maintenance_auth": "The {model} rejected the maintenance key. Enter the current maintenance key.",
@@ -866,7 +871,8 @@
         "description": "Picture and sound of the door station in Home Assistant.",
         "data": {
           "video_enabled": "Door station video and audio",
-          "create_homeassistant_user": "Set up video and audio access on the {model}",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
           "door_audio_level_db": "Door level",
           "audio_fine_gain_db": "Fine adjustment (dB)",
           "webrtc_ice_policy": "Connection paths for the live picture",
@@ -874,7 +880,8 @@
         },
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
-          "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
           "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
@@ -1480,6 +1487,7 @@
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
       "required": "This field is required.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
+      "smartphone_ring_ha_unsupported": "This station does not support ringing Home Assistant in Smartphone mode.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",
       "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
       "invalid_maintenance_auth": "The {model} rejected the maintenance key. Enter the current maintenance key.",
@@ -2292,6 +2300,7 @@
         },
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
+          "smartphone_ring_ha_mismatch": "The station did not confirm the requested setting. Check the device agent and the smartphone call routing, then try again.",
           "device_not_registered": "The {model} has not been added in the manufacturer's app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the manufacturer's app, then retry. Forwarding can stay on Smartphone afterwards.",
           "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
           "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."

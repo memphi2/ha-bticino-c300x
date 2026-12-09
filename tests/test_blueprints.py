@@ -221,6 +221,65 @@ def test_doorbell_blueprint_condition_needs_a_station_and_a_call(tmp_path: Path,
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("filename", ["doorbell_call_android.yaml", "doorbell_call_ios.yaml"])
+def test_phone_alert_accepts_only_ha_or_confirmed_smartphone_routing(tmp_path: Path, filename: str) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.condition import async_template
+    from homeassistant.helpers.template import Template
+
+    from custom_components.bticino_c300x.media_readiness import media_readiness
+
+    async def run() -> None:
+        hass = HomeAssistant(str(tmp_path))
+        blueprint = _blueprint(filename)
+        conditions = [Template(item["value_template"], hass) for item in blueprint["condition"]]
+        forward, sensor = "select.renamed_forwarding", "sensor.renamed_readiness"
+        variables = {"entry_id": "front", "call_id": "call", "forwarding_entity": forward, "media_readiness_entity": sensor}
+
+        def passes(mode, actual, *, reported_mode=None, supported=True, consistent=True,
+                   reachable=True, legacy=False, warning=False):
+            entry = SimpleNamespace(
+                data={"video_enabled": True}, options={"smartphone_ring_ha": not actual},
+                runtime_data=SimpleNamespace(
+                    capabilities={"doorbell_call": True}, self_test_status={} if warning else {"ok": True},
+                    connection_state=SimpleNamespace(available=reachable, event_subscription_last_success_at=True),
+                    event_state=SimpleNamespace(smartphone_forwarding_mode=reported_mode or mode),
+                    device_user_status={"supported": True, "smartphone_ring_ha_supported": supported,
+                                        "smartphone_ring_ha": actual, "routes_consistent": consistent},
+                ),
+            )
+            reading = media_readiness(entry)
+            status = reading.pop("status")
+            if legacy:
+                reading.pop("smartphone_ring_ha")
+                reading.pop("forwarding_homeassistant")
+            hass.states.async_set(forward, mode, {"state": mode})
+            hass.states.async_set(sensor, status, reading)
+            return all(async_template(hass, test, variables, trace_result=False) for test in conditions)
+
+        try:
+            assert passes("homeassistant", None, supported=False, legacy=True)
+            assert passes("enabled", True)
+            assert passes("enabled", True, warning=True)
+            assert not passes("enabled", False)
+            assert not passes("enabled", None)
+            assert not passes("enabled", "true")
+            assert not passes("enabled", True, supported=False)
+            assert not passes("enabled", True, consistent=False)
+            assert not passes("enabled", True, legacy=True)
+            assert not passes("enabled", True, reported_mode="homeassistant")
+            for mode in ("blocked", "unprovisioned", "unknown", "unavailable"):
+                assert not passes(mode, True, reported_mode="enabled"), mode
+            assert not passes("enabled", True, reachable=False)
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
 def test_doorbell_notification_offers_the_call_to_the_action() -> None:
     variables = _blueprint("doorbell_notification.yaml")["variables"]
 

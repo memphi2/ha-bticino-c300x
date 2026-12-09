@@ -100,7 +100,8 @@ Good choices for the start:
 | Setting | Choose |
 | --- | --- |
 | **Door station video and audio** | On. |
-| **Set up video and audio access on the C300X** | On. |
+| **Set up Home Assistant video and audio access on the C300X** | On. |
+| **Also ring Home Assistant when forwarding to the smartphone** | Off by default. Turn it on to keep the manufacturer's app as a recipient and offer ring calls to HA as well. Leave **Forwarding** on **Smartphone** for this use. [Details](2-use.md#ring-both-destinations). |
 | **Door level** | Stock. |
 | **Fine adjustment (dB)** | `0`. |
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
@@ -186,6 +187,8 @@ The station is one device; each outdoor unit is a device below it
    rings.
 3. **Ring Call:** set the **Forwarding** select on the device page to
    **Home Assistant**. Ring at the door, then press **Answer** in the card.
+   To test the optional smartphone setting instead, leave the select on
+   **Smartphone** and check both the manufacturer's app and the HA card.
 4. **Door:** press the door button on the outdoor unit's device page while
    someone is at the door: **Door unlock**, or the name of the unit's lock
    (for example **Gartentor**).

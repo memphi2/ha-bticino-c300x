@@ -52,6 +52,7 @@ from .const import (
     CONF_HA_DASHBOARD_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
+    CONF_SMARTPHONE_RING_HA,
     CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
@@ -91,6 +92,7 @@ RECONFIGURED_OPTION_KEYS = frozenset(
         CONF_AGENT_TOKEN,
         CONF_CALLBACK_BASE_URL,
         CONF_CREATE_HOMEASSISTANT_USER,
+        CONF_SMARTPHONE_RING_HA,
         CONF_ALARM_ENTITY_ID,
         CONF_ALARM_PAGE_ENTITY_ID,
         CONF_DASHBOARD_ENTITIES,
@@ -181,6 +183,7 @@ def options_features_schema(
     *,
     video_enabled: bool | None = None,
     create_homeassistant_user: bool | None = None,
+    smartphone_ring_ha: bool | None = None,
     webrtc_ice_policy: str | None = None,
     native_two_way_audio: bool | None = None,
 ) -> vol.Schema:
@@ -224,6 +227,7 @@ def options_features_schema(
     return _reconfigure_features_schema(
         default_video_enabled,
         default_create_homeassistant_user=bool(default_create_homeassistant_user),
+        default_smartphone_ring_ha=smartphone_ring_default(config_entry, smartphone_ring_ha),
         default_door_audio_level_db=default_door_audio_level_db,
         default_audio_fine_gain_db=default_audio_fine_gain_db,
         default_webrtc_ice_policy=default_webrtc_ice_policy,
@@ -233,6 +237,32 @@ def options_features_schema(
             else native_two_way_audio
         ),
     )
+
+
+def smartphone_ring_default(entry: BticinoC300XConfigEntry, submitted: bool | None = None) -> bool | None:
+    """Hide a known unsupported choice, but always let an existing opt-in be removed."""
+
+    saved = entry_config_value(entry, CONF_SMARTPHONE_RING_HA) is True
+    status = getattr(getattr(entry, "runtime_data", None), "device_user_status", None)
+    if not saved and isinstance(status, dict) and status.get("smartphone_ring_ha_supported") is False:
+        return None
+    if submitted is not None:
+        return submitted
+    return (saved and entry_config_value(entry, CONF_VIDEO_ENABLED) is True
+            and entry_config_value(entry, CONF_CREATE_HOMEASSISTANT_USER, CREATE_HOMEASSISTANT_USER_DEFAULT) is True)
+
+
+def keep_smartphone_ring_choice(entry: BticinoC300XConfigEntry, settings: dict[str, Any]) -> None:
+    """Preserve an unmanaged legacy route; a saved opt-out must reach the agent."""
+
+    if CONF_SMARTPHONE_RING_HA not in settings:
+        return
+    enabled = (settings[CONF_SMARTPHONE_RING_HA] is True and settings.get(CONF_VIDEO_ENABLED) is True
+               and settings.get(CONF_CREATE_HOMEASSISTANT_USER) is True)
+    if enabled or entry_config_value(entry, CONF_SMARTPHONE_RING_HA) is not None:
+        settings[CONF_SMARTPHONE_RING_HA] = enabled
+    else:
+        del settings[CONF_SMARTPHONE_RING_HA]
 
 
 def current_connection_options(
@@ -348,6 +378,7 @@ def current_feature_options(
                 CREATE_HOMEASSISTANT_USER_DEFAULT,
             )
         ),
+        CONF_SMARTPHONE_RING_HA: smartphone_ring_default(config_entry) is True,
         CONF_DEVICE_UI_ENABLED: bool(_config_default(config_entry, CONF_DEVICE_UI_ENABLED, False)),
         CONF_ACTIONS: _config_default(config_entry, CONF_ACTIONS, {}),
         # An entry that never saved it shows what the display applies.
@@ -400,6 +431,7 @@ def reconfigure_features_schema_from_current(
     return _reconfigure_features_schema(
         bool(current[CONF_VIDEO_ENABLED]),
         default_create_homeassistant_user=bool(current[CONF_CREATE_HOMEASSISTANT_USER]),
+        default_smartphone_ring_ha=smartphone_ring_default(config_entry),
         default_door_audio_level_db=int(current[CONF_DOOR_AUDIO_LEVEL_DB]),
         default_audio_fine_gain_db=int(current[CONF_AUDIO_FINE_GAIN_DB]),
         default_webrtc_ice_policy=webrtc_ice_policy_or_default(
@@ -421,6 +453,7 @@ def feature_input_defaults(
     for key, default in SNAPSHOT_DEFAULTS.items():
         data.setdefault(key, defaults.get(key, default))
     data.setdefault(CONF_NATIVE_TWO_WAY_AUDIO, defaults.get(CONF_NATIVE_TWO_WAY_AUDIO, False))
+    data.setdefault(CONF_SMARTPHONE_RING_HA, defaults.get(CONF_SMARTPHONE_RING_HA, False))
     if CONF_CREATE_HOMEASSISTANT_USER not in data:
         media_was_enabled = bool(defaults.get(CONF_VIDEO_ENABLED, False))
         media_enabled = bool(data.get(CONF_VIDEO_ENABLED, media_was_enabled))

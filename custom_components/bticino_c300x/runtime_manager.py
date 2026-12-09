@@ -37,7 +37,6 @@ from .const import (
     CONF_AGENT_UPDATE_PAYLOAD_PENDING,
     CONF_AGENT_UPDATE_QML_PENDING,
     CONF_ALARM_ENTITY_ID,
-    CONF_CREATE_HOMEASSISTANT_USER,
     CONF_DASHBOARD_DYNAMIC_HOMEPAGE,
     CONF_DEVICE_ACTIVATION_MODE,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
@@ -81,7 +80,6 @@ from .device_profile import STATION_MODEL, remember_station_model
 from .device_user import (
     device_user_bootstrap_needed,
     device_user_bootstrap_satisfied,
-    homeassistant_account_label,
 )
 from .display_patch_sync import async_settle_display_setting, display_setting_pending
 from .display_settings import DISPLAY_SETTING_KEYS, display_settings
@@ -104,6 +102,12 @@ from .legacy_registry_identity import (
     uses_usb_id,
 )
 from .runtime_auth import async_request_reauth
+from .smartphone_ring_ha import (
+    async_ensure_entry_user,
+    manages_media_user,
+    requested_ring_route,
+    ring_route_mismatch,
+)
 from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
 
@@ -972,59 +976,34 @@ async def _async_sync_device_user(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
 ) -> None:
-    """Create or repair the Flexisip user, then refresh its status read-only."""
+    """Reconcile the media user and optional ring recipient once per entry setup."""
 
-    if not _entry_video_enabled(entry):
+    desired = requested_ring_route(entry)
+    if not _entry_video_enabled(entry) and desired is None:
         return
     capabilities = getattr(entry.runtime_data, "capabilities", {})
     if not capability_is_supported(capabilities, "device_user"):
+        if desired is True:
+            entry.runtime_data.device_user_status = {"available": False}
         return
+    status = None
     try:
         status = await entry.runtime_data.api.async_device_user_status()
-        if _device_user_setup_allowed(entry, status):
-            if _entry_config_value(
-                entry,
-                CONF_HOMEASSISTANT_MEDIA_USER_BOOTSTRAPPED,
-                False,
-            ):
-                _LOGGER.info(
-                    "C300X Home Assistant media user is missing on the device; "
-                    "recreating it"
-                )
-            status = await entry.runtime_data.api.async_ensure_homeassistant_user(
-                account_label=homeassistant_account_label(hass),
-            )
-            if device_user_bootstrap_satisfied(status):
-                _mark_homeassistant_media_user_bootstrapped(hass, entry)
-        elif device_user_bootstrap_satisfied(status):
-            _mark_homeassistant_media_user_bootstrapped(hass, entry)
         entry.runtime_data.device_user_status = status
         entry.runtime_data.device_user_status_updated_at = datetime.now(UTC)
+        manage = manages_media_user(entry)
+        if (manage and device_user_bootstrap_needed(status)) or ring_route_mismatch(entry, status):
+            status = await async_ensure_entry_user(hass, entry, status=status, cleanup_only=not manage)
+            entry.runtime_data.device_user_status = status
+        if _entry_video_enabled(entry) and device_user_bootstrap_satisfied(status):
+            _mark_homeassistant_media_user_bootstrapped(hass, entry)
     except C300XAgentApiError as err:
+        if status is None and desired is not None:
+            entry.runtime_data.device_user_status = {"available": False}
         _LOGGER.warning(
             "C300X device-user status sync failed: %s",
             compact_error_text(err),
         )
-
-
-def _device_user_setup_allowed(
-    entry: BticinoC300XConfigEntry,
-    status: dict[str, Any],
-) -> bool:
-    """Return true when startup may write the media-user setup to the device.
-
-    The agent's own status is the gate: it reports a hard-missing user or
-    routing, so a healthy device is never written to. This deliberately does
-    not consider whether a bootstrap succeeded once before -- a device can lose
-    the user again (firmware update, factory reset, overwritten route files),
-    and treating the first success as final left those installs with a repair
-    hint that nothing could clear. Startup sync runs once per entry setup, so
-    the worst case stays one write attempt per Home Assistant start or reload.
-    """
-
-    return bool(
-        _entry_config_value(entry, CONF_CREATE_HOMEASSISTANT_USER, False)
-    ) and device_user_bootstrap_needed(status)
 
 
 def _mark_homeassistant_media_user_bootstrapped(

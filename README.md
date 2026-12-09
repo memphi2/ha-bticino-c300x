@@ -10,7 +10,10 @@ Answer your door from Home Assistant, open the caller's door and use Home
 Assistant controls on the station display. The integration talks to a small
 agent on the station over your local network; it does not need a cloud
 service. Optional services you choose, such as cloud text-to-speech, have
-their own [data flows](PRIVACY.md#video-and-audio).
+their own [data flows](PRIVACY.md#video-and-audio). You can also keep the
+manufacturer's smartphone forwarding and [ring Home Assistant alongside
+it](docs/classe-300x/2-use.md#ring-both-destinations); the manufacturer's
+service remains part of that smartphone path.
 
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">

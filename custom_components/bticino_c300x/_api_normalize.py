@@ -386,7 +386,7 @@ def normalize_device_user_status(data: Any) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("device user status returned non-object JSON")
-    available = _optional_bool(data.get("ok")) is not False
+    available = _optional_bool(data.get("ok")) is not False and data.get("status_available") is not False
 
     def status_bool(key: str) -> bool | None:
         if not available:
@@ -399,6 +399,10 @@ def normalize_device_user_status(data: Any) -> dict[str, Any]:
         "domain_present": status_bool("domain_present"),
         "device_user_present": status_bool("device_user_present"),
         "homeassistant_user_present": status_bool("homeassistant_user_present"),
+        **{
+            key: data[key] if available and isinstance(data[key], bool) else None
+            for key in ("smartphone_ring_ha", "smartphone_ring_ha_supported") if key in data
+        },
         "accounts_homeassistant_present": status_bool(
             "accounts_homeassistant_present"
         ),

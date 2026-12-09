@@ -1,0 +1,249 @@
+"""Reconcile the optional Smartphone ring route against what the station reports."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+from custom_components.bticino_c300x import repair_issues, repairs, runtime_manager
+from custom_components.bticino_c300x.api_errors import C300XAgentApiError
+from custom_components.bticino_c300x.const import SIGNAL_FORWARDING_CHANGED
+from custom_components.bticino_c300x.media_readiness import media_readiness
+from custom_components.bticino_c300x.repair_flows_device_user import (
+    DeviceUserRepairFlow,
+)
+from custom_components.bticino_c300x.switch import (
+    C300XHomeAssistantMediaUserSetupSwitch,
+)
+from tests.test_api import _maintenance_api, _QueuedSession
+
+RING = "smartphone_ring_ha"
+SUPPORT = "smartphone_ring_ha_supported"
+
+
+def _status(actual, **extra):
+    return {
+        "ok": True, "supported": True, "homeassistant_user_present": True,
+        "media_identity_available": True, "routes_consistent": True, "device_routing_applied": True,
+        RING: actual, SUPPORT: True, **extra,
+    }
+
+
+def _fixture(preference, responses, *, media=True, user=True, mode="enabled"):
+    session = _QueuedSession([(200, json.dumps(status)) for status in responses])
+    entry = SimpleNamespace(
+        entry_id="test", title="Station", unique_id="c300x-001122334455",
+        data={"station_id": "c300x-001122334455"},
+        options={"video_enabled": media, "create_homeassistant_user": user,
+                 **({RING: preference} if preference is not None else {})},
+        runtime_data=SimpleNamespace(
+            api=_maintenance_api(session), device_user_status={}, agent_info={},
+            capabilities={"doorbell_video": True, "doorbell_call": True, "device_user": True,
+                          "maintenance": {"supported": True, "device_user_ensure": True}},
+            connection_state=SimpleNamespace(available=True),
+            event_state=SimpleNamespace(smartphone_forwarding_mode=mode),
+        ),
+    )
+    hass = SimpleNamespace(
+        config=SimpleNamespace(location_name="HA"), data={}, verify_event_loop_thread=Mock(),
+        config_entries=SimpleNamespace(async_update_entry=Mock(), async_get_entry=lambda _: entry),
+    )
+    return hass, entry, session
+
+
+def _writes(session):
+    return [r["kwargs"]["json"] for r in session.requests if r["args"][0] == "POST"]
+
+
+@pytest.mark.parametrize("desired", [True, False])
+def test_wire_acknowledgement_is_literal_and_matches_the_request(desired):
+    for reply in (_status(not desired), _status(int(desired)), _status(desired, **{SUPPORT: 1}),
+                  _status(desired, status_available=False), {"ok": True}):
+        _, entry, session = _fixture(desired, [reply])
+        with pytest.raises(C300XAgentApiError):
+            asyncio.run(entry.runtime_data.api.async_ensure_homeassistant_user(smartphone_ring_ha=desired))
+        assert _writes(session) == [{"confirm": "ensure_homeassistant_user", RING: desired}]
+
+
+@pytest.mark.parametrize("desired", [True, False])
+def test_healthy_user_changed_once_then_reload_reads_only(desired):
+    hass, entry, session = _fixture(desired, [_status(not desired), _status(desired), _status(desired)])
+    for _ in range(2):
+        asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert [r["args"][0] for r in session.requests] == ["GET", "POST", "GET"]
+    assert _writes(session)[0][RING] is desired
+    assert entry.runtime_data.device_user_status[RING] is desired
+
+
+@pytest.mark.parametrize(("actual", "media", "user", "present", "posts"), [
+    (True, False, False, True, 1), (True, True, False, True, 1),
+    (False, False, False, False, 0), (True, False, False, False, 0),
+])
+def test_disabling_media_or_access_removes_only_an_existing_user_route(actual, media, user, present, posts):
+    hass, entry, session = _fixture(False, [_status(actual, homeassistant_user_present=present), _status(False)],
+                                    media=media, user=user)
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert [r["args"][0] for r in session.requests] == ["GET"] + ["POST"] * posts
+    if posts:
+        assert _writes(session)[0][RING] is False
+
+
+def test_existing_entry_without_preference_preserves_route_during_user_repair():
+    hass, entry, session = _fixture(None, [_status(True, routes_consistent=False), _status(True)])
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert len(_writes(session)) == 1
+    assert RING not in _writes(session)[0]
+
+
+@pytest.mark.parametrize(("mode", "actual", "support", "receives"), [
+    ("homeassistant", False, False, True), ("enabled", True, True, True),
+    ("enabled", False, True, False), ("enabled", True, False, False),
+    ("blocked", True, True, False), ("unprovisioned", True, True, False),
+    ("unknown", True, True, False),
+])
+def test_forwarding_readiness_uses_actual_route_not_saved_choice(mode, actual, support, receives):
+    _, entry, _ = _fixture(not actual, [], mode=mode)
+    entry.runtime_data.device_user_status = _status(actual, **{SUPPORT: support})
+    readiness = media_readiness(entry)
+    assert readiness["forwarding_homeassistant"] is receives
+    if mode == "enabled":
+        assert ("forwarding_homeassistant" in readiness["warnings"]) is not receives
+
+
+@pytest.mark.parametrize(("desired", "media", "first", "response", "posts"), [
+    (True, True, _status(False), _status(False), 1),
+    (False, False, _status(True), _status(True), 1),
+    (True, True, _status(False, **{SUPPORT: False}), None, 0),
+])
+def test_unapplied_choice_stays_visible_as_repair(monkeypatch, desired, media, first, response, posts):
+    hass, entry, session = _fixture(desired, [first] + ([response] if response is not None else []),
+                                    media=media, user=media)
+    create = Mock()
+    monkeypatch.setattr(repair_issues.ir, "async_create_issue", create)
+    monkeypatch.setattr(repair_issues.ir, "async_delete_issue", Mock())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    repair_issues._sync_device_user_issue(hass, entry)
+    assert len(_writes(session)) == posts
+    assert create.call_args.kwargs["issue_id"] == repair_issues.repair_issue_id(
+        repair_issues.DEVICE_USER_REQUIRED_ISSUE, entry.entry_id,
+    )
+    assert create.call_args.kwargs["translation_placeholders"]["reason"] == "smartphone_ring_ha_mismatch"
+
+
+@pytest.mark.parametrize("desired", [True, False])
+@pytest.mark.parametrize("applied", [True, False])
+def test_device_user_repair_checks_the_requested_boolean(monkeypatch, desired, applied):
+    observed = desired if applied else not desired
+    hass, entry, session = _fixture(desired, [_status(not desired), _status(observed)])
+    flow = DeviceUserRepairFlow(hass, entry.entry_id)
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}
+    flow.async_create_entry = lambda **kwargs: {"type": "create_entry", **kwargs}
+    deleted = Mock()
+    monkeypatch.setattr(repair_issues.ir, "async_delete_issue", deleted)
+    result = asyncio.run(flow.async_step_confirm({}))
+    assert _writes(session)[0][RING] is desired
+    assert entry.runtime_data.device_user_status[RING] is observed
+    if applied:
+        assert result["type"] == "create_entry"
+        deleted.assert_called_once()
+    else:
+        assert result["errors"] == {"base": "smartphone_ring_ha_mismatch"}
+        deleted.assert_not_called()
+
+
+@pytest.mark.parametrize("applied", [True, False])
+def test_manual_switch_checks_the_requested_route(monkeypatch, applied):
+    hass, entry, session = _fixture(True, [_status(False), _status(applied)])
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+    if applied:
+        asyncio.run(switch.async_turn_on())
+        assert switch._store_status.await_args.args[0][RING] is True
+    else:
+        with pytest.raises(HomeAssistantError):
+            asyncio.run(switch.async_turn_on())
+        switch._store_status.assert_not_awaited()
+    assert _writes(session)[0][RING] is True
+
+
+def test_general_media_repair_carries_the_route_and_never_switches_forwarding_mode(monkeypatch):
+    hass, entry, session = _fixture(True, [_status(False), _status(True),
+                                           {"ok": True, "checks": {}}, _status(True)])
+    entry.runtime_data.self_test_status = {"checks": {"homeassistant_user": {"ok": False}}}
+    monkeypatch.setattr(repairs, "async_dispatcher_send", Mock())
+    assert asyncio.run(repairs._async_repair_media_setup(hass, entry)) == ["homeassistant_user"]
+    assert len(_writes(session)) == 1 and _writes(session)[0][RING] is True
+    assert entry.runtime_data.event_state.smartphone_forwarding_mode == "enabled"
+
+
+@pytest.mark.parametrize("reply", [_status(True), {"ok": True}])
+def test_restoring_media_user_cannot_silently_leave_its_route(monkeypatch, reply):
+    hass, entry, session = _fixture(True, [reply])
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    switch._status = _status(True)
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(switch.async_turn_off())
+    assert len(_writes(session)) == 1
+    assert _writes(session)[0]["confirm"] == "restore_ha_user_setup"
+
+
+def test_cleanup_repair_does_not_create_a_user_after_the_route_has_disappeared(monkeypatch):
+    hass, entry, session = _fixture(False, [_status(False, homeassistant_user_present=False)],
+                                    media=False, user=False)
+    entry.runtime_data.device_user_status = _status(True)
+    flow = DeviceUserRepairFlow(hass, entry.entry_id)
+    flow.async_create_entry = lambda **kwargs: {"type": "create_entry", **kwargs}
+    monkeypatch.setattr(repair_issues.ir, "async_delete_issue", Mock())
+    assert asyncio.run(flow.async_step_confirm({}))["type"] == "create_entry"
+    assert [r["args"][0] for r in session.requests] == ["GET"]
+
+
+def test_foreign_route_stays_visible_when_cleanup_was_requested_with_video_off(monkeypatch):
+    hass, entry, session = _fixture(False, [{"ok": False, "status_available": False}], media=False, user=False)
+    entry.runtime_data.self_test_status = {"checks": {"homeassistant_user": {"ok": False, "reason": "foreign_active_route"}}}
+    create = Mock()
+    monkeypatch.setattr(repair_issues.ir, "async_create_issue", create)
+    monkeypatch.setattr(repair_issues.ir, "async_delete_issue", Mock())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    repair_issues._sync_unsupported_active_route_issue(hass, entry)
+    assert _writes(session) == []
+    assert create.call_args.kwargs["issue_id"] == repair_issues.repair_issue_id(
+        repair_issues.FOREIGN_ACTIVE_ROUTE_ISSUE, entry.entry_id,
+    )
+
+
+def test_repair_updates_subscribed_readiness_without_a_forwarding_mode_event(monkeypatch, tmp_path):
+    async def run():
+        registry, entry, _ = _fixture(True, [_status(False), _status(True)])
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = registry.config_entries
+        entry.runtime_data.device_user_status = _status(False)
+        states = []
+
+        @callback
+        def changed(entry_id):
+            assert entry_id == entry.entry_id
+            states.append(media_readiness(entry)["forwarding_homeassistant"])
+
+        cancel = async_dispatcher_connect(hass, SIGNAL_FORWARDING_CHANGED, changed)
+        try:
+            flow = DeviceUserRepairFlow(hass, entry.entry_id)
+            flow.async_create_entry = lambda **kwargs: {"type": "create_entry", **kwargs}
+            monkeypatch.setattr(repair_issues.ir, "async_delete_issue", Mock())
+            assert (await flow.async_step_confirm({}))["type"] == "create_entry"
+            await hass.async_block_till_done()
+            assert states == [True]
+        finally:
+            cancel()
+
+    asyncio.run(run())

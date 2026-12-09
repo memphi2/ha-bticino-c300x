@@ -17,6 +17,7 @@ from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 WRAPPED = (
+    "c300x_device_user_smartphone_ring_ha", "c300x_device_user_route_revision",
     "c300x_device_user_media_identity", "c300x_device_media_takeover",
     "c300x_device_media_start", "c300x_device_media_stop", "c300x_device_media_local_high",
     "c300x_audio_codec_device_is_pcmu", "c300x_monotonic_ms",
@@ -26,6 +27,7 @@ WRAPPED = (
     "c300x_media_sip_poll_message", "c300x_media_sip_send_all",
 )
 CASES = {
+    "smartphone_ring_route": 0, "ring_receiver_unregister": 0,
     "scoped_unknown": 0,
     "scoped_default_alias": 1, "scoped_default_station_joins": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
     **{f"scoped_archive_{kind}": 0 for kind in (

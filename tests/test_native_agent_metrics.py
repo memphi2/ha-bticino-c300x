@@ -125,11 +125,7 @@ def test_native_agent_maintenance_requires_token_even_in_no_auth_mode() -> None:
 
 
 def test_native_agent_device_user_status_does_not_expose_sip_identity() -> None:
-    text = (ROOT / "native_agent" / "src" / "http_device_user.c").read_text(encoding="utf-8")
-    body = text.split("static void device_user_status_body", maxsplit=1)[1].split(
-        "static void send_status",
-        maxsplit=1,
-    )[0]
+    body = (ROOT / "native_agent/src/device_user_report.c").read_text(encoding="utf-8")
 
     assert '"\\"domain_present\\":%s,"' in body
     assert '"\\"device_user_present\\":%s,"' in body
@@ -146,11 +142,7 @@ def test_native_agent_device_user_status_does_not_expose_sip_identity() -> None:
 
 
 def test_native_agent_device_user_status_reports_read_availability() -> None:
-    text = (ROOT / "native_agent" / "src" / "http_device_user.c").read_text(encoding="utf-8")
-    body = text.split("static void device_user_status_body", maxsplit=1)[1].split(
-        "static void send_status",
-        maxsplit=1,
-    )[0]
+    body = (ROOT / "native_agent/src/device_user_report.c").read_text(encoding="utf-8")
     read_status = (ROOT / "native_agent" / "src" / "device_user.c").read_text(
         encoding="utf-8"
     )
@@ -211,7 +203,7 @@ def test_native_agent_self_test_keeps_device_routing_independent_from_qml_label(
     assert "run_qml_status_script" not in text
 
 
-def test_native_agent_device_user_keeps_homeassistant_out_of_external_route() -> None:
+def test_native_agent_device_user_default_does_not_opt_in_to_external_route() -> None:
     text = (ROOT / "native_agent" / "src" / "device_user.c").read_text(
         encoding="utf-8"
     )
@@ -219,7 +211,7 @@ def test_native_agent_device_user_keeps_homeassistant_out_of_external_route() ->
     assert "ensure_route_target(&route_int" in text
     assert "ensure_route_target(&route_ext" not in text
     assert "remove_route_target(&route_ext" in text
-    assert "&& !status->route_ext_homeassistant_present" in text
+    assert "return c300x_device_user_ensure_mode(status, account_label, -1," in text
     assert "user_is_homeassistant(user)" in text
 
 
@@ -239,7 +231,9 @@ def test_native_agent_device_user_removes_only_homeassistant_from_external_route
             #include "src/sha256.c"
             #include "src/file_io.c"
             #include "src/device_detect.c"
+            #include "src/smartphone_route.c"
             #include "src/device_user.c"
+            int c300x_device_sip_reload(void) { abort(); }
 
             static int check_route(
                 const char *initial,
@@ -405,7 +399,9 @@ def test_native_agent_device_user_bootstraps_local_only_flexisip_files(
             #include "src/sha256.c"
             #include "src/file_io.c"
             #include "src/device_detect.c"
+            #include "src/smartphone_route.c"
             #include "src/device_user.c"
+            int c300x_device_sip_reload(void) {{ abort(); }}
 
             static char *read_all(const char *path)
             {{

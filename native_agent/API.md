@@ -2727,6 +2727,9 @@ Returns non-sensitive Flexisip device-user and routing status. Important fields:
 - `accounts_homeassistant_present`
 - `route_int_homeassistant_present`
 - `route_ext_homeassistant_present`
+- `smartphone_ring_ha_supported`: the station has a recognized local
+  smartphone route with separate TLS forwarding for its phone aliases.
+- `smartphone_ring_ha`: that route includes the managed local HA recipient.
 - `route_conf_homeassistant_present`
 - `route_conf_is_symlink`
 - `writable_files_present`
@@ -2743,8 +2746,9 @@ Otherwise the status reports `supported: false` and `routes_consistent: false`,
 with `error` `foreign_active_route` for a regular active-route file (another
 tool replaced the link) and `unsupported_active_route` for an unrecognized link
 or a route that cannot be read; ensure refuses with the same `detail`. Internal readiness
-requires the HA destination in the active route; external forwarding deliberately
-excludes it.
+requires the HA destination in the active route. The external route is
+phone-only unless the local HA recipient was explicitly enabled. The
+forwarding mode reported by the station remains `smartphone` in both cases.
 
 ### `POST /api/v1/maintenance/device-user/actions/ensure-homeassistant`
 
@@ -2763,6 +2767,18 @@ Request fields:
 ```
 
 `account_label` is optional.
+
+Optional boolean `smartphone_ring_ha`: `true` adds the dedicated local SIP
+account to the existing external route's `alluser` destinations; `false`
+removes the managed addition. Omit it to preserve the choice during repair.
+It does not change the selected forwarding mode, send the routes file to
+the cloud, or edit the phone alias's upstream destination. An unrecognized
+phone route cannot be opted in (`409 unsupported_smartphone_route`).
+Restore and removal also remove the managed addition. Updating an active
+external route requests a registrar reread, not a restart or cache flush.
+After opt-out, the stock registrar may still fork an INVITE to its cached
+local destination until that record expires. Its presence in the cache
+does not authorize the agent to accept calls in Smartphone mode.
 
 Unrecognized active routing is rejected before modifying routing binaries or SIP
 files. Applying the binary patch requires a complete known firmware hash, not

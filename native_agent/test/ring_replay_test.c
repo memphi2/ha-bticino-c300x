@@ -33,6 +33,15 @@
 
 /* ---- stubs for device-only functions (linked with --wrap) ---- */
 
+static int route_gate_replay;
+static atomic_uint route_revision, route_reads, route_ticks;
+static atomic_bool route_opt_in;
+unsigned __wrap_c300x_device_user_route_revision(void) { return atomic_load(&route_revision); }
+int __wrap_c300x_device_user_smartphone_ring_ha(void) {
+    atomic_fetch_add(&route_reads, 1);
+    return atomic_load(&route_opt_in);
+}
+
 int __wrap_c300x_device_user_media_identity(const char *hint, struct c300x_device_user_identity *identity) {
     (void)hint;
     memset(identity, 0, sizeof(*identity));
@@ -245,6 +254,7 @@ static bool payload_external(const char *data) {
 static int sip_listen_fd = -1;
 static atomic_int ring_fd = -1;
 static atomic_int ring_registers;
+static atomic_int ring_unregisters;
 static atomic_int lose_ring_register;
 static atomic_int ondemand_invites;
 static atomic_int station_byes; /* BYEs the agent sent the station */
@@ -490,6 +500,11 @@ static void *station_connection(void *arg) {
         if (strncmp(message, "\r\n", 2) == 0) continue;
         if (strncmp(message, "REGISTER ", 9) == 0) {
             bool ring_register = strstr(message, "Call-ID: ha-ring-register") != NULL;
+            if (ring_register && strstr(message, "\r\nExpires: 0\r\n")) {
+                assert(strstr(message, "Contact: <sip:homeassistant@test.local;transport=tcp>;expires=0;+sip.instance="));
+                atomic_fetch_add(&ring_unregisters, 1);
+                continue; /* A stop must complete even without the registrar's final reply. */
+            }
             int armed = 1;
             if (!ring_register && atomic_compare_exchange_strong(&hold_register, &armed, 2)) {
                 long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
@@ -655,9 +670,8 @@ static void wait_ring_code(int code, int nth) {
     }
 }
 
-static void station_send(const char *method, int cseq, const char *body) {
+static ssize_t station_send_to(int fd, const char *method, int cseq, const char *body) {
     char message[4096];
-    int fd = atomic_load(&ring_fd);
     assert(fd >= 0);
     int length = snprintf(message, sizeof(message),
         "%s sip:homeassistant@127.0.0.1:5060;transport=tcp SIP/2.0\r\n"
@@ -667,7 +681,11 @@ static void station_send(const char *method, int cseq, const char *body) {
         "%sContent-Length: %zu\r\n\r\n%s",
         method, cseq, cseq, method, body ? "Content-Type: application/sdp\r\n" : "",
         body ? strlen(body) : 0, body ? body : "");
-    assert(c300x_media_sip_send_all(fd, message, (size_t)length) > 0);
+    return c300x_media_sip_send_all(fd, message, (size_t)length);
+}
+
+static void station_send(const char *method, int cseq, const char *body) {
+    assert(station_send_to(atomic_load(&ring_fd), method, cseq, body) > 0);
 }
 
 void __real_c300x_video_bridge_station_busy(struct c300x_video *video);
@@ -693,6 +711,10 @@ static void *agent_loop(void *arg) {
         int video_count = c300x_video_pollfds(runtime->video, &fds[1], 1);
         int ready = poll(fds, (nfds_t)(1 + video_count), 20);
         c300x_call_hub_tick(&runtime->calls);
+        if (route_gate_replay) {
+            sync_ring_receiver_for_forwarding(runtime);
+            atomic_fetch_add(&route_ticks, 1);
+        }
         if (ready <= 0) continue;
         if (fds[0].revents & POLLIN) handle_udp_event(udp_fd, runtime->config, runtime);
         if (video_count) c300x_video_handle_pollfds(runtime->video, &fds[1], video_count);
@@ -2888,6 +2910,64 @@ static void ring_leg_idle(void) {
     assert(!stopped.ring_registered && __real_c300x_monotonic_ms() - stop < 1000);
 }
 
+static void wait_receiver(int enabled) {
+    long long due = __real_c300x_monotonic_ms() + WAIT_MS;
+    struct c300x_video_status s;
+    do {
+        status(&s);
+        if (s.ring_registered == enabled && s.ring_receiver_running == enabled
+            && (atomic_load(&ring_fd) >= 0) == enabled) return;
+        usleep(1000);
+    } while (__real_c300x_monotonic_ms() < due);
+    assert(!"ring receiver did not follow forwarding policy");
+}
+
+static void smartphone_ring_route(void) {
+    bus("*#8**37*0##"); /* Stock Smartphone alone. */
+    wait_receiver(0);
+    atomic_store(&route_opt_in, true);
+    atomic_fetch_add(&route_revision, 1);
+    wait_receiver(1); /* Provisioning changed without another mode frame. */
+    unsigned reads = atomic_load(&route_reads), ticks = atomic_load(&route_ticks);
+    bus("*#8**37*0##");
+    long long due = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&route_ticks) < ticks + 4) {
+        assert(__real_c300x_monotonic_ms() < due);
+        usleep(1000);
+    }
+    assert(atomic_load(&route_reads) == reads && reads >= 2);
+
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    int stale = dup(atomic_load(&ring_fd));
+    assert(stale >= 0);
+    int removes = atomic_load(&ring_unregisters), registers = atomic_load(&ring_registers);
+    atomic_store(&route_opt_in, false);
+    atomic_fetch_add(&route_revision, 1);
+    wait_receiver(0);
+    assert(atomic_load(&ring_unregisters) == removes + 1);
+    /* A registrar which retained the static recipient can still try its old flow. */
+    (void)station_send_to(stale, "INVITE", 1, station_sdp);
+    close(stale);
+    bus("*8*1#1#4#20*11##");
+    wait_event("doorbell.pressed", 1, NULL, 0);
+    wait_receiver(0);
+    struct c300x_video_status stopped;
+    status(&stopped);
+    assert(!stopped.ring_call_active && !stopped.ring_media_active);
+    assert(ring_code_seen(183) == 1 && atomic_load(&ring_registers) == registers);
+
+    bus("*#8**37*1##"); /* Dedicated HA mode needs no external opt-in. */
+    wait_receiver(1);
+    atomic_store(&route_opt_in, true);
+    bus("*#8**37*2##");
+    wait_receiver(0);
+    bus("*#8**37*3##");
+    wait_receiver(0);
+    bus("*#8**37*0##");
+    wait_receiver(1);
+}
+
 static void scoped_unknown(void) {
     const char *paths[] = {"/outdoor-units/299/video", "/outdoor-units/21/video?audio=1",
                            "/cameras/tvcc_299/video", "/cameras/tvcc_21/video"};
@@ -4680,10 +4760,18 @@ int main(int argc, char **argv) {
         assert(__real_c300x_monotonic_ms() < deadline);
         usleep(10000);
     }
+    route_gate_replay = !strcmp(argv[1], "smartphone_ring_route");
+    if (route_gate_replay) remember_smartphone_forwarding_mode(runtime, 1, NULL);
     pthread_t loop;
     assert(pthread_create(&loop, NULL, agent_loop, NULL) == 0);
 
-    if (strcmp(argv[1], "display_answer") == 0) display_answer(false);
+    if (route_gate_replay) smartphone_ring_route();
+    else if (!strcmp(argv[1], "ring_receiver_unregister")) {
+        c300x_video_set_ring_receiver_enabled(runtime->video, 0);
+        wait_receiver(0);
+        assert(atomic_load(&ring_unregisters) == 1);
+    }
+    else if (strcmp(argv[1], "display_answer") == 0) display_answer(false);
     else if (strcmp(argv[1], "display_answer_end_lost") == 0) display_answer(true);
     else if (strcmp(argv[1], "unanswered") == 0) unanswered();
     else if (strcmp(argv[1], "display_other_mid_ring") == 0) display_other_mid_ring();

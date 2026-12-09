@@ -19,6 +19,9 @@ struct c300x_device_user_status {
     int accounts_homeassistant_present;
     int route_int_homeassistant_present;
     int route_ext_homeassistant_present;
+    int smartphone_ring_ha;
+    int smartphone_ring_ha_supported;
+    int smartphone_ring_ha_remove_only; /* A managed target on a changed phone route. */
     int route_conf_homeassistant_present;
     int route_conf_is_symlink;
     int writable_files_present;
@@ -36,6 +39,11 @@ struct c300x_device_user_identity {
 };
 
 int c300x_device_user_read_status(struct c300x_device_user_status *status);
+int c300x_device_user_smartphone_ring_ha(void);
+unsigned c300x_device_user_route_revision(void);
+int c300x_device_user_remove_smartphone_route(char *error, size_t error_len);
+int c300x_device_user_ensure_mode(struct c300x_device_user_status *status, const char *label,
+    int smartphone_ring_ha, char *error, size_t error_len);
 int c300x_device_user_media_identity(
     const char *domain_hint,
     struct c300x_device_user_identity *identity

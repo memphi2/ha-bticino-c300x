@@ -9,6 +9,7 @@ from .callback_target import callback_target_is_supported
 from .capabilities import capability_is_supported
 from .const import (
     CONF_VIDEO_ENABLED,
+    SMARTPHONE_FORWARDING_MODE_ENABLED,
     SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT,
     SMARTPHONE_FORWARDING_STATE_UNPROVISIONED,
 )
@@ -23,6 +24,7 @@ from .media_setup import (
     media_readiness_action,
     self_test_failure_is_optional_ipv6_only,
 )
+from .smartphone_ring_ha import reported_ring_route
 
 MEDIA_READINESS_STATUS_OPTIONS = ("ready", "warning", "blocked", "unavailable")
 MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
@@ -89,7 +91,12 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
     forwarding_state = forwarding_state_from_value(
         getattr(getattr(runtime_data, "event_state", None), "smartphone_forwarding_mode", None)
     )
-    forwarding_homeassistant = forwarding_state == SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT
+    device_user_status = getattr(runtime_data, "device_user_status", {})
+    ring_route = reported_ring_route(device_user_status) if isinstance(device_user_status, Mapping) else None
+    forwarding_homeassistant = forwarding_state == SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT or (
+        forwarding_state == SMARTPHONE_FORWARDING_MODE_ENABLED and ring_route is True
+        and device_user_status.get("routes_consistent") is True
+    )
     if ring_call_supported and forwarding_state is not None and not forwarding_homeassistant:
         # Forwarding selects the incoming Ring Call target. It does not gate
         # on-demand video, Home Call, or talkback, and may intentionally remain
@@ -143,6 +150,7 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
         ),
         "forwarding_homeassistant": forwarding_homeassistant,
         "forwarding_state": forwarding_state,
+        "smartphone_ring_ha": ring_route,
         "rtsp_ok": check_results["rtsp"],
         "firewall_ok": check_results["firewall"],
         "firewall_blocked_ports": blocked_ports,

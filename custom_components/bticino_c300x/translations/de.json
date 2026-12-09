@@ -73,7 +73,8 @@
         "description": "Wählt die Home-Assistant-Medienfunktionen für diese {model}-Installation aus.",
         "data": {
           "video_enabled": "Video und Ton der Türstation",
-          "create_homeassistant_user": "Zugang für Video und Ton auf dem {model} einrichten",
+          "create_homeassistant_user": "Home-Assistant-Zugang für Video und Ton auf dem {model} einrichten",
+          "smartphone_ring_ha": "Bei Weiterleitung an das Smartphone auch Home Assistant klingeln lassen",
           "door_audio_level_db": "Pegel der Türstation",
           "audio_fine_gain_db": "Feinabgleich (dB)",
           "webrtc_ice_policy": "Verbindungswege für das Livebild",
@@ -81,7 +82,8 @@
         },
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
-          "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
+          "create_homeassistant_user": "Für Video und Ton braucht Home Assistant einen eigenen Zugang auf dem {model}. Die Integration kann ihn hier oder über die Reparatur einrichten.",
+          "smartphone_ring_ha": "Im Modus „Smartphone“ erhält die App den Klingelruf wie bisher. Ist diese Option an, erhält Home Assistant ihn ebenfalls. Der Weiterleitungsmodus bleibt unverändert.",
           "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
@@ -186,7 +188,8 @@
         "description": "Aktualisiert Medien- und Home-Assistant-Media-User-Einstellungen.",
         "data": {
           "video_enabled": "Video und Ton der Türstation",
-          "create_homeassistant_user": "Zugang für Video und Ton auf dem {model} einrichten",
+          "create_homeassistant_user": "Home-Assistant-Zugang für Video und Ton auf dem {model} einrichten",
+          "smartphone_ring_ha": "Bei Weiterleitung an das Smartphone auch Home Assistant klingeln lassen",
           "door_audio_level_db": "Pegel der Türstation",
           "audio_fine_gain_db": "Feinabgleich (dB)",
           "webrtc_ice_policy": "Verbindungswege für das Livebild",
@@ -194,7 +197,8 @@
         },
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
-          "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
+          "create_homeassistant_user": "Für Video und Ton braucht Home Assistant einen eigenen Zugang auf dem {model}. Die Integration kann ihn hier oder über die Reparatur einrichten.",
+          "smartphone_ring_ha": "Im Modus „Smartphone“ erhält die App den Klingelruf wie bisher. Ist diese Option an, erhält Home Assistant ihn ebenfalls. Der Weiterleitungsmodus bleibt unverändert.",
           "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
@@ -817,6 +821,7 @@
       "invalid_dashboard_pages": "Die gespeicherten Display-Seiten sind ungültig; richte die Seiten neu ein.",
       "dashboard_page_name_missing": "Eine Seite mit Entitäten braucht einen Namen; das Display zeigt ihn als Überschrift.",
       "invalid_snapshot_option": "Ganze Zahlen eingeben: 1-300 Sekunden, 1-365 Tage, Breite 64-800 und Höhe 64-480. Das Bild wird vom 800×480-Display gelesen.",
+      "smartphone_ring_ha_unsupported": "Diese Station unterstützt das zusätzliche Klingeln in Home Assistant im Modus „Smartphone“ nicht.",
       "invalid_auth": "Der {model} hat den Zugriffsschlüssel abgelehnt. Gib den aktuellen Schlüssel ein.",
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
@@ -866,7 +871,8 @@
         "description": "Bild und Ton der Türstation in Home Assistant.",
         "data": {
           "video_enabled": "Video und Ton der Türstation",
-          "create_homeassistant_user": "Zugang für Video und Ton auf dem {model} einrichten",
+          "create_homeassistant_user": "Home-Assistant-Zugang für Video und Ton auf dem {model} einrichten",
+          "smartphone_ring_ha": "Bei Weiterleitung an das Smartphone auch Home Assistant klingeln lassen",
           "door_audio_level_db": "Pegel der Türstation",
           "audio_fine_gain_db": "Feinabgleich (dB)",
           "webrtc_ice_policy": "Verbindungswege für das Livebild",
@@ -874,7 +880,8 @@
         },
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
-          "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
+          "create_homeassistant_user": "Für Video und Ton braucht Home Assistant einen eigenen Zugang auf dem {model}. Die Integration kann ihn hier oder über die Reparatur einrichten.",
+          "smartphone_ring_ha": "Im Modus „Smartphone“ erhält die App den Klingelruf wie bisher. Ist diese Option an, erhält Home Assistant ihn ebenfalls. Der Weiterleitungsmodus bleibt unverändert.",
           "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
@@ -1480,6 +1487,7 @@
       "dashboard_page_name_missing": "Eine Seite mit Entitäten braucht einen Namen; das Display zeigt ihn als Überschrift.",
       "required": "Dieses Feld ist erforderlich.",
       "invalid_snapshot_option": "Ganze Zahlen eingeben: 1-300 Sekunden, 1-365 Tage, Breite 64-800 und Höhe 64-480. Das Bild wird vom 800×480-Display gelesen.",
+      "smartphone_ring_ha_unsupported": "Diese Station unterstützt das zusätzliche Klingeln in Home Assistant im Modus „Smartphone“ nicht.",
       "invalid_auth": "Der {model} hat den Zugriffsschlüssel abgelehnt. Gib den aktuellen Schlüssel ein.",
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
@@ -2292,6 +2300,7 @@
         },
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
+          "smartphone_ring_ha_mismatch": "Die Station hat die gewünschte Einstellung nicht bestätigt. Prüfe den Geräteagenten und die Rufweiterleitung an das Smartphone und versuche es erneut.",
           "device_not_registered": "Der {model} wurde noch nicht in der App des Herstellers angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App des Herstellers an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben.",
           "foreign_active_route": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent auf dem {model} installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein.",
           "unsupported_active_route": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."

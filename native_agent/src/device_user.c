@@ -10,6 +10,8 @@
 #include "device_detect.h"
 #include "string_util.h"
 #include "file_stat.h"
+#include "smartphone_route.h"
+#include "device_sip_reload.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -47,6 +49,13 @@
 #endif
 #define DEVICE_USER_MAX_FILE_SIZE 8192
 #define DEVICE_USER_UUID_LEN 37
+
+static unsigned route_revision;
+
+unsigned c300x_device_user_route_revision(void)
+{
+    return route_revision;
+}
 
 struct file_buffer {
     char *data;
@@ -1189,6 +1198,24 @@ static int read_status_from_buffers(
     );
     status->route_int_homeassistant_present = route_has_homeassistant(route_int->data);
     status->route_ext_homeassistant_present = route_has_homeassistant(route_ext->data);
+    if (!ha_aor[0]) {
+        snprintf(ha_aor, sizeof(ha_aor), "homeassistant@%s", device_domain);
+    }
+    c300x_file_stat ext_stat;
+    int valid_dual_route = 0;
+    if ((active_mode == ACTIVE_ROUTE_INTERNAL || active_mode == ACTIVE_ROUTE_EXTERNAL) &&
+        c300x_link_stat(FLEXISIP_ROUTE_EXT_FILE, &ext_stat) == 0 &&
+        S_ISREG(ext_stat.st_mode)) {
+        int mode = c300x_smartphone_route(route_ext->data, route_ext->len, device_domain, ha_aor, -1, NULL);
+        valid_dual_route = mode == 1;
+        /* A phone mapping may change independently. Still permit removal of
+         * our exact addition, but do not arm the receiver for this layout. */
+        int removable = mode < 0 && c300x_smartphone_route_marked(route_ext->data) &&
+            c300x_smartphone_route(route_ext->data, route_ext->len, device_domain, ha_aor, 0, NULL) == 1;
+        status->smartphone_ring_ha_remove_only = removable;
+        status->smartphone_ring_ha_supported = mode >= 0 || removable;
+        status->smartphone_ring_ha = (valid_dual_route || removable) && status->homeassistant_user_present;
+    }
     status->route_conf_homeassistant_present = route_has_homeassistant(route_conf->data);
     status->media_identity_available = status->domain_present
         && status->homeassistant_user_present;
@@ -1196,10 +1223,11 @@ static int read_status_from_buffers(
         ? (
             status->accounts_homeassistant_present
             && status->route_int_homeassistant_present
-            && !status->route_ext_homeassistant_present
+            && status->route_ext_homeassistant_present == valid_dual_route
             && route_conf->exists
             && ((active_mode == ACTIVE_ROUTE_INTERNAL && status->route_conf_homeassistant_present)
-                || (active_mode == ACTIVE_ROUTE_EXTERNAL && !status->route_conf_homeassistant_present))
+                || (active_mode == ACTIVE_ROUTE_EXTERNAL &&
+                    status->route_conf_homeassistant_present == status->smartphone_ring_ha))
         )
         : 1);
     return 1;
@@ -1328,9 +1356,65 @@ int c300x_device_user_media_identity(
     return ok;
 }
 
-int c300x_device_user_ensure_homeassistant(
+int c300x_device_user_smartphone_ring_ha(void)
+{
+    struct c300x_device_user_status status;
+    return active_route_mode() == ACTIVE_ROUTE_EXTERNAL &&
+        c300x_device_user_read_status(&status) && status.routes_consistent && status.smartphone_ring_ha;
+}
+
+static int write_smartphone_route(const struct file_buffer *original, const char *updated,
+                                 char *error, size_t error_len)
+{
+    c300x_file_stat st;
+    enum active_route_mode mode = active_route_mode();
+    if (ACTIVE_ROUTE_REFUSED(mode) || c300x_link_stat(FLEXISIP_ROUTE_EXT_FILE, &st) != 0 ||
+        !S_ISREG(st.st_mode)) {
+        set_error(error, error_len, "unsupported_active_route");
+        return 0;
+    }
+    struct file_buffer current;
+    if (!read_file_buffer(FLEXISIP_ROUTE_EXT_FILE, &current, error, error_len)) return 0;
+    int same = current.exists && current.len == original->len &&
+        !memcmp(current.data, original->data, original->len);
+    free_file_buffer(&current);
+    if (!same) {
+        set_error(error, error_len, "smartphone_route_changed");
+        return 0;
+    }
+    if (!write_file_atomic(FLEXISIP_ROUTE_EXT_FILE, updated, strlen(updated), original->mode,
+                           error, error_len)) return 0;
+    route_revision++;
+    if (active_route_mode() == ACTIVE_ROUTE_EXTERNAL && !c300x_device_sip_reload()) {
+        if (!write_file_atomic(FLEXISIP_ROUTE_EXT_FILE, original->data, original->len,
+                               original->mode, error, error_len)) return 0;
+        set_error(error, error_len, "smartphone_route_reload_failed");
+        return 0;
+    }
+    return 1;
+}
+
+int c300x_device_user_remove_smartphone_route(char *error, size_t error_len)
+{
+    struct file_buffer ext = {0};
+    struct c300x_device_user_identity identity;
+    char *updated = NULL;
+    int ok = read_file_buffer(FLEXISIP_ROUTE_EXT_FILE, &ext, error, error_len);
+    if (ok && c300x_smartphone_route_marked(ext.data)) {
+        ok = c300x_device_user_media_identity(NULL, &identity) &&
+            c300x_smartphone_route(ext.data, ext.len, identity.domain, identity.from_aor, 0, &updated) == 1;
+        if (!ok) set_error(error, error_len, "unsupported_smartphone_route");
+        else ok = updated && write_smartphone_route(&ext, updated, error, error_len);
+    }
+    free(updated);
+    free_file_buffer(&ext);
+    return ok;
+}
+
+int c300x_device_user_ensure_mode(
     struct c300x_device_user_status *status,
     const char *account_label,
+    int smartphone_ring_ha,
     char *error,
     size_t error_len
 )
@@ -1350,6 +1434,7 @@ int c300x_device_user_ensure_homeassistant(
     int accounts_changed = 0;
     int route_int_changed = 0;
     int route_ext_changed = 0;
+    char *dual_route = NULL;
     int ok = 0;
 
     memset(&users, 0, sizeof(users));
@@ -1360,6 +1445,10 @@ int c300x_device_user_ensure_homeassistant(
     enum active_route_mode active_mode = active_route_mode();
     if (ACTIVE_ROUTE_REFUSED(active_mode)) {
         set_error(error, error_len, active_route_refusal(active_mode));
+        goto cleanup;
+    }
+    if (smartphone_ring_ha == 1 && active_mode == ACTIVE_ROUTE_MISSING) {
+        set_error(error, error_len, "unsupported_smartphone_route");
         goto cleanup;
     }
     if (
@@ -1377,7 +1466,6 @@ int c300x_device_user_ensure_homeassistant(
         || !init_missing_file_buffer(&accounts, "", &accounts_changed, error, error_len)
         || !init_missing_file_buffer(&route_int, "", &route_int_changed, error, error_len)
         || !init_missing_file_buffer(&route_ext, "", &route_ext_changed, error, error_len)
-        || !ensure_active_route_link(&route_conf, error, error_len)
     ) {
         goto cleanup;
     }
@@ -1422,10 +1510,18 @@ int c300x_device_user_ensure_homeassistant(
         }
         users_changed = 1;
     }
-    if (
-        !ensure_account_line(&accounts, account_label, &accounts_changed, error, error_len)
+    if (smartphone_ring_ha == 1 || c300x_smartphone_route_marked(route_ext.data)) {
+        if (c300x_smartphone_route(route_ext.data, route_ext.len, device_domain, ha_aor,
+                                  smartphone_ring_ha, &dual_route) < 0) {
+            set_error(error, error_len, "unsupported_smartphone_route");
+            goto cleanup;
+        }
+    } else if (!remove_route_target(&route_ext, &route_ext_changed, error, error_len)) {
+        goto cleanup;
+    }
+    if (!ensure_account_line(&accounts, account_label, &accounts_changed, error, error_len)
         || !ensure_route_target(&route_int, device_domain, ha_aor, &route_int_changed, error, error_len)
-        || !remove_route_target(&route_ext, &route_ext_changed, error, error_len)
+        || !ensure_active_route_link(&route_conf, error, error_len)
     ) {
         goto cleanup;
     }
@@ -1441,16 +1537,24 @@ int c300x_device_user_ensure_homeassistant(
     if (route_ext_changed && !write_file_atomic(FLEXISIP_ROUTE_EXT_FILE, route_ext.data, route_ext.len, route_ext.mode, error, error_len)) {
         goto cleanup;
     }
+    if (dual_route && !write_smartphone_route(&route_ext, dual_route, error, error_len)) goto cleanup;
     ok = 1;
     if (status != NULL) {
         (void)c300x_device_user_read_status(status);
     }
 
 cleanup:
+    free(dual_route);
     free_file_buffer(&users);
     free_file_buffer(&accounts);
     free_file_buffer(&route_int);
     free_file_buffer(&route_ext);
     free_file_buffer(&route_conf);
     return ok;
+}
+
+int c300x_device_user_ensure_homeassistant(struct c300x_device_user_status *status,
+    const char *account_label, char *error, size_t error_len)
+{
+    return c300x_device_user_ensure_mode(status, account_label, -1, error, error_len);
 }

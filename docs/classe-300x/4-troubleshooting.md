@@ -66,9 +66,19 @@ readiness again.
 
 The card shows **Answer** only for a real ring call.
 
-1. Set **Forwarding** to **Home Assistant**.
+1. For HA-only answering, set **Forwarding** to **Home Assistant**.
+   To keep the manufacturer's app as well, use **Smartphone** and the
+   [extra HA recipient](2-use.md#ring-both-destinations). Smartphone alone
+   does not send an answerable call to HA.
 2. Ring again after changing it.
 3. Media readiness shows no `homeassistant_user` or `device_routing` failure.
+
+If Smartphone forwarding works but the card does not offer **Answer**,
+check that HA media access is enabled and the station's routing is supported.
+Saving the preference is not proof that the route was applied. Do not edit
+the station's routing files by hand. Turning the option off disarms HA's
+Smartphone-mode receiver; a previously registered SIP contact can still
+appear in the station's cache. Test a new ring, not an already open call.
 
 If Repairs shows **Call routing was replaced by another tool** (media
 readiness: `active_route`, diagnostics: `foreign_active_route`), another tool,

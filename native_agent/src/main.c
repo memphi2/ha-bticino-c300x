@@ -3,6 +3,7 @@
 #include "audio_level.h"
 #include "camera_quality.h"
 #include "device_routing.h"
+#include "device_user.h"
 #include "device_detect.h"
 #include "display_qt5.h"
 #include "camera_running.h"
@@ -212,6 +213,10 @@ int main(int argc, char **argv)
     }
 
     if (restore_media_patches) {
+        if (!c300x_device_user_remove_smartphone_route(error, sizeof(error))) {
+            fprintf(stderr, "Failed to remove smartphone forwarding to HA: %s\n", error);
+            return 1;
+        }
         if (!c300x_device_routing_remove_patches(error, sizeof(error))) {
             fprintf(stderr, "Failed to restore device routing: %s\n", error);
             return 1;

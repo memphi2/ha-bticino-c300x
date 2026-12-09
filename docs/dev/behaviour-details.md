@@ -110,6 +110,45 @@ writes nothing then: a regular file, for example one BTicino Companion wrote
 restores the stock routing program from its backup; the added user lines
 stay.
 
+#### Smartphone Routing Privacy Replay
+
+Run [the standalone replay](../../scripts/check_flexisip_ring_privacy.py) with
+Python 3.11 or later, `qemu-arm`, OpenSSL and a locally held extracted firmware
+root. For example:
+
+```sh
+python3 scripts/check_flexisip_ring_privacy.py --rootfs /path/to/rootfs-1.7.19
+```
+
+Each case starts the stock ARM Flexisip with a fresh in-memory registrar.
+The literal `# c300x smartphone + Home Assistant` comment precedes the
+`alluser` row. That row names one or two local smartphone aliases and the HA
+SIP user. Each smartphone alias points to a **username-less**
+`sip:<server>:<port>;transport=tls` destination, not a cloud user account.
+All peers use loopback; the temporary TLS certificate and synthetic SIP
+identities are generated or supplied by the script. It does not load a
+station's account configuration, use a manufacturer service or send RTP.
+
+With HA registered, its separate UDP contact received the door's complete
+`INVITE` with the synthetic SDP offer and the caller's `CANCEL`. With HA
+never registered, the smartphone branch still received the call. In both
+cases the TLS peer received `INVITE` and `CANCEL`; with two aliases the
+proxy grouped the two phone recipients into one invitation. The replay
+checks each complete TLS message (request line, headers including
+`X-Target-Uris`, and body by `Content-Length`) for the HA username, contact,
+address and dialog tag. It also checks the phone aliases and the SDP itself;
+an empty capture does not pass.
+
+This four-case matrix passed with the stock binaries from C300X 1.7.19,
+2.0.2 and 3.0.6 and C100X 1.5.8. It covers the observed cloud-bound
+`INVITE` and `CANCEL` on a cancelled call, not accepted-dialog messages,
+media, real handset notification or cloud storage. It does not imply
+every station of these models has this route.
+A fresh unregistered case is **not** a registrar-cache flush test.
+On 1.7.19 a previous contact can remain listed after a forced reload.
+Opt-out disarms the native Smartphone-mode receiver; it does not promise
+instant removal from the proxy's cache.
+
 ## Tokens and Access
 
 Installer-based setup generates an **access key** (API token) and a separate
@@ -979,8 +1018,11 @@ unit). Phone alerts and captures run only while readiness is `ready` or
 
 ### Phone Alerts
 
-Both phone alerts need **Forwarding** set to **Home Assistant** and the Companion
-App notify service of the phone, for example `notify.mobile_app_your_phone`.
+Both phone alerts need the Companion App notify service of the phone (for
+example `notify.mobile_app_your_phone`) and an answerable ring call. They
+accept **Forwarding** set to **Home Assistant**, or **Smartphone** when
+Media readiness confirms the additional local HA recipient. The saved
+preference alone does not qualify.
 The alert stops ringing when a **Door** event of the station fires, whatever
 opened the door; the call itself goes on.
 

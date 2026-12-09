@@ -3,6 +3,7 @@
 #include "device_routing.h"
 #include "device_user.h"
 #include "device_user_label.h"
+#include "device_user_report.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "string_util.h"
@@ -24,109 +25,11 @@ struct device_user_request {
     char output[C300X_DEVICE_USER_STATUS_BODY_LEN];
 };
 
-static void device_user_status_body(
-    const struct c300x_device_routing_status *routing,
-    char *qml_output,
-    int qml_ok,
-    const struct c300x_device_user_status *status,
-    char *body,
-    size_t body_len
-)
-{
-    const struct c300x_device_routing_status routing_status = *routing;
-    char qml_state[32] = "unknown";
-    int qml_patched = 0;
-    int qml_available = 0;
-    char error_json[C300X_JSON_QUOTED_LEN(C300X_DEVICE_USER_ERROR_LEN)];
-    char account_label_json[C300X_JSON_QUOTED_LEN(C300X_DEVICE_USER_LABEL_LEN)];
-    char routing_state_json[C300X_JSON_QUOTED_LEN(C300X_DEVICE_ROUTING_STATE_LEN)];
-    char routing_error_json[C300X_JSON_QUOTED_LEN(C300X_DEVICE_ROUTING_ERROR_LEN)];
-    char qml_state_json[C300X_JSON_QUOTED_LEN(sizeof(qml_state))];
-
-    if (qml_ok) {
-        char *start = (char *)c300x_label_trim(qml_output);
-        if (start[0] == '{') {
-            qml_available = 1;
-            c300x_json_string_field(start, "media_user_label_state", qml_state, sizeof(qml_state));
-            if (qml_state[0] == '\0') {
-                c300x_copy_string(qml_state, sizeof(qml_state), "unknown");
-            }
-            if (!c300x_json_bool_field(start, "media_user_label_patched", &qml_patched)) {
-                qml_patched = 0;
-            }
-            if (qml_patched && !c300x_label_qt5_state_ok(start, 1)) {
-                qml_patched = 0;
-                c300x_copy_string(qml_state, sizeof(qml_state), "activation_unconfirmed");
-            }
-        }
-    }
-    c300x_json_string(status->error, error_json, sizeof(error_json));
-    c300x_json_string(status->account_label, account_label_json, sizeof(account_label_json));
-    c300x_json_string(routing_status.state, routing_state_json, sizeof(routing_state_json));
-    c300x_json_string(routing_status.error, routing_error_json, sizeof(routing_error_json));
-    c300x_json_string(qml_state, qml_state_json, sizeof(qml_state_json));
-    snprintf(
-        body,
-        body_len,
-        "{"
-        "\"ok\":%s,"
-        "\"status_available\":%s,"
-        "\"supported\":%s,"
-        "\"domain_present\":%s,"
-        "\"device_user_present\":%s,"
-        "\"homeassistant_user_present\":%s,"
-        "\"accounts_homeassistant_present\":%s,"
-        "\"route_int_homeassistant_present\":%s,"
-        "\"route_ext_homeassistant_present\":%s,"
-        "\"route_conf_homeassistant_present\":%s,"
-        "\"route_conf_is_symlink\":%s,"
-        "\"writable_files_present\":%s,"
-        "\"media_identity_available\":%s,"
-        "\"routes_consistent\":%s,"
-        "\"device_routing_supported\":%s,"
-        "\"device_routing_applied\":%s,"
-        "\"device_routing_state\":%s,"
-        "\"device_routing_backup_present\":%s,"
-        "\"device_routing_error\":%s,"
-        "\"root_writable\":%s,"
-        "\"media_user_label_available\":%s,"
-        "\"media_user_label_applied\":%s,"
-        "\"media_user_label_state\":%s,"
-        "\"account_label\":%s,"
-        "\"error\":%s"
-        "}\n",
-        status->status_available ? "true" : "false",
-        status->status_available ? "true" : "false",
-        status->supported ? "true" : "false",
-        status->domain_present ? "true" : "false",
-        status->device_user_present ? "true" : "false",
-        status->homeassistant_user_present ? "true" : "false",
-        status->accounts_homeassistant_present ? "true" : "false",
-        status->route_int_homeassistant_present ? "true" : "false",
-        status->route_ext_homeassistant_present ? "true" : "false",
-        status->route_conf_homeassistant_present ? "true" : "false",
-        status->route_conf_is_symlink ? "true" : "false",
-        status->writable_files_present ? "true" : "false",
-        status->media_identity_available ? "true" : "false",
-        status->routes_consistent ? "true" : "false",
-        routing_status.supported ? "true" : "false",
-        routing_status.patched ? "true" : "false",
-        routing_state_json,
-        routing_status.backup_present ? "true" : "false",
-        routing_error_json,
-        routing_status.root_writable ? "true" : "false",
-        qml_available ? "true" : "false",
-        qml_patched ? "true" : "false",
-        qml_state_json,
-        account_label_json,
-        error_json
-    );
-}
 
 static void send_status(int fd, struct device_user_request *state, int qml_ok)
 {
     char body[C300X_DEVICE_USER_STATUS_BODY_LEN];
-    device_user_status_body(&state->routing, state->output, qml_ok, &state->status,
+    c300x_device_user_status_body(&state->routing, state->output, qml_ok, &state->status,
         body, sizeof(body));
     c300x_http_send_json(fd, 200, "OK", body);
 }
@@ -175,6 +78,10 @@ static int restore_routing(struct c300x_http_maintenance *owner, int fd,
     struct device_user_request *state)
 {
     char error[C300X_DEVICE_USER_ERROR_LEN] = "";
+    if (!c300x_device_user_remove_smartphone_route(error, sizeof(error))) {
+        send_error(fd, "device_user_update_failed", error);
+        return 0;
+    }
     if (!c300x_device_routing_restore(&state->routing, error, sizeof(error))) {
         send_error(fd, "device_routing_restore_failed", error);
         return 0;
@@ -223,6 +130,13 @@ static int ensure_user(struct c300x_http_maintenance *owner, int fd,
 {
     char error[C300X_DEVICE_USER_ERROR_LEN] = "";
     char account_label[C300X_DEVICE_USER_LABEL_LEN] = "";
+    const char *member = NULL;
+    int smartphone_ring_ha = -1;
+    if (c300x_json_find_member(request->body, request->body + strlen(request->body), "smartphone_ring_ha", &member) &&
+        !c300x_json_bool_field(request->body, "smartphone_ring_ha", &smartphone_ring_ha)) {
+        c300x_http_send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_smartphone_ring_ha\"}\n");
+        return 0;
+    }
     c300x_json_string_field(request->body, "account_label", account_label, sizeof(account_label));
     /* Reject unknown active-route ownership before patching vendor files. */
     if (!c300x_device_user_read_status(&state->status) || !state->status.supported) {
@@ -230,13 +144,31 @@ static int ensure_user(struct c300x_http_maintenance *owner, int fd,
         return 0;
     }
     struct c300x_device_routing_status before;
+    if (smartphone_ring_ha == 1 && (!state->status.smartphone_ring_ha_supported ||
+        state->status.smartphone_ring_ha_remove_only)) {
+        c300x_http_send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"unsupported_smartphone_route\"}\n");
+        return 0;
+    }
     memset(&before, 0, sizeof(before));
     (void)c300x_device_routing_read_status(&before);
+    int policy_only = before.patched && state->status.homeassistant_user_present && state->status.routes_consistent &&
+        smartphone_ring_ha >= 0 && smartphone_ring_ha != state->status.smartphone_ring_ha &&
+        (!account_label[0] || !strcmp(account_label, state->status.account_label));
+    if (policy_only) {
+        /* A forwarding preference does not change the account label or display patch. */
+        c300x_copy_string(account_label, sizeof(account_label), state->status.account_label);
+        if (!c300x_device_user_ensure_mode(&state->status, account_label, smartphone_ring_ha, error, sizeof(error))) {
+            send_error(fd, "device_user_update_failed", error);
+            return 0;
+        }
+        owner->record_write(owner->write_context, "device_user", "update_smartphone_forwarding_targets");
+        return start_status(owner, fd, state);
+    }
     if (!c300x_device_routing_apply(&state->routing, error, sizeof(error))) {
         send_error(fd, "device_routing_failed", error);
         return 0;
     }
-    if (!c300x_device_user_ensure_homeassistant(&state->status, account_label, error, sizeof(error))) {
+    if (!c300x_device_user_ensure_mode(&state->status, account_label, smartphone_ring_ha, error, sizeof(error))) {
         /* No HA user: do not leave the vendor routing patched for it. */
         if (!before.patched) {
             char ignored[C300X_DEVICE_USER_ERROR_LEN];

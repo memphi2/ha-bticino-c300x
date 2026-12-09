@@ -187,7 +187,7 @@ def test_options_and_reconfigure_texts_name_the_model_of_the_entry(monkeypatch):
     )
     assert text("en", "config", "step", "reconfigure", "title", model="C100X") == "Reconfigure BTicino C100X"
     assert text("de", "config", "step", "reconfigure_features", "data", "create_homeassistant_user", model="C100X") == (
-        "Zugang für Video und Ton auf dem C100X einrichten"
+        "Home-Assistant-Zugang für Video und Ton auf dem C100X einrichten"
     )
 
 

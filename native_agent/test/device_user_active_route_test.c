@@ -17,11 +17,22 @@ const char *c300x_device_sip_user(void) { return "c100x"; }
 int c300x_device_display_files_patchable(void) { return 0; }
 int c300x_device_display_is_qt5(void) { return 0; }
 
-static int responses;
+static int reloads;
+int c300x_device_sip_reload(void)
+{
+    reloads++;
+    return getenv("TEST_REFUSE_RELOAD") == NULL;
+}
+
+static int responses, phone_request;
 void c300x_http_send_json(int fd, int status, const char *reason, const char *body)
 {
     (void)fd; (void)reason;
-    assert(status >= 400 && strstr(body, "device_user_update_failed") != NULL);
+    if (phone_request) {
+        assert(status == 409 && strstr(body, "\"error\":\"unsupported_smartphone_route\"") != NULL);
+    } else {
+        assert(status >= 400 && strstr(body, "device_user_update_failed") != NULL);
+    }
     responses++;
 }
 
@@ -62,7 +73,8 @@ int main(int argc, char **argv)
     struct c300x_device_user_status status = {0};
     char error[128] = "";
     int ok;
-    if (strcmp(argv[2], "http") == 0) {
+    phone_request = strcmp(argv[2], "http-on") == 0;
+    if (phone_request || strcmp(argv[2], "http") == 0) {
         struct c300x_config *config = calloc(1, sizeof(*config));
         struct request *request = calloc(1, sizeof(*request));
         struct c300x_http_maintenance owner;
@@ -71,10 +83,12 @@ int main(int argc, char **argv)
         c300x_copy_string(request->method, sizeof(request->method), "POST");
         c300x_copy_string(request->path, sizeof(request->path),
             "/api/v1/maintenance/device-user/actions/ensure-homeassistant");
-        c300x_copy_string(request->body, sizeof(request->body), "{\"confirm\":\"ensure_homeassistant_user\"}");
+        c300x_copy_string(request->body, sizeof(request->body), phone_request
+            ? "{\"confirm\":\"ensure_homeassistant_user\",\"smartphone_ring_ha\":true}"
+            : "{\"confirm\":\"ensure_homeassistant_user\"}");
         c300x_http_maintenance_init(&owner, record_write, NULL);
         assert(c300x_http_device_user_route(&owner, 1234, config, request));
-        assert(responses == 1 && !c300x_http_maintenance_busy(&owner));
+        assert(responses == 1 && !reloads && !c300x_http_maintenance_busy(&owner));
         c300x_http_maintenance_close(&owner);
         free(request);
         free(config);
@@ -82,12 +96,21 @@ int main(int argc, char **argv)
     }
     if (strcmp(argv[2], "ensure") == 0) {
         ok = c300x_device_user_ensure_homeassistant(&status, "Home Assistant", error, sizeof(error));
+    } else if (strcmp(argv[2], "remove") == 0) {
+        ok = c300x_device_user_remove_smartphone_route(error, sizeof(error));
+        if (ok) assert(c300x_device_user_read_status(&status));
+    } else if (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "off") == 0 ||
+               strcmp(argv[2], "preserve") == 0) {
+        int mode = strcmp(argv[2], "preserve") == 0 ? -1 : strcmp(argv[2], "on") == 0;
+        ok = c300x_device_user_ensure_mode(&status, "Home Assistant", mode, error, sizeof(error));
     } else {
         assert(strcmp(argv[2], "status") == 0);
         ok = c300x_device_user_read_status(&status);
     }
-    printf("ok=%d supported=%d consistent=%d active_ha=%d symlink=%d error=%s status_error=%s\n",
+    printf("ok=%d supported=%d consistent=%d active_ha=%d symlink=%d error=%s status_error=%s"
+           " phone_supported=%d phone=%d effective=%d reloads=%d\n",
         ok, status.supported, status.routes_consistent, status.route_conf_homeassistant_present,
-        status.route_conf_is_symlink, error, status.error);
+        status.route_conf_is_symlink, error, status.error, status.smartphone_ring_ha_supported,
+        status.smartphone_ring_ha, c300x_device_user_smartphone_ring_ha(), reloads);
     return ok ? 0 : 1;
 }

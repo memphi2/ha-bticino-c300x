@@ -90,7 +90,8 @@ to the main Configure menu.
 | Setting | Choose |
 | --- | --- |
 | **Door station video and audio** | On. |
-| **Set up video and audio access on the C100X** | On. |
+| **Set up Home Assistant video and audio access on the C100X** | On. |
+| **Also ring Home Assistant when forwarding to the smartphone** | Off by default. To offer a ring call to HA as well as the manufacturer's app, turn it on and leave **Forwarding** on **Smartphone**. Requires a supported station route; C100X support is in test. [Details](../classe-300x/2-use.md#ring-both-destinations). |
 | **Door level** | Stock. |
 | **Fine adjustment (dB)** | `0`. |
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |

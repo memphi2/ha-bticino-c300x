@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Home Assistant dashboard on Classe 300X:** Enable Page 0 to show a live
+  Home Assistant dashboard on the monitor with the C300X Dashboard Renderer.
+  Turning it off restores your saved tile pages.
+- **Smartphone forwarding:** Optionally ring Home Assistant alongside the
+  smartphone without changing the station's forwarding mode.
+- **Media readiness:** The IPv4 firewall check evaluates the rules for the
+  ports used by video and talkback.
+
 ## v3.3.0 - 2026-12-06
 
 New:

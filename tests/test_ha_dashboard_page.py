@@ -148,18 +148,16 @@ def _saved(entry: SimpleNamespace, values: dict[str, Any]) -> dict[str, Any]:
     return _step(flow, "ha_dashboard_page", values)
 
 
-@pytest.mark.parametrize("saved", [{}, ON])
-def test_release_page_list_omits_page_zero_without_changing_saved_options(saved):
-    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved})
+def test_page_list_keeps_tile_pages_until_page_zero_is_enabled():
+    entry = _entry()
     before = dict(entry.options)
     menu = _step(_options_flow(entry), "dashboard_page_list")
-    assert "ha_dashboard_page" not in menu["menu_options"]
+    assert "ha_dashboard_page" in menu["menu_options"]
     assert "page_1" in menu["menu_options"]
     assert entry.options == before
 
 
-def test_the_page_list_starts_with_page_0_where_the_agent_plays_a_stream(monkeypatch):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
+def test_the_page_list_starts_with_page_0_where_the_agent_plays_a_stream():
     pages = ["page_1", "page_2", "energy_page", "agenda_page", "leave_home_page", "situations_page", "page_new"]
     menu = _step(_options_flow(_entry()), "dashboard_page_list")
     assert menu["menu_options"] == ["ha_dashboard_page", *pages, "display"]
@@ -245,8 +243,7 @@ def _full_entry(capabilities: Any = None, **options: Any) -> SimpleNamespace:
     })
 
 
-def test_while_page_0_is_on_the_other_pages_are_hidden_and_keep_their_settings(monkeypatch):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
+def test_while_page_0_is_on_the_other_pages_are_hidden_and_keep_their_settings():
     entry = _full_entry()
     # Saved once, every setting is in the options.
     _saved(entry, {"enabled": False, "still_url": STILL})

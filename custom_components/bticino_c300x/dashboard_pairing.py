@@ -36,6 +36,14 @@ class RendererNeedsUpdate(ValueError):
     """The installed renderer does not support station credentials."""
 
 
+class StationAgentNeedsUpdate(ValueError):
+    """The station agent cannot pair encrypted dashboard media yet."""
+
+
+class MediaDowngrade(ValueError):
+    """The renderer already pairs encrypted media and the page would drop it."""
+
+
 @dataclass(frozen=True)
 class Target:
     station: str
@@ -166,7 +174,7 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
     pair = {"touch_station": target.identity, "touch_psk": psk}
     if target.addon.addresses.get(STILL_URL_KEY, "").startswith("https://"):
         if (await agent.async_live_cameras()).get("paired_media") is not True:
-            raise ValueError("update station agent before pairing encrypted media")
+            raise StationAgentNeedsUpdate("update station agent before pairing encrypted media")
         pair["media_psk"] = media_psk(admin, target.identity, target.addon.addresses[STREAM_URL_KEY])
     proof = hmac.new(psk.encode("ascii"), b"c300x-dashboard-touch-check-v1", hashlib.sha256).hexdigest()
     async with hass.data.setdefault("bticino_c300x.renderer_touch_lock", asyncio.Lock()):
@@ -175,7 +183,7 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
         options = await _options(client, target)
         previous = _pair(options)
         if previous.get("media_psk") and "media_psk" not in pair:
-            raise ValueError("cannot downgrade paired dashboard media")
+            raise MediaDowngrade("cannot downgrade paired dashboard media")
         if previous == pair:
             try:
                 await _confirm_touch(agent, url, proof, restarted=False)

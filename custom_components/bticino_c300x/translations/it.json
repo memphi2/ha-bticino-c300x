@@ -1477,6 +1477,8 @@
       "dashboard_touch_credential": "Verifica l’ID della stazione e la chiave di manutenzione nell’integrazione. Servono un ID valido e una chiave di almeno 32 byte.",
       "dashboard_touch_assigned": "Il renderer è già assegnato a un altro monitor. Seleziona quel monitor o cancella l’indirizzo touch per la sola visualizzazione.",
       "dashboard_touch_update": "Aggiorna il renderer a una versione che supporti il tocco cifrato del monitor e salva di nuovo.",
+      "dashboard_agent_update": "L’agente della stazione non può ancora associare le immagini cifrate. Esegui l’aggiornamento dell’agente in Riparazioni e salva di nuovo.",
+      "dashboard_media_downgrade": "Il renderer mostra già immagini cifrate. Usa il suo indirizzo immagine https e salva di nuovo.",
       "dashboard_pair_failed": "Impossibile configurare il tocco. Verifica il renderer o cancella l’indirizzo touch per la sola visualizzazione.",
       "invalid_dashboard_touch_address": "Inizia con `https:` e due barre, poi l’indirizzo IPv4 numerico, una porta facoltativa e `/touch`. Non includere credenziali.",
       "ha_dashboard_address_missing": "La pagina 0 ha bisogno di un indirizzo del flusso e di un indirizzo dell'immagine fissa finché è attiva.",

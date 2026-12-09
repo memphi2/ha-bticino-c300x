@@ -513,6 +513,29 @@ def test_managed_page_saves_only_after_monitor_confirmation(supervisor, monkeypa
         assert result["errors"]["base"] == "dashboard_pair_failed"
 
 
+@pytest.mark.parametrize(("failure", "expected"), [
+    ("StationAgentNeedsUpdate", "dashboard_agent_update"),
+    ("MediaDowngrade", "dashboard_media_downgrade"),
+])
+def test_encrypted_media_refusals_say_what_to_do(supervisor, monkeypatch, failure, expected):
+    from unittest.mock import AsyncMock
+
+    from custom_components.bticino_c300x import dashboard_pairing
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    entry = _entry()
+    entry.unique_id = "c300x-001122334455"
+    entry.runtime_data.api = SimpleNamespace(async_check_dashboard_touch=AsyncMock())
+    monkeypatch.setattr(dashboard_pairing, "configure_touch", AsyncMock(side_effect=getattr(dashboard_pairing, failure)()))
+    flow, form = _open(entry)
+    result = _step(flow, "ha_dashboard_page_renderer", {**_shown(form), "enabled": True})
+    assert result["step_id"] == "ha_dashboard_page_renderer"
+    assert result["errors"] == {"base": expected}
+    assert CONF_HA_DASHBOARD_PAGE not in entry.options
+
+
 @pytest.mark.parametrize(("cause", "expected"), [
     ("assigned", "dashboard_touch_assigned"),
     ("no_key", "dashboard_touch_credential"),

@@ -1477,6 +1477,8 @@
       "dashboard_touch_credential": "Stations-ID und Wartungsschlüssel der Integration prüfen. Erforderlich sind eine gültige Stations-ID und ein Wartungsschlüssel mit mindestens 32 Byte.",
       "dashboard_touch_assigned": "Dieser Renderer gehört bereits zu einem anderen Monitor. Dessen Einstellungen öffnen oder für die reine Anzeige die Touch-Adresse leeren.",
       "dashboard_touch_update": "Den Renderer auf eine Version mit verschlüsseltem Monitor-Touch aktualisieren und erneut speichern.",
+      "dashboard_agent_update": "Der Stations-Agent kann verschlüsselte Bilder noch nicht koppeln. Das Agent-Update unter Reparaturen ausführen und erneut speichern.",
+      "dashboard_media_downgrade": "Der Renderer zeigt bereits verschlüsselte Bilder. Dessen https-Bildadresse verwenden und erneut speichern.",
       "dashboard_pair_failed": "Touch konnte nicht eingerichtet werden. Prüfe, ob der Renderer läuft, oder lösche die Touch-Adresse für die reine Anzeige.",
       "invalid_dashboard_touch_address": "Verwende `https:` und zwei Schrägstriche, dann die numerische IPv4-Adresse, optional den Port und `/touch`. Keine Zugangsdaten eingeben.",
       "ha_dashboard_address_missing": "Seite 0 braucht eine Stream-Adresse und eine Standbild-Adresse, solange sie an ist.",

@@ -174,6 +174,10 @@ class HaDashboardPageSteps:
                             errors["base"] = "dashboard_touch_assigned"
                         except pairing.RendererNeedsUpdate:
                             errors["base"] = "dashboard_touch_update"
+                        except pairing.StationAgentNeedsUpdate:
+                            errors["base"] = "dashboard_agent_update"
+                        except pairing.MediaDowngrade:
+                            errors["base"] = "dashboard_media_downgrade"
                         except Exception as err:
                             # Exception messages from Supervisor may contain submitted options.
                             _LOGGER.debug("Touch confirmation failed: %s", type(err).__name__)

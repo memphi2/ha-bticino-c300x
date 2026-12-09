@@ -1477,6 +1477,8 @@
       "dashboard_touch_credential": "Comprueba el identificador de estación y la clave de mantenimiento de la integración. Se requiere un identificador válido y una clave de al menos 32 bytes.",
       "dashboard_touch_assigned": "El renderizador ya está asignado a otro monitor. Selecciona ese monitor o borra la dirección táctil para solo visualizar.",
       "dashboard_touch_update": "Actualiza el renderizador a una versión compatible con el control táctil cifrado y vuelve a guardar.",
+      "dashboard_agent_update": "El agente de la estación aún no puede emparejar imágenes cifradas. Ejecuta la actualización del agente en Reparaciones y vuelve a guardar.",
+      "dashboard_media_downgrade": "El renderizador ya muestra imágenes cifradas. Usa su dirección de imagen https y vuelve a guardar.",
       "dashboard_pair_failed": "No se pudo configurar el control táctil. Comprueba el renderer o borra la dirección táctil para mostrar solo la imagen.",
       "invalid_dashboard_touch_address": "Empieza por `https:` y dos barras, seguidas de la dirección IPv4 numérica, un puerto opcional y `/touch`. No incluyas credenciales.",
       "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",

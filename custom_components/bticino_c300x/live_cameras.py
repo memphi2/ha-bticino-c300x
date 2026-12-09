@@ -38,22 +38,23 @@ LIVE_URL_MAX_LENGTH = 255
 _ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,63}")
 _AUTHORITY_MAX_LENGTH = 127
 _USER_MAX_LENGTH = 95
-_SCHEME = "rtsp://"
+_SCHEMES = ("rtsp://", "rtsps://")
 
 
 def live_camera_url(value: Any) -> str:
     """Return a stream address the agent takes, or raise ValueError.
 
-    ``rtsp://[name:password@]a.b.c.d[:port]/path``: the agent looks no names
-    up and refuses whatever could end a request line or a header.
+    The agent accepts RTSP or RTSPS with a numeric IPv4 address, not names,
+    and refuses whatever could end a request line or a header.
     """
 
     url = str(value or "").strip()
-    if not url.startswith(_SCHEME) or len(url) > LIVE_URL_MAX_LENGTH:
+    scheme = next((scheme for scheme in _SCHEMES if url.startswith(scheme)), None)
+    if scheme is None or len(url) > LIVE_URL_MAX_LENGTH:
         raise ValueError("invalid live camera address")
     if any(not "!" <= char <= "~" or char in '"\\' for char in url):
         raise ValueError("invalid live camera address")
-    authority, slash, _path = url[len(_SCHEME):].partition("/")
+    authority, slash, _path = url[len(scheme):].partition("/")
     if not slash or not authority or len(authority) > _AUTHORITY_MAX_LENGTH:
         raise ValueError("invalid live camera address")
     user, at, host_port = authority.rpartition("@")

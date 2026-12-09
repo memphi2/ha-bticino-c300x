@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import os
+import ssl
 import struct
 import subprocess
 from collections.abc import Iterator
@@ -31,12 +32,17 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
 def reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    binary = tmp_path_factory.mktemp("livecam-rtsp") / "c300x-livecam-rtsp-test"
-    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
+    return build_reader(tmp_path_factory.mktemp("livecam-rtsp"), request.param)
+
+
+def build_reader(directory: Path, sanitize: bool, ca: Path | None = None) -> Path:
+    binary = directory / "c300x-livecam-rtsp-test"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    override = [f'-DC300X_LIVECAM_CA_FILE="{ca}"', str(NATIVE / "src/livecam_tls.c")] if ca else []
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
          "-D_POSIX_C_SOURCE=200809L", *flags, str(NATIVE / "test/livecam_rtsp_test.c"),
-         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl", "-o", str(binary)],
+         *override, str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -80,6 +86,45 @@ def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_p
     assert "Transport: RTP/AVP/TCP;unicast;interleaved=0-1" in setup
     assert play.startswith(f"PLAY rtsp://127.0.0.1:{camera.port}/front/ RTSP/1.0\r\n")
     assert "Session: 4711\r\n" in play
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
+def tls_reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
+    directory = tmp_path_factory.mktemp("livecam-tls")
+    contexts = {}
+    trusted = []
+    for label, ip in (("matching", "127.0.0.1"), ("other_ip", "127.0.0.2"), ("untrusted", "127.0.0.1")):
+        cert, key = directory / f"{label}.pem", directory / f"{label}.key"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", f"/CN={label}", "-addext", f"subjectAltName=IP:{ip}",
+                        "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=10)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        contexts[label] = context
+        if label != "untrusted":
+            trusted.append(cert.read_bytes())
+    ca = directory / "trust.pem"
+    ca.write_bytes(b"".join(trusted))
+    return build_reader(directory, request.param, ca), contexts
+
+
+@pytest.mark.parametrize("peer", ["matching", "other_ip", "untrusted", "plaintext"])
+def test_rtsps_delivers_video_only_after_certificate_verification(tls_reader, peer: str, tmp_path: Path) -> None:
+    reader, contexts = tls_reader
+    camera = Camera(tls_context=contexts.get(peer))
+    camera.stream.append(None)
+    try:
+        url = camera.url(user="fixture:camera").replace("rtsp://", "rtsps://")
+        said, units = read(reader, url, tmp_path, seconds=5)
+        if peer == "matching":
+            assert camera.methods()[:3] == ["DESCRIBE", "SETUP", "PLAY"]
+            assert "Authorization: Basic " in camera.requests[0]
+            assert units == PICTURE
+        else:
+            assert not units and not camera.requests
+            assert said.startswith("error=tls_certificate_invalid" if peer != "plaintext" else "error=timeout")
+    finally:
+        camera.stop()
 
 
 def test_other_channels_padding_and_extensions_do_not_reach_the_picture(

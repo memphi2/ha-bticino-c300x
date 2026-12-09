@@ -58,6 +58,7 @@ LABEL = TILE_LABELS["live"]
 
 @pytest.mark.parametrize("url", [
     "rtsp://192.0.2.20/stream",
+    "rtsps://192.0.2.20/stream",
     "rtsp://192.0.2.20:8554/a/b?c=d",
     URL,
     "rtsp://user:p%40ss@192.0.2.20/",
@@ -70,7 +71,7 @@ def test_an_address_the_agent_takes_is_kept_as_typed(url):
 @pytest.mark.parametrize("url", [
     "",
     "http://192.0.2.20/stream",
-    "rtsps://192.0.2.20/stream",
+    "rtsps://camera.local/stream",
     "rtsp://camera.local/stream",
     "rtsp://[2001:db8::1]/stream",
     "rtsp://192.0.2.20",

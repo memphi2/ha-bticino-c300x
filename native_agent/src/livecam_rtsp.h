@@ -20,6 +20,7 @@ struct c300x_livecam_rtsp {
     unsigned long dropped;      /* pictures of the ended stream that were not passed on */
     unsigned short port;
     char host[16];
+    void *tls;
     char url[C300X_LIVECAM_URL_LEN + 40]; /* without the name and password */
     char auth[200];             /* the header line that carries them, or "" */
     char base[C300X_LIVECAM_URL_LEN + 40];
@@ -33,7 +34,7 @@ struct c300x_livecam_rtsp {
     void *context;
 };
 
-/* rtsp://[name:password@]a.b.c.d[:port]/path with an IPv4 address: a name
+/* RTSP or RTSPS with an IPv4 address: a name
  * would have the agent's loop wait for a name server. */
 int c300x_livecam_url_valid(const char *url);
 void c300x_livecam_rtsp_init(struct c300x_livecam_rtsp *rtsp);

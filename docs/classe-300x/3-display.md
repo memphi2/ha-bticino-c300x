@@ -152,6 +152,12 @@ enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc
 built into Home Assistant serves RTSP to Home Assistant only). On firmware
 `3.0.6` the tile stays a still picture.
 
+Use an `rtsps://` address to encrypt the camera's live video when its server
+supports TLS 1.2 and RTP over the same connection. Enter the camera's numeric
+IPv4 address and port. Its certificate must be trusted by the station and
+cover that IPv4 address. A failed TLS connection never falls back to
+`rtsp://`. This setting does not encrypt the separate still image.
+
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.
 

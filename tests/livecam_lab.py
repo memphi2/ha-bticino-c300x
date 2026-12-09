@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import socket
+import ssl
 import struct
 import threading
 from collections.abc import Callable
@@ -87,6 +88,7 @@ class Camera:
     requests: list[str] = field(default_factory=list)
     connections: int = 0
     closed: threading.Event = field(default_factory=threading.Event)
+    tls_context: ssl.SSLContext | None = None
 
     def __post_init__(self) -> None:
         self._server = socket.socket()
@@ -99,7 +101,8 @@ class Camera:
         self._thread.start()
 
     def url(self, path: str = "/front", *, user: str = "") -> str:
-        return f"rtsp://{user + '@' if user else ''}127.0.0.1:{self.port}{path}"
+        scheme = "rtsps" if self.tls_context else "rtsp"
+        return f"{scheme}://{user + '@' if user else ''}127.0.0.1:{self.port}{path}"
 
     def stop(self) -> None:
         self._stop.set()
@@ -132,6 +135,8 @@ class Camera:
     def _serve(self, client: socket.socket) -> None:
         data = b""
         try:
+            if self.tls_context:
+                client = self.tls_context.wrap_socket(client, server_side=True)
             while not self._stop.is_set():
                 while b"\r\n\r\n" not in data:
                     chunk = client.recv(4096)

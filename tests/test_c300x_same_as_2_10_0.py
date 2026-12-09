@@ -560,6 +560,7 @@ ROUTES_ADDED = frozenset({
     # and the prefix of the display page's loopback routes for it.
     "/api/v1/display/live-cameras",
     "/ui/livecam/",
+    "/ui/livecam/dashboard-still",
     "/ui/dashboard-touch",
     "/api/v1/display/dashboard-touch/check",
     # 3.3.0: the station calls one of its internal or external intercom units and ends its intercom call.

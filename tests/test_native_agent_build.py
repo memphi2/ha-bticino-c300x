@@ -169,11 +169,13 @@ def test_the_checked_runtime_functions_are_the_ones_the_agent_loads():
     sources = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "native_agent/src").glob("*.c"))
     loaded = set(re.findall(r'"((?:srtp|speex)_[a-z_]+)"', sources))
     runtime = _abi_module().RUNTIME_SYMBOLS
-    for module, prefix, library in (("https_client.c", "curl", "libcurl.so.4"),
-                                    ("touch_psk.c", "gnutls", "libgnutls.so.30")):
-        source = (ROOT / "native_agent/src" / module).read_text()
-        calls = re.sub(r"^#define LOAD.*$", "", source, flags=re.MULTILINE)
-        functions = {f"{prefix}_{name}" for name in re.findall(r"\bLOAD\((\w+)\)", calls)}
+    for modules, prefix, library in ((("https_client.c",), "curl", "libcurl.so.4"),
+                                     (("touch_psk.c", "livecam_tls.c"), "gnutls", "libgnutls.so.30")):
+        functions = set()
+        for module in modules:
+            source = (ROOT / "native_agent/src" / module).read_text()
+            calls = re.sub(r"^#define LOAD.*$", "", source, flags=re.MULTILINE)
+            functions |= {f"{prefix}_{name}" for name in re.findall(r"\bLOAD\((\w+)\)", calls)}
         assert functions == set(runtime.get(library, ()))
         loaded |= functions
     checked = {name for functions in runtime.values() for name in functions}

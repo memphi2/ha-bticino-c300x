@@ -53,6 +53,9 @@ Turning the pages off, or removing the agent, restores every original file.
 
 ## Pages
 
+To show a Home Assistant dashboard instead of the station's tile pages, use
+[Page 0](#home-assistant-dashboard-page-0).
+
 In **Configure > Display > Display pages**, the numbers show the order of
 the tile pages on the display. An unnumbered tile page is switched off or
 has no entities. Select a page to change it, or use **Add a page** to add
@@ -73,6 +76,36 @@ one of your own (up to seven).
 
 With **Favourites bar**, the bar at the bottom has one button per page; with
 more than four pages the fourth is **More**, which lists the rest.
+
+## Home Assistant Dashboard (Page 0)
+
+Page 0 shows your Home Assistant dashboard on the Classe 300X display. It
+needs the Display patch, the matching station agent, and the separate
+[C300X Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard).
+It is off until you enable it.
+
+[![Add the C300X Dashboard Renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
+
+1. In Home Assistant's app store, install **C300X Dashboard Renderer** from
+   the repository above. Home Assistant builds it locally on ARM64 or AMD64.
+2. Set **Dashboards** in the renderer's configuration to the views you want,
+   for example `/lovelace/0`. Start the renderer and check its still picture
+   with **Open Web UI**.
+3. In the integration, open **Configure > Display > Display pages >
+   Page 0: HA dashboard**. Enable **Show the HA dashboard page**, review the
+   detected addresses and save.
+4. On the station, tap **Home Assistant**. The still picture appears first,
+   then the live dashboard. Swipe sideways to change views if you configured
+   more than one. Turn off Page 0 to return to your saved tile pages.
+
+For touch, use the Supervisor-managed renderer at **800 × 480**. The
+integration configures encrypted touch when you save Page 0. With the matching
+agent and media-capable renderer, the detected addresses start with `rtsps://`
+for live video and `https://` for the still. Save them together: no keys to
+enter, and the touch key cannot open the video. The unpaired view-only setup
+with `rtsp://` and `http://` is not encrypted. Keep the
+renderer ports on your trusted LAN and do not forward them to the Internet.
+See the renderer's [setup and troubleshooting guide](https://github.com/memphi2/ha-c300x-dashboard/blob/main/DOCS.md).
 
 ## Tiles
 
@@ -121,6 +154,12 @@ a camera that asks for Digest login shows as not reachable. For such a camera,
 enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc
 built into Home Assistant serves RTSP to Home Assistant only). On firmware
 `3.0.6` the tile stays a still picture.
+
+Use an `rtsps://` address to encrypt the camera's live video when its server
+supports TLS 1.2 and RTP over the same connection. Enter the camera's numeric
+IPv4 address and port. Its certificate must be trusted by the station and
+cover that IPv4 address. A failed TLS connection never falls back to
+`rtsp://`. This setting does not encrypt the separate still image.
 
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.

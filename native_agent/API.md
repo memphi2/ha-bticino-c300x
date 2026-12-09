@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.3.0`
+- Current agent version: `3.4.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -521,85 +521,17 @@ secrets, webhook URLs, or raw file contents.
 Check scope:
 
 - `capabilities`: verifies the running agent can report contract metadata.
-- `firewall`: decides per address family whether the media ports are open now
-  and stay open after the next boot. It reads the configured boot script
-  (`/etc/network/if-pre-up.d/iptables`, `iptables6`) and the kernel's
-  `filter`, `raw` and `mangle` tables (the query `iptables -S` makes; it
-  does not run iptables or ip6tables and adds, removes or changes no rule).
-  As with `iptables -S`, the kernel registers an empty table (all policies
-  `ACCEPT`) on this first query if nothing has used iptables since boot;
-  that lets the same traffic through.
-
-  | Boot script | Kernel filter table | Media ports |
-  | --- | --- | --- |
-  | carries the managed block, nothing ahead of its rules stops the ports | any | open |
-  | carries the managed block, a `DROP` or `REJECT` ahead of its rules may match the ports, or the block lacks a port's rule | any | missing |
-  | carries the managed block, with a line the check cannot classify | any | unknown |
-  | runs any command, without the block | any | missing |
-  | none, or runs no command | `off` | open |
-  | none, or runs no command | `on` | missing |
-  | none, or runs no command | `unknown` | unknown |
-  | unreadable, or larger than 48 KiB | any | unknown |
-
-  A shell script cannot be judged reliably from its text (sourced files,
-  variables, functions, quoting), so a script counts as filtering (`on`)
-  unless it provably runs no command: no NUL byte, at most a `#!/bin/sh` or
-  `#!/bin/bash` first line, and otherwise only blank and comment lines (a
-  `\r` is no blank: the shell reads it as part of a command). It
-  runs again at the next boot, so the kernel's current table does not count
-  then. A script that lets everything in still reads `missing`; applying the
-  Firewall switch then only appends `ACCEPT` rules. Without a script, a kernel
-  table that still filters reads `missing` although nothing restores it at
-  the next boot.
-
-  The managed block appends its IPv4 rules to `INPUT` and inserts its IPv6
-  rules at the top, each only when `iptables -C` finds no rule like it. So
-  every `INPUT` rule before the block counts, and after the block an inserted
-  rule. The block must hold the rule for the API port and, with video on, the
-  RTSP and talkback ports, and exactly the line sequence the agent writes,
-  each `-C` guard with the rule it wraps; a block written for other ports or
-  without video reads `missing`.
-  This is no shell parser. Every line outside the block must be blank, a
-  comment, a top-level assignment, a `for`/`do`/`done` line in valid loop
-  syntax (a `do` where one is due, no empty loop body) or an `iptables`/`ip6tables`
-  command of plain words with known options (no quotes, `;`, `#` inside a
-  word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
-  `-t` other than `filter`). A word that starts with `#` starts a comment
-  that runs to the end of the line. The lock options `-w`/`--wait` (with an
-  optional number) and `-W`/`--wait-interval` (with a number) are allowed
-  and change no rule; any other value after them reads `unknown`. Assigned and loop variable names must contain a
-  lowercase letter or be one the stock 3.0.6 script sets (so never `PATH` or
-  `IFS`); `$name` only for such a variable and only as an option value. Any other line, a loop variable used after or set
-  inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to
-  another chain or `RETURN`, an `OUTPUT` policy other than `ACCEPT` or an
-  `OUTPUT` rule with a target other than `ACCEPT` or `LOG` (the replies leave
-  through `OUTPUT`) makes the check `unknown`. A `DROP` or `REJECT` rule
-  counts as harmless only when a match provably leaves the API, RTSP and
-  talkback ports out: an ICMP or IGMP protocol, destination ports (also
-  through a `for` loop variable) that are all other ports, written without a
-  leading zero, or the state `INVALID` alone, written in full, none of them
-  negated with `!` (dropping `ESTABLISHED` or `RELATED` cuts a connection
-  after its first packet). Interface, address,
-  source-port and TCP-flag matches do not count. All four stock scripts
-  (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read `open` with the block appended.
-  Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,
-  are outside this check.
-
-  The kernel reads `on` when the filter table's `INPUT` chain has a `DROP`
-  policy or a rule that drops, rejects, logs or jumps to another chain. It
-  reads `off` when that chain (if the filter table exists) has policy
-  `ACCEPT` and only `ACCEPT`, `RETURN` and target-less (counting) rules,
-  and so do filter `OUTPUT` (the replies leave there), raw `PREROUTING` and
-  `OUTPUT`, and mangle `PREROUTING`, `INPUT`, `OUTPUT` and `POSTROUTING`; a
-  missing raw or mangle table counts as accepting. Any other policy or rule
-  in those chains (also a `MARK` in mangle), or a table that cannot be
-  read, reads `unknown`. The `nat` table is not read.
-  `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
-  `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`.
-  The boot scripts are read with video on or off: `ipv4_script_filter` is
-  always reported, `ipv6_script_filter` is `not_checked` only with IPv6 off
-  in the config. The kernel is read only with video on: `ipv4_filter` is
-  `not_checked` with video off, `ipv6_filter` with video off or IPv6 off.
+- `firewall`: checks the active IPv4 kernel rules for the configured API
+  and RTSP TCP ports and the talkback UDP port. The per-port results
+  (`api_tcp_ok`, `rtsp_tcp_ok`, `talkback_udp_ok`) are true, false or null.
+  INPUT rules are evaluated in order. Unsupported matches or chains with
+  an uncertain outcome do not count as a confirmed block or an open port.
+  The check also considers filter OUTPUT and the raw and mangle tables;
+  it does not send packets, change rules or predict reachability after reboot.
+  HA lists confirmed blocks in the media readiness sensor's
+  `firewall_blocked_ports` attribute. An inconclusive check stays diagnostic.
+  Boot-script state is reported separately for maintenance. The optional
+  IPv6 assessment still considers the boot script and kernel filter state.
   Reasons:
   - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
     the IPv6 firewall is enabled in the config.
@@ -612,15 +544,15 @@ Check scope:
     the rule has to be removed or narrowed. For IPv6 this reads
     `media_ports_open_ipv6_optional_missing`.
   - `ipv4_media_ports_unknown` (`ok: null`): the IPv4 ports are unknown. Not
-    a finding; the top-level `ok` is `false` until the check passes.
+    a diagnostic finding of blocked traffic; this alone does not fail the self-test.
   - `media_ports_open_ipv6_optional_missing` /
     `media_ports_open_ipv6_optional_unknown` (`ok: true`): IPv4 is open; the
     optional IPv6 ports are missing or unknown.
 - `rtsp`: reads in-process video bridge state. It does not activate media and
   does not open a client connection.
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
-  readiness. It does not send RTP packets. It follows the IPv4 `firewall`
-  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
+  readiness for the UDP port independently of RTSP. It does not send RTP
+  packets. Reasons: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
   `talkback_rtp_blocked_before_block` (`ok: false`, with
   `ipv4_media_ports_blocked_before_block`) or `talkback_rtp_firewall_unknown`
   (`ok: null`).
@@ -1408,14 +1340,25 @@ the view's end until the next start.
 `{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
 names a camera or gives a known one a new address; an empty `url` forgets it.
 The reply is the status above. `id` is 1 to 63 characters of `A-Z a-z 0-9 _ .
--`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255
+-`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path` or the same address
+with the `rtsps://` scheme, at most 255
 characters, with an IPv4 address (the agent looks no names up, which could
-hold its loop), port 554 unless given, and no blank, quote, backslash or
-control character. A name and password are sent as a Basic header and never
+hold its loop), port 554 for RTSP or 322 for RTSPS unless given, and no blank,
+quote, backslash or control character. RTSPS requires TLS 1.2 and a
+certificate trusted by the station with the matching IPv4 address. It
+encrypts both RTSP and interleaved RTP, with no plaintext fallback. A name
+and password are sent as a Basic header and never
 in a request line; Digest is not spoken. At most `max_cameras` are kept, in
 memory only: after an agent start `cameras` is empty and Home Assistant names
 them again. A new address for the camera that is shown ends its view as
 `stopped`.
+
+For the paired Page 0 renderer, the status reports `paired_media: true`.
+Register `id: "ha_dashboard"` with the RTSPS URL and a `media_still` HTTPS
+URL on the same numeric host, with an explicit mapped port and path `/still`.
+This requires API bearer authentication. Both connections use the station's
+media-only TLS 1.2 PSK. No key is sent in this request, and there is no
+plaintext retry. Camera tiles without this field retain certificate verification.
 
 `POST /api/v1/display/live-cameras/actions/stop` ends the view at once and
 returns the status.
@@ -2795,6 +2738,9 @@ Returns non-sensitive Flexisip device-user and routing status. Important fields:
 - `accounts_homeassistant_present`
 - `route_int_homeassistant_present`
 - `route_ext_homeassistant_present`
+- `smartphone_ring_ha_supported`: the station has a recognized local
+  smartphone route with separate TLS forwarding for its phone aliases.
+- `smartphone_ring_ha`: that route includes the managed local HA recipient.
 - `route_conf_homeassistant_present`
 - `route_conf_is_symlink`
 - `writable_files_present`
@@ -2811,8 +2757,9 @@ Otherwise the status reports `supported: false` and `routes_consistent: false`,
 with `error` `foreign_active_route` for a regular active-route file (another
 tool replaced the link) and `unsupported_active_route` for an unrecognized link
 or a route that cannot be read; ensure refuses with the same `detail`. Internal readiness
-requires the HA destination in the active route; external forwarding deliberately
-excludes it.
+requires the HA destination in the active route. The external route is
+phone-only unless the local HA recipient was explicitly enabled. The
+forwarding mode reported by the station remains `smartphone` in both cases.
 
 ### `POST /api/v1/maintenance/device-user/actions/ensure-homeassistant`
 
@@ -2831,6 +2778,18 @@ Request fields:
 ```
 
 `account_label` is optional.
+
+Optional boolean `smartphone_ring_ha`: `true` adds the dedicated local SIP
+account to the existing external route's `alluser` destinations; `false`
+removes the managed addition. Omit it to preserve the choice during repair.
+It does not change the selected forwarding mode, send the routes file to
+the cloud, or edit the phone alias's upstream destination. An unrecognized
+phone route cannot be opted in (`409 unsupported_smartphone_route`).
+Restore and removal also remove the managed addition. Updating an active
+external route requests a registrar reread, not a restart or cache flush.
+After opt-out, the stock registrar may still fork an INVITE to its cached
+local destination until that record expires. Its presence in the cache
+does not authorize the agent to accept calls in Smartphone mode.
 
 Unrecognized active routing is rejected before modifying routing binaries or SIP
 files. Applying the binary patch requires a complete known firmware hash, not
@@ -3740,6 +3699,7 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
 | `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
+| `GET` | `/ui/livecam/dashboard-still` | Loopback only. Fetches the registered Page 0 image over authenticated HTTPS; one request at a time, five seconds, up to 2 MiB. No destination parameter. |
 | `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. Page 0 binds `X-C300X-Touch-View` here and repeats it on keepalive and stop. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |

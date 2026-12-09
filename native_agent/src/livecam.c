@@ -140,9 +140,10 @@ int c300x_livecam_start(struct c300x_livecam *livecam, const char *id, int alpha
     /* What the first picture is told from, and nothing old shows before it. */
     c300x_livecam_video_blank();
     *error = "player_failed";
+    int paired = !strcmp(id,"ha_dashboard") && livecam->media.still_port;
     if (!c300x_livecam_player_start(&livecam->player)
-        || !c300x_livecam_rtsp_open(&livecam->rtsp, livecam->cameras[slot].url, c300x_livecam_player_unit,
-            &livecam->player)) {
+        || !c300x_livecam_rtsp_open_pair(&livecam->rtsp, livecam->cameras[slot].url, c300x_livecam_player_unit,
+            &livecam->player,paired ? livecam->media.id : NULL,paired ? livecam->media.key : NULL)) {
         *error = c300x_livecam_player_running(&livecam->player) ? livecam->rtsp.error : *error;
         c300x_livecam_stop(livecam, "");
         return 0;

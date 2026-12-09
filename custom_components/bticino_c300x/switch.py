@@ -42,7 +42,6 @@ from .const import (
     SIGNAL_QML_PATCH_CHANGED,
     SIGNAL_SETTING_STATE,
 )
-from .device_user import homeassistant_account_label
 from .display_activation import display_activation_confirmed, display_unsupported
 from .entity import (
     C300XEntity,
@@ -59,6 +58,12 @@ from .qml_patch import (
     async_restore_qml_patch_and_confirm,
 )
 from .setup_reads import AUTH_CONFIG, RINGER_STATUS, async_setup_read
+from .smartphone_ring_ha import (
+    async_ensure_entry_user,
+    reported_ring_route,
+    ring_route_mismatch,
+    store_device_user_status,
+)
 from .switch_display import C300XTouchToneSwitch
 from .switch_save_images import async_add_save_images_switches
 from .switch_wifi import C300XWifiPowerSaveSwitch
@@ -137,6 +142,7 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
             return None
         return (
             self._status.get("homeassistant_user_present") is True
+            and not ring_route_mismatch(self._entry, self._status)
             and self._status.get("routes_consistent") is True
             and self._status.get("device_routing_applied") is True
             and (
@@ -155,6 +161,8 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
 
         keys = (
             "homeassistant_user_present",
+            "smartphone_ring_ha",
+            "smartphone_ring_ha_supported",
             "routes_consistent",
             "media_identity_available",
             "device_routing_state",
@@ -170,9 +178,7 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
         """Apply the complete Home Assistant media-user setup."""
 
         try:
-            status = await self._entry.runtime_data.api.async_ensure_homeassistant_user(
-                account_label=homeassistant_account_label(self.hass)
-            )
+            status = await async_ensure_entry_user(self.hass, self._entry)
         except C300XAgentApiUnsupportedError as err:
             raise HomeAssistantError(
                 "The installed C300X device agent does not support device-user setup"
@@ -186,6 +192,7 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Restore the routing/QML parts of the Home Assistant media-user setup."""
 
+        previous = reported_ring_route(self._status)
         try:
             status = await self._entry.runtime_data.api.async_restore_homeassistant_media_user_setup()
         except C300XAgentApiUnsupportedError as err:
@@ -195,6 +202,9 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
         except C300XAgentApiError as err:
             raise HomeAssistantError("C300X Home Assistant media user restore failed") from err
         await self._store_status(status)
+        actual = reported_ring_route(status)
+        if actual is True or (previous is True and actual is None):
+            raise HomeAssistantError("The station did not confirm removal of the Smartphone ring route")
 
     async def async_update(self) -> None:
         """Refresh setup state through the agent read-only endpoint."""
@@ -221,8 +231,11 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
     ) -> None:
         self._status = status
         self._attr_available = True
-        self._entry.runtime_data.device_user_status = status
         hass = getattr(self, "hass", None)
+        if hass is not None:
+            store_device_user_status(hass, self._entry, status)
+        else:
+            self._entry.runtime_data.device_user_status = status
         if hass is None or not follow_up:
             return
         from .repair_issues import async_sync_entry_repair_issues

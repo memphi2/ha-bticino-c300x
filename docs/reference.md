@@ -55,7 +55,8 @@ video to be on; the station determines which quality settings are available.
 | Area | Fields (default) | Writes to the station |
 | --- | --- | --- |
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address in use changes (with the field empty: Home Assistant's internal URL): the agent restarts once no call runs. |
-| Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
+| Video and audio > Live video and sound | Door station video and audio (on); Set up Home Assistant video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
+| Video and audio > Live video and sound | **Also ring Home Assistant when forwarding to the smartphone** (off by default; needs HA media access). | On a supported smartphone route, adds HA as a local ring recipient. Does not select a different forwarding mode. [Setup and use](classe-300x/2-use.md#ring-both-destinations). |
 | Video and audio > Audio codec (C300X 1.7.x and 2.0.2) | Audio codec (station restart): Speex or PCMU, read from the station when the area opens. | Yes; a changed codec restarts the station. |
 | Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) | **Live view** (High): the station camera; on `1.7.19` and `2.0.2` also the outdoor units' **Camera**. **Doorbell calls** (High, `1.7.19` and `2.0.2` only): the live picture of a ring call and its visitor image. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
 | Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) | Picture size, bit rate and frame rate for the views set to High under **Video resolution**. | Yes; a changed setting restarts the station. |
@@ -210,7 +211,7 @@ Station entities:
 | Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
-| Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
+| Forwarding | select | Smartphone, Home Assistant, Blocked. Ringing HA alongside the manufacturer's app is an optional setting under Smartphone, not a fourth mode. | In test |
 | Ringer volume | number | `0` to `10`. | After the display activation |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |

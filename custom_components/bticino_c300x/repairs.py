@@ -78,7 +78,6 @@ from .device_ssh_login import (
     SSH_UNREACHABLE,
     SSH_USER_NOT_ROOT,
 )
-from .device_user import homeassistant_account_label
 from .display_activation import display_is_qt5, display_unsupported
 from .display_support import setup_is_c100x
 from .entry_config import entry_config_value
@@ -106,6 +105,7 @@ from .repair_issues import (
 )
 from .repair_work import OTHER_FLOW_FINISHED, RepairStepWork, async_run_repair_step
 from .schema_compat import vol
+from .smartphone_ring_ha import async_ensure_entry_user
 from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 _LOGGER = logging.getLogger(__name__)
@@ -272,9 +272,7 @@ async def _async_repair_media_setup(hass: HomeAssistant, entry: Any) -> list[str
         await entry.runtime_data.api.async_apply_firewall()
         repaired.append("firewall")
     if failed_checks & {"homeassistant_user", "device_routing"}:
-        status = await entry.runtime_data.api.async_ensure_homeassistant_user(
-            account_label=homeassistant_account_label(hass)
-        )
+        status = await async_ensure_entry_user(hass, entry)
         entry.runtime_data.device_user_status = status
         repaired.append("homeassistant_user")
     if repaired:

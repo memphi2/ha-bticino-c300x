@@ -55,6 +55,14 @@ const char *c300x_input_filter_name(enum c300x_input_filter filter)
     return filter == C300X_INPUT_FILTER_OFF ? "off" : filter == C300X_INPUT_FILTER_ON ? "on" : "unknown";
 }
 
+enum c300x_input_filter c300x_firewall_live_media(struct c300x_media_ports *ports)
+{
+    enum c300x_input_filter state = c300x_firewall_live_input(AF_INET);
+    ports->api_ok = ports->rtsp_ok = ports->udp_ok = state == C300X_INPUT_FILTER_UNKNOWN ? -1 :
+        state == C300X_INPUT_FILTER_OFF ? 1 : 0;
+    return state;
+}
+
 int main(int argc, char **argv)
 {
     struct c300x_config config;

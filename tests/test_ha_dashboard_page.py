@@ -148,18 +148,16 @@ def _saved(entry: SimpleNamespace, values: dict[str, Any]) -> dict[str, Any]:
     return _step(flow, "ha_dashboard_page", values)
 
 
-@pytest.mark.parametrize("saved", [{}, ON])
-def test_release_page_list_omits_page_zero_without_changing_saved_options(saved):
-    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved})
+def test_page_list_keeps_tile_pages_until_page_zero_is_enabled():
+    entry = _entry()
     before = dict(entry.options)
     menu = _step(_options_flow(entry), "dashboard_page_list")
-    assert "ha_dashboard_page" not in menu["menu_options"]
+    assert "ha_dashboard_page" in menu["menu_options"]
     assert "page_1" in menu["menu_options"]
     assert entry.options == before
 
 
-def test_the_page_list_starts_with_page_0_where_the_agent_plays_a_stream(monkeypatch):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
+def test_the_page_list_starts_with_page_0_where_the_agent_plays_a_stream():
     pages = ["page_1", "page_2", "energy_page", "agenda_page", "leave_home_page", "situations_page", "page_new"]
     menu = _step(_options_flow(_entry()), "dashboard_page_list")
     assert menu["menu_options"] == ["ha_dashboard_page", *pages, "display"]
@@ -245,8 +243,7 @@ def _full_entry(capabilities: Any = None, **options: Any) -> SimpleNamespace:
     })
 
 
-def test_while_page_0_is_on_the_other_pages_are_hidden_and_keep_their_settings(monkeypatch):
-    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_display_menu.PAGE_ZERO_IN_OPTIONS", True)
+def test_while_page_0_is_on_the_other_pages_are_hidden_and_keep_their_settings():
     entry = _full_entry()
     # Saved once, every setting is in the options.
     _saved(entry, {"enabled": False, "still_url": STILL})
@@ -355,6 +352,20 @@ def test_the_stream_is_named_to_the_agent_before_the_camera_tiles():
     # Switched off, the agent no longer knows it.
     entry.options[CONF_HA_DASHBOARD_PAGE] = {**ON, "enabled": False}
     assert configured_live_cameras(entry) == {"camera.door": "rtsp://192.0.2.40/door"}
+
+
+def test_paired_page_registers_both_addresses_but_qml_gets_only_the_local_picture():
+    from unittest.mock import AsyncMock
+
+    stream, still = "rtsps://192.0.2.31:9564/dash", "https://192.0.2.31:9567/still"
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "stream_url": stream, "still_url": still, "touch_url": TOUCH}})
+    entry.runtime_data.api = agent = AsyncMock()
+    agent.async_live_cameras.return_value = {"ok": True, "cameras": [], "paired_media": True}
+    asyncio.run(async_sync_live_cameras(None, entry))
+    agent.async_set_live_camera.assert_awaited_once_with(HA_DASHBOARD_CAMERA, stream, media_still=still)
+    pages, payload = _payload(entry)
+    assert pages[0]["stream"]["still"] == "http://127.0.0.1:8090/ui/livecam/dashboard-still"
+    assert stream not in payload and still not in payload
 
 
 def test_camera_tiles_and_page_0_share_the_agents_places():

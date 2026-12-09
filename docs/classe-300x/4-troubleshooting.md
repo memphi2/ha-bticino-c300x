@@ -15,10 +15,15 @@ names the part after the station name.
 
 | State | Meaning | Do this |
 | --- | --- | --- |
-| Ready | Everything needed for video and calls works. | Use the card. |
+| Ready | No media problem was detected. | Use the card. |
 | Warning | Works, but something is not confirmed. | Read the `warnings` attribute. A forwarding warning only means ring calls go to the phone. |
 | Blocked | Something needed is missing. | Open **Settings > Repairs** and run the fix. |
 | Unavailable | Home Assistant cannot reach the agent. | Check that the station is on and its address is right ([address changed](#the-station-has-a-new-address)). |
+
+For a firewall failure, open the sensor attributes: `firewall_blocked_ports`
+lists the protocol and port, for example `UDP 40004` for talkback. An
+unreadable rule is not proof of a blocked port. The check does not place
+a call or test the network between Home Assistant and the station.
 
 The `failed_checks` attribute names what is missing:
 
@@ -61,9 +66,19 @@ readiness again.
 
 The card shows **Answer** only for a real ring call.
 
-1. Set **Forwarding** to **Home Assistant**.
+1. For HA-only answering, set **Forwarding** to **Home Assistant**.
+   To keep the manufacturer's app as well, use **Smartphone** and the
+   [extra HA recipient](2-use.md#ring-both-destinations). Smartphone alone
+   does not send an answerable call to HA.
 2. Ring again after changing it.
 3. Media readiness shows no `homeassistant_user` or `device_routing` failure.
+
+If Smartphone forwarding works but the card does not offer **Answer**,
+check that HA media access is enabled and the station's routing is supported.
+Saving the preference is not proof that the route was applied. Do not edit
+the station's routing files by hand. Turning the option off disarms HA's
+Smartphone-mode receiver; a previously registered SIP contact can still
+appear in the station's cache. Test a new ring, not an already open call.
 
 If Repairs shows **Call routing was replaced by another tool** (media
 readiness: `active_route`, diagnostics: `foreign_active_route`), another tool,

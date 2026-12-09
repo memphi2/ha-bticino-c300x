@@ -43,6 +43,7 @@ from .const import (
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_ROTATE_SHARED_SECRET,
+    CONF_SMARTPHONE_RING_HA,
     CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_WEBRTC_ICE_POLICY,
@@ -75,6 +76,7 @@ def setup_features_schema(
     default_video_enabled: bool,
     *,
     default_create_homeassistant_user: bool = CREATE_HOMEASSISTANT_USER_DEFAULT,
+    default_smartphone_ring_ha: bool = False,
     default_door_audio_level_db: int = DEFAULT_DOOR_AUDIO_LEVEL_DB,
     default_audio_fine_gain_db: int = DEFAULT_AUDIO_FINE_GAIN_DB,
     default_native_two_way_audio: bool = False,
@@ -84,6 +86,7 @@ def setup_features_schema(
     return _media_feature_schema(
         default_video_enabled=default_video_enabled,
         default_create_homeassistant_user=default_create_homeassistant_user,
+        default_smartphone_ring_ha=default_smartphone_ring_ha,
         default_door_audio_level_db=default_door_audio_level_db,
         default_audio_fine_gain_db=default_audio_fine_gain_db,
         default_native_two_way_audio=default_native_two_way_audio,
@@ -199,6 +202,7 @@ def reconfigure_features_schema(
     default_video_enabled: bool,
     *,
     default_create_homeassistant_user: bool = CREATE_HOMEASSISTANT_USER_DEFAULT,
+    default_smartphone_ring_ha: bool | None = False,
     default_door_audio_level_db: int = DEFAULT_DOOR_AUDIO_LEVEL_DB,
     default_audio_fine_gain_db: int = DEFAULT_AUDIO_FINE_GAIN_DB,
     default_webrtc_ice_policy: str = DEFAULT_WEBRTC_ICE_POLICY,
@@ -209,6 +213,7 @@ def reconfigure_features_schema(
     return _media_feature_schema(
         default_video_enabled=default_video_enabled,
         default_create_homeassistant_user=default_create_homeassistant_user,
+        default_smartphone_ring_ha=default_smartphone_ring_ha,
         default_door_audio_level_db=default_door_audio_level_db,
         default_audio_fine_gain_db=default_audio_fine_gain_db,
         default_webrtc_ice_policy=default_webrtc_ice_policy,
@@ -351,6 +356,7 @@ def _media_feature_schema(
     *,
     default_video_enabled: bool,
     default_create_homeassistant_user: bool,
+    default_smartphone_ring_ha: bool | None,
     default_door_audio_level_db: int,
     default_audio_fine_gain_db: int,
     default_webrtc_ice_policy: str = DEFAULT_WEBRTC_ICE_POLICY,
@@ -370,6 +376,8 @@ def _media_feature_schema(
                 default=default_create_homeassistant_user,
             )
         ] = bool
+        if default_create_homeassistant_user and default_smartphone_ring_ha is not None:
+            fields[vol.Optional(CONF_SMARTPHONE_RING_HA, default=default_smartphone_ring_ha)] = bool
         fields[
             vol.Optional(
                 CONF_DOOR_AUDIO_LEVEL_DB,

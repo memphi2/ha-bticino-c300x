@@ -14,7 +14,7 @@ Everything here is **in test** in
 | Feature | Classe 100X | How to use it |
 | --- | --- | --- |
 | Card, live video, Ring Call, Home Call, talking | Yes | As on the Classe 300X: [card and calls](../classe-300x/2-use.md#doorbell-card) |
-| Forwarding select | Yes | [Forwarding](../classe-300x/2-use.md#video-ring-calls-and-home-calls) |
+| Forwarding select | Yes | [Forwarding](../classe-300x/2-use.md#video-ring-calls-and-home-calls). To keep the manufacturer's app and also ring HA on a supported route, use the separate [smartphone option](../classe-300x/2-use.md#ring-both-destinations); it is off by default. |
 | Outdoor units as devices (Doorbell ring event, Door event, Call sensor, door button, Camera, door contact); Station ring, Stair light event, Station call state | Yes | [Outdoor units](../classe-300x/2-use.md#station-and-outdoor-units) |
 | Intercom calls: Intercom call event, **Call** on an intercom, General call and Pager call buttons, Hang up intercom call button | In test | [Intercom calls](../classe-300x/2-use.md#station-and-outdoor-units) |
 | Configured cameras and intercoms as devices | When independently addressable | Find them below the indoor station in the integration's **Devices** list. A listing does not add a stream; an internal or external intercom has a **Call** button. [Devices and functions](../reference.md#which-functions-appear) |

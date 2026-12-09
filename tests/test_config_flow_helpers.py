@@ -107,6 +107,7 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_AUDIO_FINE_GAIN_DB,
     CONF_ROTATE_SHARED_SECRET,
     CONF_SHARED_SECRET,
+    CONF_SMARTPHONE_RING_HA,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
@@ -2182,6 +2183,7 @@ def test_options_features_schema_never_contains_dashboard_fields() -> None:
     expected = [
         CONF_VIDEO_ENABLED,
         CONF_CREATE_HOMEASSISTANT_USER,
+        CONF_SMARTPHONE_RING_HA,
         CONF_DOOR_AUDIO_LEVEL_DB,
         CONF_AUDIO_FINE_GAIN_DB,
     ]

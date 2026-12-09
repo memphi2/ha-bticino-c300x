@@ -73,7 +73,8 @@
         "description": "Selecciona las funciones multimedia de Home Assistant que ofrece esta instalación del {model}.",
         "data": {
           "video_enabled": "Vídeo y audio del videoportero",
-          "create_homeassistant_user": "Configurar el acceso de vídeo y audio en el {model}",
+          "create_homeassistant_user": "Configurar el acceso de Home Assistant al vídeo y al audio del {model}",
+          "smartphone_ring_ha": "Hacer que Home Assistant también suene al desviar la llamada al móvil",
           "door_audio_level_db": "Nivel del videoportero",
           "audio_fine_gain_db": "Ajuste fino (dB)",
           "webrtc_ice_policy": "Rutas de conexión para la imagen en directo",
@@ -81,7 +82,8 @@
         },
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
-          "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
+          "create_homeassistant_user": "Home Assistant necesita una cuenta propia en el {model} para acceder al vídeo y al audio. La integración puede configurarla aquí o desde Reparaciones.",
+          "smartphone_ring_ha": "En el modo Smartphone, la aplicación sigue recibiendo las llamadas del portero. Activa esta opción para que Home Assistant también las reciba. El modo de desvío no cambia.",
           "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
@@ -186,7 +188,8 @@
         "description": "Actualiza los ajustes multimedia y del usuario multimedia de Home Assistant.",
         "data": {
           "video_enabled": "Vídeo y audio del videoportero",
-          "create_homeassistant_user": "Configurar el acceso de vídeo y audio en el {model}",
+          "create_homeassistant_user": "Configurar el acceso de Home Assistant al vídeo y al audio del {model}",
+          "smartphone_ring_ha": "Hacer que Home Assistant también suene al desviar la llamada al móvil",
           "door_audio_level_db": "Nivel del videoportero",
           "audio_fine_gain_db": "Ajuste fino (dB)",
           "webrtc_ice_policy": "Rutas de conexión para la imagen en directo",
@@ -194,7 +197,8 @@
         },
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
-          "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
+          "create_homeassistant_user": "Home Assistant necesita una cuenta propia en el {model} para acceder al vídeo y al audio. La integración puede configurarla aquí o desde Reparaciones.",
+          "smartphone_ring_ha": "En el modo Smartphone, la aplicación sigue recibiendo las llamadas del portero. Activa esta opción para que Home Assistant también las reciba. El modo de desvío no cambia.",
           "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
@@ -817,6 +821,7 @@
       "invalid_dashboard_pages": "Las páginas de pantalla guardadas no son válidas; vuelve a configurar las páginas.",
       "dashboard_page_name_missing": "Una página con entidades necesita un nombre; la pantalla lo muestra como título de la página.",
       "invalid_snapshot_option": "Introduce números enteros: 1-300 segundos, 1-365 días, ancho 64-800 y alto 64-480. La imagen se lee de la pantalla de 800×480.",
+      "smartphone_ring_ha_unsupported": "Esta estación no permite que Home Assistant también suene en el modo Smartphone.",
       "invalid_auth": "El {model} ha rechazado la clave de acceso. Introduce la clave actual.",
       "wrong_device": "Esta dirección pertenece a otro {model}. El dispositivo existente no se ha cambiado.",
       "invalid_maintenance_auth": "El {model} ha rechazado la clave de mantenimiento. Introduce la clave de mantenimiento actual.",
@@ -866,7 +871,8 @@
         "description": "Imagen y sonido del videoportero en Home Assistant.",
         "data": {
           "video_enabled": "Vídeo y audio del videoportero",
-          "create_homeassistant_user": "Configurar el acceso de vídeo y audio en el {model}",
+          "create_homeassistant_user": "Configurar el acceso de Home Assistant al vídeo y al audio del {model}",
+          "smartphone_ring_ha": "Hacer que Home Assistant también suene al desviar la llamada al móvil",
           "door_audio_level_db": "Nivel del videoportero",
           "audio_fine_gain_db": "Ajuste fino (dB)",
           "webrtc_ice_policy": "Rutas de conexión para la imagen en directo",
@@ -874,7 +880,8 @@
         },
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
-          "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
+          "create_homeassistant_user": "Home Assistant necesita una cuenta propia en el {model} para acceder al vídeo y al audio. La integración puede configurarla aquí o desde Reparaciones.",
+          "smartphone_ring_ha": "En el modo Smartphone, la aplicación sigue recibiendo las llamadas del portero. Activa esta opción para que Home Assistant también las reciba. El modo de desvío no cambia.",
           "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
@@ -1470,6 +1477,8 @@
       "dashboard_touch_credential": "Comprueba el identificador de estación y la clave de mantenimiento de la integración. Se requiere un identificador válido y una clave de al menos 32 bytes.",
       "dashboard_touch_assigned": "El renderizador ya está asignado a otro monitor. Selecciona ese monitor o borra la dirección táctil para solo visualizar.",
       "dashboard_touch_update": "Actualiza el renderizador a una versión compatible con el control táctil cifrado y vuelve a guardar.",
+      "dashboard_agent_update": "El agente de la estación aún no puede emparejar imágenes cifradas. Ejecuta la actualización del agente en Reparaciones y vuelve a guardar.",
+      "dashboard_media_downgrade": "El renderizador ya muestra imágenes cifradas. Usa su dirección de imagen https y vuelve a guardar.",
       "dashboard_pair_failed": "No se pudo configurar el control táctil. Comprueba el renderer o borra la dirección táctil para mostrar solo la imagen.",
       "invalid_dashboard_touch_address": "Empieza por `https:` y dos barras, seguidas de la dirección IPv4 numérica, un puerto opcional y `/touch`. No incluyas credenciales.",
       "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",
@@ -1480,6 +1489,7 @@
       "dashboard_page_name_missing": "Una página con entidades necesita un nombre; la pantalla lo muestra como título de la página.",
       "required": "Este campo es obligatorio.",
       "invalid_snapshot_option": "Introduce números enteros: 1-300 segundos, 1-365 días, ancho 64-800 y alto 64-480. La imagen se lee de la pantalla de 800×480.",
+      "smartphone_ring_ha_unsupported": "Esta estación no permite que Home Assistant también suene en el modo Smartphone.",
       "invalid_auth": "El {model} ha rechazado la clave de acceso. Introduce la clave actual.",
       "wrong_device": "Esta dirección pertenece a otro {model}. El dispositivo existente no se ha cambiado.",
       "invalid_maintenance_auth": "El {model} ha rechazado la clave de mantenimiento. Introduce la clave de mantenimiento actual.",
@@ -2292,6 +2302,7 @@
         },
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
+          "smartphone_ring_ha_mismatch": "La estación no ha confirmado el ajuste solicitado. Comprueba el agente del dispositivo y el desvío de llamadas al móvil y vuelve a intentarlo.",
           "device_not_registered": "El {model} aún no se ha añadido en la app del fabricante. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app del fabricante y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone.",
           "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
           "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."

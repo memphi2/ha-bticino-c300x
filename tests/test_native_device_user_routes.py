@@ -35,8 +35,10 @@ def route_binary(request, tmp_path_factory):
     (operation, case)
     for operation in ("ensure", "restore")
     for case in ("unauthorized", "unconfirmed")
-] + [("ensure", case) for case in ("routing-failure", "user-failure", "user-failure-patched", "invalid", "false")]
-  + [("restore", "restore-failure"), ("restore", "false"),
+] + [("ensure", case) for case in (
+    "routing-failure", "user-failure", "user-failure-patched", "invalid", "false",
+    "phone-on", "phone-off", "phone-invalid-string", "phone-invalid-number", "phone-invalid-null", "phone-unsupported",
+)] + [("restore", "restore-failure"), ("restore", "false"), ("restore", "phone-remove-failure"),
      ("restore", "invalid-json"), ("ensure", "invalid-json"), ("status", "c100x"), ("ensure", "c100x"),
      ("restore", "c100x"),
      ("ensure", "busy-root"), ("restore", "busy-root"),

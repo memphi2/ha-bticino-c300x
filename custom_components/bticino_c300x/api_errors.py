@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 # The agent refuses the media-user setup for an active route it does not own:
 # a regular route.conf is another tool's (foreign); a route it cannot read or
 # that links elsewhere is unknown (unsupported). Only the first names a cause.
@@ -164,6 +166,14 @@ class C300XDisplayNotConfirmedError(C300XAgentApiError):
 
 class C300XAgentApiResponseError(C300XAgentApiError):
     """Raised when the device agent returns an invalid response."""
+
+
+class SmartphoneRouteNotConfirmed(C300XAgentApiResponseError):
+    """Keep the station's observed state, not the value Home Assistant requested."""
+
+    def __init__(self, status: dict[str, Any]) -> None:
+        super().__init__("The station did not confirm the requested Smartphone ring route")
+        self.status = status
 
 
 class C300XAgentApiUnsupportedError(C300XAgentApiError):

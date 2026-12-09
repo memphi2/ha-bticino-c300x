@@ -46,6 +46,7 @@ from .media_setup import (
     summarize_self_test_failures,
 )
 from .model_names import C100X, MODEL, entry_model
+from .smartphone_ring_ha import RING_HA_MISMATCH, ring_route_mismatch
 
 er: Any
 try:
@@ -712,11 +713,14 @@ def _sync_unsupported_active_route_issue(
 ) -> None:
     """Name the refused route instead of a media-user repair; only a foreign file names a tool."""
 
-    connection_state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    runtime = getattr(entry, "runtime_data", None)
+    connection_state = getattr(runtime, "connection_state", None)
+    status = getattr(runtime, "device_user_status", None)
+    pending_route = isinstance(status, Mapping) and ring_route_mismatch(entry, status)
     refusal = None
     if (
         connection_state is None or getattr(connection_state, "available", True)
-    ) and _entry_media_enabled(entry):
+    ) and (_entry_media_enabled(entry) or pending_route):
         refusal = _active_route_refusal(entry)
     issue_id = None
     if refusal is not None:
@@ -739,17 +743,24 @@ def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry)
     if connection_state is not None and not getattr(connection_state, "available", True):
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
+    status = getattr(runtime_data, "device_user_status", None)
+    capabilities = getattr(runtime_data, "capabilities", {})
+    if isinstance(status, Mapping) and ring_route_mismatch(entry, status) and _active_route_refusal(entry) is None:
+        _create_issue(
+            hass, entry, DEVICE_USER_REQUIRED_ISSUE, severity=ir.IssueSeverity.ERROR,
+            is_fixable=maintenance_action_is_advertised(capabilities, "device_user_ensure"),
+            placeholders={"reason": RING_HA_MISMATCH},
+        )
+        return
     if not _entry_media_enabled(entry):
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
-    capabilities = getattr(runtime_data, "capabilities", {})
     if not (
         capability_is_supported(capabilities, "doorbell_video")
         or capability_is_supported(capabilities, "home_call")
     ):
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
-    status = getattr(runtime_data, "device_user_status", None)
     if not isinstance(status, dict) or not status:
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return

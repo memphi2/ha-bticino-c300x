@@ -80,12 +80,19 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if supports_station_touch(options) and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
+    media_schema = any(field.get("name") == "media_psk" for field in getattr(info, "schema", None) or [])
+    if options.get("media_psk") or (media_schema and TOUCH_URL_KEY in addresses):
+        still_port = _host_port(network, "8567/tcp") if "8567/tcp" in network else None
+        if not media_schema or still_port is None or TOUCH_URL_KEY not in addresses:
+            return {}
+        addresses[STREAM_URL_KEY] = f"rtsps://{host}:{rtsp_port}/{path}"
+        addresses[STILL_URL_KEY] = f"https://{host}:{still_port}/still"
     return addresses
 
 
 async def async_renderer_addon(
     hass: HomeAssistant, agent_host: str, *, addresses: Mapping[str, Any] | None = None, station_id: str = "",
-    assigned_only: bool = False,
+    assigned_only: bool = False, suggest_upgrade: bool = False,
 ) -> RendererAddon | None:
     """Find a saved touch page by assignment; match other pages by their addresses."""
     if not is_hassio(hass) or (assigned_only and not station_id):
@@ -128,9 +135,21 @@ async def async_renderer_addon(
         except SupervisorError:
             continue
         mapped = renderer_addresses(host, info)
-        if not mapped or any(mapped.get(key) != value for key, value in expected.items()):
+        if not mapped:
             continue
+        mismatch = any(mapped.get(key) != value for key, value in expected.items())
+        if mismatch:
+            # Opening the form may upgrade this exact renderer's old view-only
+            # address pair. Confirmation still requires exact current addresses.
+            legacy_port = _host_port(info.network or {}, _HTTP_PORT)
+            if not (suggest_upgrade and listed_started and info.state == "started"
+                    and mapped[STREAM_URL_KEY].startswith("rtsps://")
+                    and expected == {STREAM_URL_KEY: mapped[STREAM_URL_KEY].replace("rtsps://", "rtsp://", 1),
+                                     STILL_URL_KEY: f"http://{host}:{legacy_port}/still"}):
+                continue
         project = await async_is_project_renderer(client, slug, info)
+        if mismatch and not project:
+            continue
         owner = info.options.get("touch_station") if project else None
         mine = bool(owner) and owner == station_id
         if (owner and not mine and TOUCH_URL_KEY not in expected) or (not project and TOUCH_URL_KEY in expected):

@@ -16,6 +16,8 @@ enum { C300X_LIVECAM_IDLE, C300X_LIVECAM_STARTING, C300X_LIVECAM_PLAYING };
  * Home Assistant names the cameras, the display page starts and ends a view
  * and says every few seconds that it is still shown. */
 struct c300x_livecam {
+    const struct c300x_config *config;
+    struct c300x_dashboard_media { char id[32], key[65], host[16]; int still_port; } media;
     struct c300x_livecam_rtsp rtsp;
     struct c300x_livecam_player player;
     struct c300x_livecam_plane plane;

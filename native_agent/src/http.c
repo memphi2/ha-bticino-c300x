@@ -22,6 +22,7 @@
 #include "http_mic_capture.h"
 #include "http_livecam.h"
 #include "dashboard_touch.h"
+#include "dashboard_media.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
 #include "display_callback.h"
@@ -7683,6 +7684,16 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
             && runtime->maintenance.client_fd != client_fd
             && !c300x_http_file_transfers_owns(&runtime->file_transfers, client_fd);
     } else {
+        if (!strcmp(request->path,"/ui/livecam/dashboard-still") && !strcmp(request->method,"GET")) {
+            char host[64],local[32];
+            snprintf(local,sizeof(local),"127.0.0.1:%u",(unsigned)config->ui_port);
+            if (!client_is_loopback(client_fd) || !header_value(request,"host",host,sizeof(host)) || strcmp(local,host))
+                send_json(client_fd,403,"Forbidden","{}");
+            else if (!runtime->livecam.media.still_port || !c300x_dashboard_still(client_fd,&runtime->livecam.media))
+                send_json(client_fd,503,"Service Unavailable","{}");
+            else { free(request); close(client_fd); return 1; } /* worker owns its duplicate */
+            goto cleanup;
+        }
         close_client = handle_ui_request(client_fd, config, runtime, request)
             && runtime->display_client_fd != client_fd;
     }
@@ -7770,6 +7781,7 @@ int c300x_run(struct c300x_config *config)
     c300x_announce_init(&runtime->announce);
     c300x_mic_capture_init(&runtime->mic);
     c300x_livecam_init(&runtime->livecam);
+    runtime->livecam.config = config;
     (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
     (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
     runtime->video_control.shutdown = &shutdown_requested;

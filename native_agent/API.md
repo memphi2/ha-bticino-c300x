@@ -1353,6 +1353,13 @@ memory only: after an agent start `cameras` is empty and Home Assistant names
 them again. A new address for the camera that is shown ends its view as
 `stopped`.
 
+For the paired Page 0 renderer, the status reports `paired_media: true`.
+Register `id: "ha_dashboard"` with the RTSPS URL and a `media_still` HTTPS
+URL on the same numeric host, with an explicit mapped port and path `/still`.
+This requires API bearer authentication. Both connections use the station's
+media-only TLS 1.2 PSK. No key is sent in this request, and there is no
+plaintext retry. Camera tiles without this field retain certificate verification.
+
 `POST /api/v1/display/live-cameras/actions/stop` ends the view at once and
 returns the status.
 
@@ -3692,6 +3699,7 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
 | `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
+| `GET` | `/ui/livecam/dashboard-still` | Loopback only. Fetches the registered Page 0 image over authenticated HTTPS; one request at a time, five seconds, up to 2 MiB. No destination parameter. |
 | `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. Page 0 binds `X-C300X-Touch-View` here and repeats it on keepalive and stop. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |

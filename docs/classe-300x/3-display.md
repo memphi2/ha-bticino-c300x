@@ -99,8 +99,11 @@ It is off until you enable it.
    more than one. Turn off Page 0 to return to your saved tile pages.
 
 For touch, use the Supervisor-managed renderer at **800 × 480**. The
-integration configures encrypted touch when you save Page 0; you do not
-need to copy keys. Use view-only mode if you do not need touch. Keep the
+integration configures encrypted touch when you save Page 0. With the matching
+agent and media-capable renderer, the detected addresses start with `rtsps://`
+for live video and `https://` for the still. Save them together: no keys to
+enter, and the touch key cannot open the video. The unpaired view-only setup
+with `rtsp://` and `http://` is not encrypted. Keep the
 renderer ports on your trusted LAN and do not forward them to the Internet.
 See the renderer's [setup and troubleshooting guide](https://github.com/memphi2/ha-c300x-dashboard/blob/main/DOCS.md).
 

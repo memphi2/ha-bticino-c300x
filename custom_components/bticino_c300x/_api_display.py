@@ -68,8 +68,9 @@ class _ApiDisplayMixin(_C300XApiCore):
             await self._request_json("GET", "/api/v1/display/live-cameras")
         )
 
-    async def async_set_live_camera(self, camera_id: str, url: str) -> dict[str, Any]:
+    async def async_set_live_camera(self, camera_id: str, url: str, *, media_still: str = "") -> dict[str, Any]:
         """Name a camera or give it a new address; an empty address forgets it."""
         return _live_camera_status(await self._request_json(
-            "POST", "/api/v1/display/live-cameras", json_data={"id": camera_id, "url": url},
+            "POST", "/api/v1/display/live-cameras",
+            json_data={"id": camera_id, "url": url, **({"media_still": media_still} if media_still else {})},
         ))

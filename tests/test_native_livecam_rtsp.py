@@ -7,7 +7,9 @@ import os
 import ssl
 import struct
 import subprocess
+import threading
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -106,6 +108,56 @@ def tls_reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
     ca = directory / "trust.pem"
     ca.write_bytes(b"".join(trusted))
     return build_reader(directory, request.param, ca), contexts
+
+
+@pytest.mark.parametrize("correct_key", [True, False], ids=["media-key", "touch-key"])
+def test_paired_dashboard_media(reader, tmp_path, correct_key):
+    from custom_components.bticino_c300x.dashboard_pairing import media_psk, touch_psk
+
+    identity, secret = "c300x-000000000001", "0123456789abcdef" * 2
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    ctx.set_ciphers("PSK-AES128-GCM-SHA256")
+    camera = Camera(tls_context=ctx)
+    camera.stream.append(None)
+    stream = camera.url()
+    credential = media_psk(secret, identity, stream) if correct_key else touch_psk(secret, identity, "https://127.0.0.1:8566/touch")
+    ctx.set_psk_server_callback(lambda who: bytes.fromhex(credential) if who == identity else b"")
+    picture = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 32
+
+    class Still(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            assert self.path == "/still"
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(picture)))
+            self.end_headers()
+            self.wfile.write(picture)
+
+    try:
+        with ThreadingHTTPServer(("127.0.0.1", 0), Still) as server:
+            server.socket = ctx.wrap_socket(server.socket, server_side=True)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                for mode in ("stream", "still"):
+                    out = tmp_path / mode
+                    subprocess.run([reader, stream, out, "4", f"https://127.0.0.1:{server.server_port}/still", mode],
+                                   check=True, timeout=10)
+                    result = out.read_bytes()
+                    if mode == "still":
+                        head, _, image = result.partition(b"\r\n\r\n")
+                        assert head.startswith(b"HTTP/1.1 200 " if correct_key else b"HTTP/1.1 502 ")
+                        assert image == (picture if correct_key else b"")
+                    else:
+                        assert result == (PICTURE if correct_key else b"")
+            finally:
+                server.shutdown()
+                thread.join()
+    finally:
+        camera.stop()
 
 
 @pytest.mark.parametrize("peer", ["matching", "other_ip", "untrusted", "plaintext"])

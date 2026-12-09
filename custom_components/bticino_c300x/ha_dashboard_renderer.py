@@ -80,6 +80,13 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if supports_station_touch(options) and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
+    media_schema = any(field.get("name") == "media_psk" for field in getattr(info, "schema", None) or [])
+    if options.get("media_psk") or (media_schema and TOUCH_URL_KEY in addresses):
+        still_port = _host_port(network, "8567/tcp") if "8567/tcp" in network else None
+        if not media_schema or still_port is None or TOUCH_URL_KEY not in addresses:
+            return {}
+        addresses[STREAM_URL_KEY] = f"rtsps://{host}:{rtsp_port}/{path}"
+        addresses[STILL_URL_KEY] = f"https://{host}:{still_port}/still"
     return addresses
 
 

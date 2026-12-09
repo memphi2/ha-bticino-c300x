@@ -3466,8 +3466,16 @@ static void ring_audio_unit(void) {
         assert(poll(&pollfd, 1, WAIT_MS) > 0 && __real_c300x_monotonic_ms() < deadline);
         n = (int)recv(station, rx, sizeof(rx), 0);
     }
-    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
-    const char *unit = strstr(data, "\"id\":\"23\"");
+    const char *unit = NULL;
+    long long settle = __real_c300x_monotonic_ms() + WAIT_MS;
+    do { /* The agent learns the unit's media in its next tick, not at the first packet. */
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        unit = strstr(data, "\"id\":\"23\"");
+        if (unit && strstr(unit, "\"video\":false")) break;
+        usleep(20000);
+    } while (__real_c300x_monotonic_ms() < settle);
+    if (!unit || !strstr(unit, "\"video\":false") || strstr(data, "\"video\":true"))
+        fprintf(stderr, "outdoor-units: %s\n", data);
     assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
     /* The answered ring's stream lists no video track: a WebRTC player that is
      * offered one waits for its first picture and never plays the door audio. */

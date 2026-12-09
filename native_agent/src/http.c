@@ -7620,6 +7620,12 @@ struct http_context {
     struct agent_runtime *runtime;
 };
 
+/* The still worker owns a duplicate of this socket: only this descriptor is released, no shutdown. */
+static void close_handed_over_client(int fd)
+{
+    close(fd);
+}
+
 static int handle_client(int client_fd, int kind, char *buffer, void *context)
 {
     struct http_context *http = context;
@@ -7691,7 +7697,7 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
                 send_json(client_fd,403,"Forbidden","{}");
             else if (!runtime->livecam.media.still_port || !c300x_dashboard_still(client_fd,&runtime->livecam.media))
                 send_json(client_fd,503,"Service Unavailable","{}");
-            else { free(request); close(client_fd); return 1; } /* worker owns its duplicate */
+            else { free(request); close_handed_over_client(client_fd); return 1; }
             goto cleanup;
         }
         close_client = handle_ui_request(client_fd, config, runtime, request)

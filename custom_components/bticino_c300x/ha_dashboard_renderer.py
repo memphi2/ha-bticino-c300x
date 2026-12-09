@@ -92,7 +92,7 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
 
 async def async_renderer_addon(
     hass: HomeAssistant, agent_host: str, *, addresses: Mapping[str, Any] | None = None, station_id: str = "",
-    assigned_only: bool = False,
+    assigned_only: bool = False, suggest_upgrade: bool = False,
 ) -> RendererAddon | None:
     """Find a saved touch page by assignment; match other pages by their addresses."""
     if not is_hassio(hass) or (assigned_only and not station_id):
@@ -135,9 +135,21 @@ async def async_renderer_addon(
         except SupervisorError:
             continue
         mapped = renderer_addresses(host, info)
-        if not mapped or any(mapped.get(key) != value for key, value in expected.items()):
+        if not mapped:
             continue
+        mismatch = any(mapped.get(key) != value for key, value in expected.items())
+        if mismatch:
+            # Opening the form may upgrade this exact renderer's old view-only
+            # address pair. Confirmation still requires exact current addresses.
+            legacy_port = _host_port(info.network or {}, _HTTP_PORT)
+            if not (suggest_upgrade and listed_started and info.state == "started"
+                    and mapped[STREAM_URL_KEY].startswith("rtsps://")
+                    and expected == {STREAM_URL_KEY: mapped[STREAM_URL_KEY].replace("rtsps://", "rtsp://", 1),
+                                     STILL_URL_KEY: f"http://{host}:{legacy_port}/still"}):
+                continue
         project = await async_is_project_renderer(client, slug, info)
+        if mismatch and not project:
+            continue
         owner = info.options.get("touch_station") if project else None
         mine = bool(owner) and owner == station_id
         if (owner and not mine and TOUCH_URL_KEY not in expected) or (not project and TOUCH_URL_KEY in expected):

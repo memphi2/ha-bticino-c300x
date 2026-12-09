@@ -1340,10 +1340,14 @@ the view's end until the next start.
 `{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
 names a camera or gives a known one a new address; an empty `url` forgets it.
 The reply is the status above. `id` is 1 to 63 characters of `A-Z a-z 0-9 _ .
--`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255
+-`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path` or the same address
+with the `rtsps://` scheme, at most 255
 characters, with an IPv4 address (the agent looks no names up, which could
-hold its loop), port 554 unless given, and no blank, quote, backslash or
-control character. A name and password are sent as a Basic header and never
+hold its loop), port 554 for RTSP or 322 for RTSPS unless given, and no blank,
+quote, backslash or control character. RTSPS requires TLS 1.2 and a
+certificate trusted by the station with the matching IPv4 address. It
+encrypts both RTSP and interleaved RTP, with no plaintext fallback. A name
+and password are sent as a Basic header and never
 in a request line; Digest is not spoken. At most `max_cameras` are kept, in
 memory only: after an agent start `cameras` is empty and Home Assistant names
 them again. A new address for the camera that is shown ends its view as

@@ -89,6 +89,17 @@ ring blueprints need their **Doorbell** input selected again.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).
 
+### In Your Dashboards
+
+<p align="center">
+  <img src="docs/images/readme/ha-dashboard-tiles-en.webp" alt="Home Assistant dashboard with Classe 300X tiles: device temperature and CPU, stair light, forwarding, video messages, ringer volume and mute, door unlock, text memos and answering machine" width="720">
+</p>
+
+**Illustrative view:** the station's entities on an ordinary Home Assistant
+dashboard, as seen on a test station. Use them like any other entity: show
+the ringer volume, switch forwarding, press the stair light or build
+automations on them.
+
 ### On the Station Display
 
 <p align="center">

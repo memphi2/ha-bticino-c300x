@@ -1477,6 +1477,8 @@
       "dashboard_touch_credential": "Check the station ID and maintenance key in the integration. A valid station ID and a maintenance key of at least 32 bytes are required.",
       "dashboard_touch_assigned": "This renderer is already assigned to another monitor. Select its monitor or clear the touch address for a view-only display.",
       "dashboard_touch_update": "Update the renderer to a version that supports encrypted monitor touch, then save again.",
+      "dashboard_agent_update": "The station agent cannot pair encrypted pictures yet. Run the agent update in Repairs, then save again.",
+      "dashboard_media_downgrade": "The renderer already shows encrypted pictures. Use its https picture address, then save again.",
       "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
       "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
       "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",

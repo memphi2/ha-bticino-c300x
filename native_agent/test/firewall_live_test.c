@@ -191,8 +191,9 @@ static unsigned int add_entry(const char *target, int verdict, int dport, int ta
         match.u.user.match_size = XT_ALIGN(sizeof(match) + sizeof(ct));
         strcpy(match.u.user.name, "conntrack");
         match.u.user.revision = 3;
-        memcpy(entry + offset, &match, sizeof(match));
-        memcpy(entry + offset + sizeof(match), &ct, sizeof(ct));
+        const size_t match_len = sizeof(match);
+        memcpy(entry + offset, &match, match_len);
+        memcpy(entry + offset + match_len, &ct, sizeof(ct));
         offset += match.u.user.match_size;
     } else if (dport > 0) {
         struct xt_entry_match match;

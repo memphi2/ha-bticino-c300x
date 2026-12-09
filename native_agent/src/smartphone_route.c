@@ -5,6 +5,7 @@
 #include <string.h>
 
 #define MARKER "# c300x smartphone + Home Assistant\n"
+enum { MARKER_LEN = sizeof(MARKER) - 1 };
 #define MAX_ALIASES 16
 
 struct span { const char *p; size_t n; };
@@ -79,8 +80,8 @@ static int undo(const char *text, size_t size, const char *domain, const char *s
                 char **replacement)
 {
     const char *mark = strstr(text, MARKER);
-    if (!mark || (mark != text && mark[-1] != '\n') || strstr(mark + sizeof(MARKER)-1, MARKER)) return -1;
-    const char *row = mark + sizeof(MARKER)-1;
+    if (!mark || (mark != text && mark[-1] != '\n') || strstr(mark + MARKER_LEN, MARKER)) return -1;
+    const char *row = mark + MARKER_LEN;
     const char *end = strchr(row, '\n');
     if (!end) end = text + size;
     while (end > row && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t')) end--;
@@ -90,7 +91,7 @@ static int undo(const char *text, size_t size, const char *domain, const char *s
         (size_t)(end - p) < suffix_n || memcmp(end - suffix_n, suffix, suffix_n)) return -1;
     if (replacement) {
         size_t before = (size_t)(mark - text), body = (size_t)(end - row) - suffix_n;
-        char *out = malloc(size - (sizeof(MARKER)-1) - suffix_n + 1);
+        char *out = malloc(size - MARKER_LEN - suffix_n + 1);
         if (!out) return -1;
         memcpy(out, text, before);
         memcpy(out + before, row, body);
@@ -123,7 +124,7 @@ int c300x_smartphone_route(const char *text, size_t size, const char *domain,
         while (end > line && (end[-1] == '\n' || end[-1] == '\r')) end--;
         blanks(&p, end);
         if (p != end && *p == '#') {
-            if (equal((struct span){line, (size_t)(next-line)}, (struct span){MARKER, sizeof(MARKER)-1})) {
+            if (equal((struct span){line, (size_t)(next-line)}, (struct span){MARKER, MARKER_LEN})) {
                 if (marker) return -1;
                 marker = line;
             }
@@ -136,7 +137,7 @@ int c300x_smartphone_route(const char *text, size_t size, const char *domain,
                 for (;;) {
                     if (!uri(&p, end, &target) || !local(target, domain)) return -1;
                     if (equal(target, ha)) {
-                        if (p != end || !marker || marker + sizeof(MARKER)-1 != row) return -1;
+                        if (p != end || !marker || marker + MARKER_LEN != row) return -1;
                     } else {
                         if (nt == MAX_ALIASES || equal(target, key) || ha_user(target)) return -1;
                         for (size_t i = 0; i < nt; i++) if (equal(targets[i], target)) return -1;
@@ -154,7 +155,7 @@ int c300x_smartphone_route(const char *text, size_t size, const char *domain,
         }
         line = next;
     }
-    if (!nt || !row || !tail || (marker && (marker + sizeof(MARKER)-1 != row ||
+    if (!nt || !row || !tail || (marker && (marker + MARKER_LEN != row ||
         tail - row < suffix_n || memcmp(tail - suffix_n, suffix, (size_t)suffix_n)))) return -1;
     /* Each phone destination must have its own, unambiguous TLS mapping.
      * The HA destination must have none: only its local REGISTER can resolve it. */
@@ -165,7 +166,7 @@ int c300x_smartphone_route(const char *text, size_t size, const char *domain,
     }
     int enabled = marker != NULL;
     if (replacement && desired == 1 && !enabled) {
-        size_t added = sizeof(MARKER)-1 + (size_t)suffix_n;
+        size_t added = MARKER_LEN + (size_t)suffix_n;
         if (size + added > 8192) return -1;
         char *out = malloc(size + added + 1);
         if (!out) return -1;
@@ -173,7 +174,7 @@ int c300x_smartphone_route(const char *text, size_t size, const char *domain,
         size_t body = (size_t)(tail - row);
         char *q = out;
         memcpy(q, text, before); q += before;
-        memcpy(q, MARKER, sizeof(MARKER)-1); q += sizeof(MARKER)-1;
+        memcpy(q, MARKER, MARKER_LEN); q += MARKER_LEN;
         memcpy(q, row, body); q += body;
         memcpy(q, suffix, (size_t)suffix_n); q += suffix_n;
         memcpy(q, tail, (size_t)(text + size - tail) + 1);

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v3.4.0 - 2026-12-09
+
+New:
 
 - **Home Assistant dashboard on Classe 300X:** Enable Page 0 to show a live
   Home Assistant dashboard on the monitor with the C300X Dashboard Renderer.
@@ -13,6 +15,9 @@
   address; it never falls back to an unencrypted stream.
 - **Smartphone forwarding:** Optionally ring Home Assistant alongside the
   smartphone without changing the station's forwarding mode.
+
+Changes:
+
 - **Media readiness:** The IPv4 firewall check evaluates the rules for the
   ports used by video and talkback.
 

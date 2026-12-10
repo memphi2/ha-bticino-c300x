@@ -82,6 +82,7 @@ def test_install_bundled_blueprints_copies_missing_files(tmp_path: Path) -> None
         "doorbell_notification.yaml",
         "ring_capture.yaml",
         "strict_phrase_decision.yaml",
+        "visitor_description_announcement.yaml",
     }
     assert result.updated == []
     assert result.removed == []

@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "IA",
-        "description": "Tras una llamada al timbre, la imagen guardada del visitante puede describirse en una frase. La frase aparece en el sensor Descripción del visitante y bajo la imagen en la tarjeta. Para ello, la imagen se envía a la entidad AI Task que elijas aquí; según la entidad, puede ser un servicio en la nube. Sin entidad no se envía nada. También puede anotarse lo que dice un visitante en una grabación de llamada. Para ello, el sonido de la grabación se envía a la entidad de voz a texto que elijas aquí, que también puede ser un servicio en la nube. Sin esa entidad no se envía ningún sonido.",
+        "description": "Tras una llamada al timbre, la imagen guardada del visitante puede describirse en una frase. La frase aparece en el sensor Descripción del visitante y bajo la imagen en la tarjeta. Para ello, la imagen se envía a la entidad AI Task que elijas aquí; según la entidad, puede ser un servicio en la nube. Sin entidad no se envía nada. También puede anotarse lo que dice un visitante en una grabación de llamada o en un mensaje de vídeo del contestador. Para ello, el sonido de la grabación o del mensaje se envía a la entidad de voz a texto que elijas aquí, que también puede ser un servicio en la nube. Sin esa entidad no se envía ningún sonido.",
         "data": {
           "ai_task_entity": "Entidad AI Task",
           "ai_instructions": "Instrucciones",
@@ -1021,7 +1021,7 @@
         "data_description": {
           "ai_task_entity": "Una entidad AI Task de Home Assistant que acepte imágenes. Déjalo vacío para desactivar la descripción.",
           "ai_instructions": "Lo que se pregunta a la entidad sobre la imagen. Déjalo vacío para las instrucciones integradas: una frase corta en el idioma de Home Assistant, sin adivinar quién es una persona.",
-          "stt_entity": "Una entidad de voz a texto (speech-to-text) de Home Assistant. Anota el sonido de las grabaciones de llamada en el idioma de Home Assistant. Déjalo vacío para desactivar la transcripción."
+          "stt_entity": "Una entidad de voz a texto (speech-to-text) de Home Assistant. Anota el sonido de las grabaciones de llamada y de cada nuevo mensaje de vídeo del contestador en el idioma de Home Assistant. Déjalo vacío para desactivar la transcripción."
         }
       },
       "device_activations": {
@@ -1090,7 +1090,7 @@
           "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
-          "ai": "Entidades que describen la imagen del visitante tras una llamada al timbre y transcriben las grabaciones.",
+          "ai": "Entidades que describen la imagen del visitante tras una llamada al timbre y transcriben las grabaciones y los mensajes de vídeo.",
           "display": "Parche de pantalla, páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
           "dashboard_alarm": "Integración con Alarmo, independiente de la compatibilidad de pantalla del dispositivo."
@@ -1114,7 +1114,7 @@
           "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
-          "ai": "Entidades que describen la imagen del visitante tras una llamada al timbre y transcriben las grabaciones.",
+          "ai": "Entidades que describen la imagen del visitante tras una llamada al timbre y transcriben las grabaciones y los mensajes de vídeo.",
           "display": "Páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
           "dashboard_alarm": "Integración con Alarmo, independiente de la compatibilidad de pantalla del dispositivo."

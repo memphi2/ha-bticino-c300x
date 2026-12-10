@@ -648,6 +648,9 @@ def _remove(hass, entry, monkeypatch):
     monkeypatch.setattr(visitor_journal, "async_remove_journal", nothing)
     monkeypatch.setattr(notify_names, "async_remove_name", nothing)
     monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", nothing)
+    monkeypatch.setattr(
+        "custom_components.bticino_c300x.message_transcript.async_remove_message_transcripts", nothing,
+    )
     asyncio.run(integration.async_remove_entry(hass, entry))
 
 

@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "AI",
-        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and under the image on the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording can be written down as well. For this, the sound of the recording is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
+        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and under the image on the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording or in a video message of the answering machine can be written down as well. For this, the sound of the recording or message is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
         "data": {
           "ai_task_entity": "AI Task entity",
           "ai_instructions": "Instructions",
@@ -1021,7 +1021,7 @@
         "data_description": {
           "ai_task_entity": "An AI Task entity of Home Assistant that accepts images. Leave empty to switch the description off.",
           "ai_instructions": "What the entity is asked about the image. Leave empty for the built-in instructions: one short sentence in the language of Home Assistant, without guessing who a person is.",
-          "stt_entity": "A speech-to-text entity of Home Assistant. It writes down the sound of ring recordings in the language of Home Assistant. Leave empty to switch the transcription off."
+          "stt_entity": "A speech-to-text entity of Home Assistant. It writes down the sound of ring recordings and of each new video message of the answering machine in the language of Home Assistant. Leave empty to switch the transcription off."
         }
       },
       "device_activations": {
@@ -1090,7 +1090,7 @@
           "video_audio": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
-          "ai": "Entities that describe the visitor image after a ring and transcribe recordings.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
           "display": "Display patch, pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
           "dashboard_alarm": "Alarmo integration, independent of device display support."
@@ -1114,7 +1114,7 @@
           "video_audio": "Live picture, talking, volumes and the video and audio access on the C100X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
-          "ai": "Entities that describe the visitor image after a ring and transcribe recordings.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
           "display": "Pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
           "dashboard_alarm": "Alarmo integration, independent of device display support."

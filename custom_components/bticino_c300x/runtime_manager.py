@@ -210,6 +210,7 @@ class C300XRuntimeManager:
         await self.async_register_callbacks()
         self._store_runtime_data()
 
+        from .message_transcript import async_setup_message_transcripts
         from .repair_issues import async_sync_entry_repair_issues
         from .services import async_setup_services
         from .snapshots import async_setup_snapshots
@@ -219,6 +220,7 @@ class C300XRuntimeManager:
             self.entry.add_update_listener(_entry_update_listener(self.entry))
         )
         await async_setup_snapshots(self.hass, self.entry)
+        await async_setup_message_transcripts(self.hass, self.entry)
         await self.async_sync_platform_gate_state()
         # Delete services depend on the patch status loaded by the gate read.
         await async_setup_services(self.hass)

@@ -155,6 +155,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     from .dashboard_pairing import release_owned_renderer
     from .discovery_move import async_cancel_move_recheck
     from .entry_config import entry_config_value
+    from .message_transcript import async_remove_message_transcripts
     from .notify_names import async_remove_name
     from .repair_issues import async_clear_entry_repair_issues
     from .scoped_media_index import async_remove_scoped_index
@@ -169,7 +170,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     except Exception as err:
         # Supervisor exceptions can contain renderer credentials.
         errors.append(RuntimeError(f"Could not release station renderer: {type(err).__name__}"))
-    for remove in (async_remove_journal, async_remove_name, async_remove_scoped_index):
+    for remove in (async_remove_journal, async_remove_name, async_remove_scoped_index,
+                   async_remove_message_transcripts):
         try:
             await remove(hass, entry.entry_id)
         except asyncio.CancelledError as err:

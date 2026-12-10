@@ -22,6 +22,7 @@ Everything here is **in test** in
 | Door unlock, stair light, activations | Yes | [Activations](../classe-300x/2-use.md#door-stair-light-and-activations) |
 | Visitor images, ring recordings | Yes | [Visitor images](../classe-300x/2-use.md#visitor-images), [Recording a ring](../classe-300x/2-use.md#recording-a-ring) |
 | Visitor description by an AI Task entity | In test | [Visitor description](../classe-300x/2-use.md#visitor-description) |
+| Transcription of ring recordings by a speech-to-text entity | In test | [Transcription](../classe-300x/2-use.md#transcription). The Classe 100X has no answering machine, so there are no video messages to transcribe. |
 | Picture controls | Yes | [below](#picture) |
 | Camera quality | Low stream only | [below](#picture) |
 | Door level, fine adjustment | Yes, in software | [below](#sound) |

@@ -10,6 +10,28 @@ New:
   the new **Visitor description** sensor for notifications and automations,
   and on the card under the image and in its history. The image is sent
   only to the entity you choose; without one, nothing is sent.
+- **What did the visitor say?** Choose a speech-to-text entity under
+  **Configure > AI**, for example Whisper or Home Assistant Cloud, and Home
+  Assistant writes down what was said in a ring recording with sound and in
+  a new answering-machine video message. The text appears on the recording
+  in the card's history, in the response of `capture_doorbell_call` for
+  your own notifications, and for the latest video message as an attribute
+  of the **Video messages** sensor. The sound is sent only to the entity
+  you choose; without one, nothing is sent.
+
+Breaking changes:
+
+- **Wyoming transcription replaced:** the blueprint **BTicino Ring capture
+  and Wyoming transcription** and the action `run_ring_wyoming_analysis`
+  are gone. Choose your speech-to-text entity under **Configure > AI**
+  instead (a Wyoming Whisper service appears there as an entity of Home
+  Assistant's Wyoming integration) and build the automation from the
+  **BTicino Ring capture** blueprint. An automation made from the removed
+  blueprint no longer runs; delete it.
+- **Strict phrase decision:** `evaluate_ring_analysis` and its blueprint
+  compare the phrase with the built-in transcript of the ring recording.
+  The `result_path` field and input are gone, and `expected_phrase` is now
+  required. Open an automation made from the blueprint and save it again.
 
 ## v3.4.1 - 2026-12-10
 

@@ -65,7 +65,7 @@ video to be on; the station determines which quality settings are available.
 | Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
 | Devices and functions | View device names, functions and addresses. **Edit manual functions** adds your own. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). Changes are saved with **Continue** on the overview. | Viewing inventory does not change the station. |
 | Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
-| AI | AI Task entity (empty: off); Instructions (empty: built-in, at most 1,000 characters). [Visitor description](classe-300x/2-use.md#visitor-description). | No. |
+| AI | AI Task entity (empty: off); Instructions (empty: built-in, at most 1,000 characters). [Visitor description](classe-300x/2-use.md#visitor-description). Speech-to-text entity (empty: off). [Transcription](classe-300x/2-use.md#transcription). | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
 | Display > Display pages, Display tiles | Pages, their entities, weather and tile sizes. On a C300X `1.7.19` or `2.0.2` a camera tile also has a **Live stream address** (empty): the camera's H.264 stream over RTSP with a numeric IPv4 address, `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255 characters, for up to 8 tiles. The station reads this stream itself and stretches it to its 800x480 display, so use a stream of about that size, usually the camera's sub stream. A stream that is not H.264 or is much larger has to be converted by your own means. The station logs in with Basic login only; for a camera that asks for Digest login, enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc built into Home Assistant serves RTSP to Home Assistant only). | No; the display asks Home Assistant, which names the cameras to the station. |
 | Display > Alarm (Alarmo) | Alarmo alarm panel; Quick action. | No. |
@@ -211,7 +211,7 @@ Station entities:
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
 | Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
-| Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
+| Video messages, Text memos, Voice memos | sensor | Counts and latest item. With a speech-to-text entity chosen under **Configure > AI**, Video messages also has `latest_message_transcript` and `latest_message_transcribed_at`. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. Ringing HA alongside the manufacturer's app is an optional setting under Smartphone, not a fourth mode. | In test |
 | Ringer volume | number | `0` to `10`. | After the display activation |
@@ -338,6 +338,11 @@ A station with the default name uses `notify.bticino_c300x`; a station named
   `/config/www/c300x/`.
 - The response holds `capture_id`, `metadata_path`, `output_path` and, with
   audio, `raw_wav_path`. Use these paths in later steps.
+- With a speech-to-text entity chosen under **Configure > AI**, a `ring`
+  recording with audio is [transcribed](classe-300x/2-use.md#transcription):
+  the action returns after the transcript (at most 60 seconds later), and the
+  response and the metadata file also hold `transcript` and
+  `transcribed_at`. They are missing when nothing was understood.
 - One recording per station at a time. MP4 files are never deleted
   automatically.
 

@@ -35,7 +35,11 @@ from .ha_dashboard_page import (
     normalize_ha_dashboard_page,
     valid_address,
 )
-from .ha_dashboard_renderer import async_foreign_renderer_name, async_renderer_addon
+from .ha_dashboard_renderer import (
+    async_foreign_renderer_name,
+    async_owned_renderer,
+    async_renderer_addon,
+)
 from .live_cameras import (
     LIVE_CAMERAS_MAX,
     entry_live_camera_supported,
@@ -209,7 +213,8 @@ class HaDashboardPageSteps:
     async def _release_renderer(self: Any, host: str, identity: str) -> None:
         """Free the renderer app once the page no longer uses touch; failing leaves it paired."""
         try:
-            renderer = await async_renderer_addon(self.hass, host, station_id=identity, assigned_only=True)
+            # A stopped app is released too; it picks the change up when it starts.
+            renderer = await async_owned_renderer(self.hass, identity)
             if renderer is not None:
                 await pairing.release_touch(self.hass, pairing.Target(host, identity, renderer))
         except Exception as err:

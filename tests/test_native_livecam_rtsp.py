@@ -89,6 +89,13 @@ def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path,
         assert f"CSeq: {seq}\r\n" in request
 
 
+def test_absolute_track_path(reader, camera, tmp_path):
+    camera.description = sdp(control="/tracks/video")
+    camera.stream.append(None)
+    read(reader, camera.url(), tmp_path)
+    assert camera.requests[1].split()[1] == f"rtsp://127.0.0.1:{camera.port}/tracks/video"
+
+
 def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_path: Path) -> None:
     camera.stream.append(None)
 

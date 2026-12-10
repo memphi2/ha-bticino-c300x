@@ -66,6 +66,13 @@ int main(int argc, char **argv)
             int wait = c300x_livecam_rtsp_prepare(&rtsp, &fd);
             (void)poll(&fd, 1, wait < 0 || wait > 50 ? 50 : wait);
             c300x_livecam_rtsp_tick(&rtsp, &fd);
+            if (getenv("TEST_OPTIONS_POLL") && rtsp.keepalive_ms && rtsp.outgoing_len) {
+                rtsp.deadline_ms = c300x_monotonic_ms() - 1;
+                fd.revents = 0;
+                c300x_livecam_rtsp_tick(&rtsp, &fd);
+                printf("pending_wait=%d\n", c300x_livecam_rtsp_prepare(&rtsp, &fd));
+                break;
+            }
             if (early_options && rtsp.keepalive_ms) {
                 rtsp.keepalive_ms = 1;
                 early_options = 0;

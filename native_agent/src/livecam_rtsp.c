@@ -150,7 +150,7 @@ int c300x_livecam_rtsp_prepare(const struct c300x_livecam_rtsp *rtsp, struct pol
     left = rtsp->deadline_ms - c300x_monotonic_ms();
     if (rtsp->outgoing_len) {
         fd->events = rtsp->write_events;
-        if (rtsp->write_deadline < rtsp->deadline_ms) left = rtsp->write_deadline - c300x_monotonic_ms();
+        left = rtsp->write_deadline - c300x_monotonic_ms();
     } else if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
     return left <= 0 ? 0 : left < 1000 ? (int)left : 1000;
 }

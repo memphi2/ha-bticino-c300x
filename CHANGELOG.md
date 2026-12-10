@@ -18,6 +18,16 @@ New:
   your own notifications, and for the latest video message as an attribute
   of the **Video messages** sensor. The sound is sent only to the entity
   you choose; without one, nothing is sent.
+- **Quick replies:** when you cannot talk, Home Assistant says one sentence
+  to the visitor, for example "Please leave the parcel at the door": it
+  answers the ringing call, speaks at the outdoor unit with text-to-speech
+  and hangs up. Set your sentences in the card editor (buttons under the
+  picture while a call rings) and in the Android and iOS phone alert
+  blueprints (up to three; on Android the **Reply** button shows them). For
+  automations there is the action `reply_to_call`.
+- **Blueprint "BTicino Visitor description announcement":** says the
+  visitor description of a ring on speakers in the house, optionally only
+  when someone is home.
 
 Breaking changes:
 

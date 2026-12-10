@@ -37,6 +37,7 @@ Card options (in the card editor):
 | **Show Stair light button** | On |
 | **Browse saved images and videos** | On |
 | **Show picture controls for supported live video** | On |
+| **Quick replies** | None |
 | **Home Call ringback tone and volume** | On, 12 % |
 
 ### Pinned Entrances
@@ -98,6 +99,31 @@ Several browsers can show a ring. After one answers, only that one keeps the
 call controls. Automations answer with `bticino_c300x.answer_call` and end
 the call with `bticino_c300x.hangup_call`
 ([Reference](../reference.md#actions)).
+
+### Quick Replies
+
+When you cannot talk, Home Assistant can say one sentence to the visitor,
+for example "Please leave the parcel at the door." It answers the ringing
+call, says the sentence at the outdoor unit with text-to-speech and hangs
+up. This takes about ten seconds and needs no microphone.
+
+- **Card:** enter your sentences under **Quick replies** in the card
+  editor of the station card. While a call rings, each sentence is a button
+  under the picture.
+- **Phone:** enter up to three sentences in the
+  [Android or iOS phone alert](#blueprints). On an iPhone each sentence is
+  one more button of the alert. Android shows three buttons, so **Reply**
+  takes the place of **Open** and shows the sentences; a tap on the
+  notification itself still opens the dashboard.
+- **Automations:** `bticino_c300x.reply_to_call` with `message`
+  ([Reference](../reference.md#actions)).
+
+The voice and language are the ones under **Configure > Speech**, else
+Home Assistant's default text-to-speech engine. The sentence goes to that
+engine ([Privacy](../../PRIVACY.md)). A reply needs an answerable ring call,
+like **Answer**. If the visitor has left or someone answered at the
+station, nothing is said. A ring recording and a reply do not run at the
+same time: the second one is refused.
 
 ### Talking to the Door
 
@@ -704,11 +730,12 @@ Blueprints** at its start. If one is missing, restart Home Assistant once.
 | Blueprint | Does |
 | --- | --- |
 | **BTicino Doorbell notification** | Runs your own action on a ring. Does not answer. |
-| **BTicino Ring Call Android phone alert** | Rings an Android phone with **Answer**, **Hang Up** and **Open**. |
-| **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**. |
+| **BTicino Ring Call Android phone alert** | Rings an Android phone with **Answer**, **Hang Up** and **Open**; optional [quick replies](#quick-replies). |
+| **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**; optional [quick replies](#quick-replies). |
 | **BTicino Ring capture** | Records a clip on a ring. |
 | **BTicino strict phrase decision** | Checks what was said in the latest ring recording for an exact phrase (needs a speech-to-text entity in the **AI** settings); can open the door of the outdoor unit that rang (off by default). |
 | **BTicino Calendar display reminder** | Shows a notice on the station before a calendar event. |
+| **BTicino Visitor description announcement** | Says the [visitor description](#visitor-description) of a ring on speakers in the house, with a text-to-speech entity you choose; optionally only while your own conditions hold, for example someone is home. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor
 unit you select and act on that unit's call. For the fastest reaction select

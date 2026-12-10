@@ -119,6 +119,11 @@ keeps it in your network. The converted sound is sent to the device as a
 temporary file that is removed when the sound has ended. See
 [Speaker Announcements and TTS](docs/classe-300x/2-use.md#speaker-and-announcements).
 
+A [quick reply](docs/classe-300x/2-use.md#quick-replies) to a visitor is made
+the same way: its sentence goes to the text-to-speech engine, and the sound
+goes from Home Assistant to the station during the call. Nothing of it is
+stored.
+
 Where the station is an Assist satellite, its microphone is open only after
 a press of **Talk to Assist** or a tap on the talk key of its display (the
 house symbol of the home page), after Home Assistant itself starts a

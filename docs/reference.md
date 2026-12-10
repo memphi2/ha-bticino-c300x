@@ -254,6 +254,7 @@ equipment (or their entities) are refused.
 | `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. For about a minute after an outdoor unit did not answer the station, a new start of that unit is refused with "The outdoor unit did not answer the station's request for its picture", and nothing is sent to the station. | `audio` |
 | `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
+| `reply_to_call` | Answers the ringing call, says `message` to the visitor at the outdoor unit with text-to-speech and hangs up ([Quick replies](classe-300x/2-use.md#quick-replies)). Returns `call_id`, `played` and `duration` (seconds of speech). The sentence is made before the call is answered: without a ringing call, without a usable text-to-speech engine or while the station is busy, the call is refused and keeps ringing. After the answer the call is always hung up, also when the sentence could not be played. One reply per station at a time, and not during a ring recording. | `message` (required, up to 200 characters), `call_id`, `tts_engine`, `language` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
 | `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
@@ -271,7 +272,7 @@ message or memo, reboot and display reload are buttons: press them with
 `tts.speak` on the **Speaker**.
 
 **Permissions for these actions:** non-admin users need control of the
-station's doorbell camera for video, camera listing and calls. `unlock_call`
+station's doorbell camera for video, camera listing and calls, `reply_to_call` included. `unlock_call`
 requires control of the specific door button; camera access is not enough.
 `alarm_command` requires control of the configured alarm panel. A user can
 request an allowlisted `run_action`; the target Home Assistant service still

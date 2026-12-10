@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from homeassistant import bootstrap, config_entries, core, loader
 from homeassistant.components.blueprint import BLUEPRINT_SCHEMA
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -43,6 +44,8 @@ class Phone:
         self._config_dir = str(tmp_path)
         self.notified: list[dict[str, Any]] = []
         self.called: list[tuple[str, dict[str, Any]]] = []
+        # What the next replies end in: an error of the action, else the sentence is said.
+        self.reply_errors: list[Exception] = []
 
     async def start(self) -> None:
         self.hass = hass = core.HomeAssistant(self._config_dir)
@@ -61,6 +64,12 @@ class Phone:
         async def call_action(call: core.ServiceCall) -> None:
             self.called.append((call.service, dict(call.data)))
 
+        async def reply(call: core.ServiceCall) -> dict[str, Any] | None:
+            self.called.append((call.service, dict(call.data)))
+            if self.reply_errors:
+                raise self.reply_errors.pop(0)
+            return {"call_id": call.data["call_id"], "played": True, "duration": 2.1} if call.return_response else None
+
         # The ringing unit, as the blueprints look up its station: an entity of a device.
         entry = config_entries.ConfigEntry(
             domain="bticino_c300x", data={}, title="station", source="user", version=1, minor_version=1,
@@ -76,8 +85,12 @@ class Phone:
             config_entry=entry, device_id=device.id,
         )
         hass.services.async_register("notify", "phone", notify)
-        for name in ("answer_call", "hangup_call", "reply_to_call"):
+        for name in ("answer_call", "hangup_call"):
             hass.services.async_register("bticino_c300x", name, call_action)
+        # As the integration registers it: the reply has a response, also without being asked for one.
+        hass.services.async_register(
+            "bticino_c300x", "reply_to_call", reply, supports_response=core.SupportsResponse.OPTIONAL,
+        )
         hass.services.async_register("tts", "speak", call_action)
 
     def alerts(self) -> list[dict[str, Any]]:
@@ -227,6 +240,96 @@ def test_ios_adds_a_button_for_every_sentence(tmp_path: Path) -> None:
         assert phone.called == [("reply_to_call", REPLY)]
         assert phone.cleared() == [phone.alerts()[0]["data"]["tag"]]
         assert len(phone.alerts()) == 1
+
+    with_phone(tmp_path, scenario)
+
+
+async def tap_sentence(phone: Phone, platform: str, shown: int) -> tuple[dict[str, Any], int]:
+    """Tap the sentence of the ``shown``-th alert; that alert and the number of alerts shown by then."""
+
+    ring = await phone.shown(shown)
+    if platform == "android":
+        await phone.tap(ring["data"]["actions"][2]["action"])
+        shown += 1
+        await phone.tap((await phone.shown(shown))["data"]["actions"][0]["action"])
+    else:
+        await phone.tap(ring["data"]["actions"][3]["action"])
+    return ring, shown
+
+
+@pytest.mark.parametrize("platform", ["android", "ios"])
+@pytest.mark.parametrize("error", [
+    # Refused before the call was touched: busy, not ringing, a codec Home Assistant cannot encode.
+    ServiceValidationError("the station is busy"),
+    HomeAssistantError("Home Assistant cannot encode Speex"),
+])
+def test_a_reply_that_fails_brings_the_alert_back_and_it_can_be_answered(
+    tmp_path: Path, platform: str, error: Exception,
+) -> None:
+    blueprint = blueprint_for(platform, "Please wait.")
+
+    async def scenario(phone: Phone) -> None:
+        phone.reply_errors = [error]
+
+        async def taps(phone: Phone) -> None:
+            ring, shown = await tap_sentence(phone, platform, 1)
+            again = await phone.shown(shown + 1)
+            assert phone.called == [("reply_to_call", {**REPLY, "message": "Please wait."})]
+            # The same alert with the same buttons, and it says why it is back.
+            assert again["message"] == "The reply could not be said. You can still answer."
+            assert again["title"] == ring["title"]
+            assert again["data"] == ring["data"]
+            await phone.tap(again["data"]["actions"][0]["action"])
+            active = await phone.shown(shown + 2)
+            assert active["message"] == "Call active"
+            await phone.tap(active["data"]["actions"][0]["action"])
+
+        await phone.run_automation(blueprint, taps)
+        assert [name for name, _data in phone.called] == ["reply_to_call", "answer_call", "hangup_call"]
+        assert phone.called[1][1] == {"call_id": CALL_ID, "entity_id": [EVENT]}
+
+    with_phone(tmp_path, scenario)
+
+
+@pytest.mark.parametrize("platform", ["android", "ios"])
+def test_after_a_failed_reply_the_sentence_can_be_tried_again(tmp_path: Path, platform: str) -> None:
+    blueprint = blueprint_for(platform, "Please wait.")
+
+    async def scenario(phone: Phone) -> None:
+        phone.reply_errors = [HomeAssistantError("the station is busy")]
+
+        async def taps(phone: Phone) -> None:
+            _ring, shown = await tap_sentence(phone, platform, 1)
+            _again, shown = await tap_sentence(phone, platform, shown + 1)
+            assert len(phone.alerts()) == shown
+
+        await phone.run_automation(blueprint, taps)
+        # The second reply was said: no alert comes back and the last one is cleared.
+        assert [name for name, _data in phone.called] == ["reply_to_call", "reply_to_call"]
+        assert len(phone.alerts()) == (4 if platform == "android" else 2)
+        assert phone.notified[-1]["message"] == "clear_notification"
+
+    with_phone(tmp_path, scenario)
+
+
+@pytest.mark.parametrize("platform", ["android", "ios"])
+def test_an_alert_that_came_back_and_nobody_touches_is_cleared_at_its_timeout(tmp_path: Path, platform: str) -> None:
+    blueprint = blueprint_for(platform, "Please wait.", timeout=1)
+
+    async def scenario(phone: Phone) -> None:
+        phone.reply_errors = [HomeAssistantError("the station is busy")]
+
+        async def taps(phone: Phone) -> None:
+            _ring, shown = await tap_sentence(phone, platform, 1)
+            await phone.shown(shown + 1)
+
+        await phone.run_automation(blueprint, taps)
+        assert len(phone.called) == 1
+        assert phone.notified[-1] == {
+            "message": "clear_notification", "data": {"tag": phone.alerts()[0]["data"]["tag"], **(
+                {"priority": "high", "ttl": 0} if platform == "android" else {}
+            )},
+        }
 
     with_phone(tmp_path, scenario)
 

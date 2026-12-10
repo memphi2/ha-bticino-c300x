@@ -44,6 +44,20 @@ def _blueprint(filename: str) -> dict[str, Any]:
     )
 
 
+def _alert_steps(data: dict[str, Any]) -> list[Any]:
+    """The steps of a phone alert: its variables and one round of the alert.
+
+    The round repeats while a quick reply of it could not be said.
+    """
+
+    variables, loop = data["action"]
+    assert set(loop) == {"repeat"}
+    assert loop["repeat"]["until"] == [
+        {"condition": "template", "value_template": "{{ reply_failed_round != repeat.index }}"},
+    ]
+    return [variables, *loop["repeat"]["sequence"]]
+
+
 # Call actions name the unit and the call they belong to (docs/dev/multi-outdoor-units.md).
 CALL_TARGET = {"entity_id": "{{ doorbell_event }}"}
 CALL_DATA = {"call_id": "{{ call_id }}"}
@@ -291,17 +305,17 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
     inputs = data["blueprint"]["input"]
     # Only local action-ID initialization precedes the ringing notification.
     assert set(data["action"][0]) == {"variables"}
-    action = data["action"][1]
-    wake_action = data["action"][2]
+    action = _alert_steps(data)[1]
+    wake_action = _alert_steps(data)[2]
     notify_data = action["data"]["data"]
     templates = "\n".join(condition["value_template"] for condition in data["condition"])
     services = [
         item["service"]
-        for item in data["action"]
+        for item in _alert_steps(data)
         if isinstance(item, dict) and "service" in item
     ]
-    answer_sequence = data["action"][4]["choose"][0]["sequence"]
-    hangup_sequence = data["action"][4]["choose"][1]["sequence"]
+    answer_sequence = _alert_steps(data)[4]["choose"][0]["sequence"]
+    hangup_sequence = _alert_steps(data)[4]["choose"][1]["sequence"]
     answer_services = [
         item["service"]
         for item in answer_sequence
@@ -362,7 +376,7 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "uri": "{{ dashboard_path }}",
         },
     ]
-    assert data["action"][3]["wait_for_trigger"] == [
+    assert _alert_steps(data)[3]["wait_for_trigger"] == [
         {
             "platform": "event",
             "event_type": "mobile_app_notification_action",
@@ -411,10 +425,10 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
 def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> None:
     data = _blueprint("doorbell_call_ios.yaml")
     inputs = data["blueprint"]["input"]
-    notify_data = data["action"][1]["data"]["data"]
-    wait_triggers = data["action"][2]["wait_for_trigger"]
-    answer_sequence = data["action"][3]["choose"][0]["sequence"]
-    hangup_sequence = data["action"][3]["choose"][1]["sequence"]
+    notify_data = _alert_steps(data)[1]["data"]["data"]
+    wait_triggers = _alert_steps(data)[2]["wait_for_trigger"]
+    answer_sequence = _alert_steps(data)[3]["choose"][0]["sequence"]
+    hangup_sequence = _alert_steps(data)[3]["choose"][1]["sequence"]
     templates = "\n".join(condition["value_template"] for condition in data["condition"])
 
     assert "entry_id" not in inputs
@@ -532,11 +546,11 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
         ("doorbell_call_ios.yaml", 3),
     ):
         data = _blueprint(filename)
-        wait_triggers = data["action"][choose_index - 1]["wait_for_trigger"]
+        wait_triggers = _alert_steps(data)[choose_index - 1]["wait_for_trigger"]
         door_triggers = [
             trigger for trigger in wait_triggers if trigger.get("id") == "door_unlock"
         ]
-        default_sequence = data["action"][choose_index]["default"]
+        default_sequence = _alert_steps(data)[choose_index]["default"]
 
         # The Door events of the station's units, whatever opened the door.
         assert door_triggers == [DOOR_OPENED_TRIGGER], filename
@@ -551,7 +565,7 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
 
         branch_conditions = [
             branch["conditions"][0]["value_template"]
-            for branch in data["action"][choose_index]["choose"]
+            for branch in _alert_steps(data)[choose_index]["choose"]
         ]
         assert not any("door_unlock" in condition for condition in branch_conditions), (
             filename
@@ -618,7 +632,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 variables[name] = Template(blueprint["variables"][name], hass).async_render(variables)
             assert sorted(variables["door_events"]) == ["event.garden_door", "event.gate_door"]
 
-            door = [item for item in blueprint["action"][choose_index - 1]["wait_for_trigger"] if item.get("id") == "door_unlock"]
+            door = [item for item in _alert_steps(blueprint)[choose_index - 1]["wait_for_trigger"] if item.get("id") == "door_unlock"]
             fired: list[dict[str, Any]] = []
 
             async def action(run_variables: dict[str, Any], context: Any = None) -> None:
@@ -637,7 +651,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 hass.states.async_set(entity_id, state, {"event_types": ["opened"]})
                 await hass.async_block_till_done()
             assert fired == [], filename
-            timeout = Template(blueprint["action"][choose_index - 1]["timeout"], hass)
+            timeout = Template(_alert_steps(blueprint)[choose_index - 1]["timeout"], hass)
             assert timeout.async_render({**variables, "notification_timeout_seconds": 37}) == 37
             hass.states.async_set("event.garden_door", opened_2, {"event_types": ["opened"]})
             await hass.async_block_till_done()
@@ -648,7 +662,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
             from homeassistant.helpers import config_validation as cv
             from homeassistant.helpers.script import Script
 
-            wait_step = blueprint["action"][choose_index - 1]
+            wait_step = _alert_steps(blueprint)[choose_index - 1]
             script = Script(hass, cv.SCRIPT_SCHEMA([wait_step]), "early_open", "automation")
             async with asyncio.timeout(2):
                 result = await script.async_run(
@@ -657,7 +671,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 )
             assert result is not None and result.variables["wait"]["trigger"] is None
 
-            for branch in blueprint["action"][choose_index]["choose"]:
+            for branch in _alert_steps(blueprint)[choose_index]["choose"]:
                 template = Template(branch["conditions"][0]["value_template"], hass)
                 assert template.async_render({
                     "wait": {"trigger": fired[0]}, "answer_action": "answer", "hangup_action": "hangup",
@@ -775,7 +789,7 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
                             for value in node:
                                 collect_contracts(value, waits, conditions)
 
-                    collect_contracts(data["action"], waits, conditions)
+                    collect_contracts(_alert_steps(data), waits, conditions)
                     # Answer, ring Hang Up, active-call Hang Up, the three quick
                     # replies and, on Android, the Reply button before them.
                     assert len(waits) == (7 if platform == "android" else 6)

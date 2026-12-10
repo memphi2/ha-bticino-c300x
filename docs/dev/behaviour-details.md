@@ -1070,7 +1070,7 @@ Run it after the ring capture has finished, for example from an `input_button`.
 It calls `bticino_c300x.evaluate_ring_analysis`, which reads the transcript
 from the capture's metadata file (by default the latest recording) and unlocks
 only if the capture is fresh and not yet used for an unlock, the whole
-transcript is the phrase (upper and lower case ignored) and `unlock_on_match` is on (off by default). Select the door station
+transcript is the phrase (upper and lower case, punctuation, symbols and extra blanks ignored; an apostrophe joins its word, every other mark separates words; nothing is searched inside the transcript) and `unlock_on_match` is on (off by default). Select the door station
 or the door's outdoor unit as the device. The unlock opens the door of the
 outdoor unit that rang; a capture from another station, or a device of another
 outdoor unit, is rejected. Each capture is reserved before the unlock is sent,

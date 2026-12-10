@@ -79,6 +79,12 @@ CONF_VIDEO_ENABLED = "video_enabled"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_TTS_LANGUAGE = "tts_language"
 SPEECH_OPTION_KEYS = (CONF_TTS_ENGINE, CONF_TTS_LANGUAGE)
+# The AI area of the settings: the AI Task entity that describes a visitor
+# image, and its instructions. Read when an image is described; nothing is
+# sent while no entity is chosen.
+CONF_AI_TASK_ENTITY = "ai_task_entity"
+CONF_AI_INSTRUCTIONS = "ai_instructions"
+AI_OPTION_KEYS = (CONF_AI_TASK_ENTITY, CONF_AI_INSTRUCTIONS)
 CONF_NATIVE_TWO_WAY_AUDIO = "native_two_way_audio"
 # Level of the door station's sound toward Home Assistant (live, calls and
 # ring recordings): the door level in the station's audio chip where it has

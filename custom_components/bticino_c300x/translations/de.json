@@ -1010,6 +1010,18 @@
           "tts_language": "Leer lassen für die Sprache der Engine. Eine Sprache, die die Engine anders benennt, zum Beispiel de für de_DE, wird so gespeichert, wie die Engine sie nennt."
         }
       },
+      "ai": {
+        "title": "KI",
+        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und auf der Karte unter dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet.",
+        "data": {
+          "ai_task_entity": "AI-Task-Entität",
+          "ai_instructions": "Anweisungen"
+        },
+        "data_description": {
+          "ai_task_entity": "Eine AI-Task-Entität von Home Assistant, die Bilder annimmt. Leer lassen, um die Beschreibung auszuschalten.",
+          "ai_instructions": "Was die Entität zum Bild gefragt wird. Leer lassen für die eingebauten Anweisungen: ein kurzer Satz in der Sprache von Home Assistant, ohne zu raten, wer eine Person ist."
+        }
+      },
       "device_activations": {
         "title": "Geräte und Funktionen",
         "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
@@ -1066,6 +1078,7 @@
           "video_audio": "Video und Audio",
           "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
+          "ai": "KI",
           "display": "Display",
           "done": "Fertig",
           "dashboard_alarm": "Alarmo"
@@ -1075,6 +1088,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
+          "ai": "AI-Task-Entität, die das Besucherbild nach einem Klingeln beschreibt.",
           "display": "Display-Patch, Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1088,6 +1102,7 @@
           "video_audio": "Video und Audio",
           "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
+          "ai": "KI",
           "display": "Display",
           "done": "Fertig",
           "dashboard_alarm": "Alarmo"
@@ -1097,6 +1112,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
+          "ai": "AI-Task-Entität, die das Besucherbild nach einem Klingeln beschreibt.",
           "display": "Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1524,7 +1540,9 @@
       "audio_codec_unsupported": "Dieser {model} bietet die Einstellung des Audio-Codecs nicht an.",
       "audio_codec_restart_pending": "Gespeichert, aber die Station wurde nicht neu gestartet. Starte die Station neu, um den neuen Audio-Codec zu verwenden (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
-      "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen."
+      "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen.",
+      "ai_task_entity_missing": "Diese AI-Task-Entität gibt es nicht.",
+      "ai_instructions_too_long": "Die Anweisungen sind zu lang (höchstens 1000 Zeichen)."
     }
   },
   "entity": {
@@ -1867,6 +1885,9 @@
           "recording": "Aufnahme",
           "playback": "Wiedergabe"
         }
+      },
+      "visitor_description": {
+        "name": "Besucherbeschreibung"
       }
     },
     "switch": {

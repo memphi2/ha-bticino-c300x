@@ -46,6 +46,7 @@ from .const import (
     SIGNAL_SYSTEM_METRICS_CHANGED,
 )
 from .entity import C300XEntity
+from .entry_config import visitor_ai_configured
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .inventory_sensors import inventory_address_sensors
@@ -71,6 +72,7 @@ from .value_parsing import (
 from .video_messages import (
     latest_video_message_attributes,
 )
+from .visitor_description import C300XVisitorDescriptionSensor
 
 PARALLEL_UPDATES = 1
 _PERCENT = "%"
@@ -228,6 +230,8 @@ async def async_setup_entry(
         # A C100X records no voice memos: a count that stays 0 is not shown.
         if voice_memos_supported(entry.runtime_data.capabilities):
             entities.append(C300XVoiceMemosSensor(entry))
+    if visitor_ai_configured(entry):
+        entities.append(C300XVisitorDescriptionSensor(entry))
     async_add_entities(entities)
     if capability_is_supported(entry.runtime_data.capabilities, "doorbell_events"):
 

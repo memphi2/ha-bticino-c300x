@@ -63,7 +63,8 @@ def scoped_camera_image_metadata(
         return {}
     image = images[0]
     return {"stream_snapshots": True, "snapshot_latest": image["identity"]["name"],
-            "snapshot_captured_at": image["at"], "snapshot_retention_days": days}
+            "snapshot_captured_at": image["at"], "snapshot_retention_days": days,
+            "snapshot_description": manager.description(image["identity"]["name"])}
 
 
 async def async_scoped_camera_image(

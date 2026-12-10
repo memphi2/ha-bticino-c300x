@@ -1,6 +1,6 @@
 blueprint:
   name: BTicino Ring Call iOS phone alert
-  description: Ring an iPhone for an answerable Ring Call of the door station. The notification can open the configured dashboard, answer the call, and hang up.
+  description: Ring an iPhone for an answerable Ring Call of the door station. The notification can open the configured dashboard, answer the call, and hang up; with quick replies set, Home Assistant can say a sentence to the visitor instead.
   domain: automation
   source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/doorbell_call_ios.yaml
   input:
@@ -47,6 +47,24 @@ blueprint:
     open_title:
       name: Open dashboard button
       default: Open
+      selector:
+        text:
+    quick_reply_1:
+      name: Quick reply 1
+      description: A sentence Home Assistant says to the visitor at the outdoor unit when you tap its button. It answers the call, says the sentence with text-to-speech and hangs up. Empty for no button. Keep it short; the button shows the sentence.
+      default: ""
+      selector:
+        text:
+    quick_reply_2:
+      name: Quick reply 2
+      description: A second sentence. Empty for no button.
+      default: ""
+      selector:
+        text:
+    quick_reply_3:
+      name: Quick reply 3
+      description: A third sentence. Empty for no button.
+      default: ""
       selector:
         text:
     critical_sound:
@@ -145,6 +163,11 @@ variables:
   answer_title: !input answer_title
   hangup_title: !input hangup_title
   open_title: !input open_title
+  quick_reply_1: !input quick_reply_1
+  quick_reply_2: !input quick_reply_2
+  quick_reply_3: !input quick_reply_3
+  quick_replies: >-
+    {{ [quick_reply_1, quick_reply_2, quick_reply_3] | map('string') | map('trim') | list }}
   critical_sound: !input critical_sound
   critical_volume: !input critical_volume
   notification_timeout_seconds: !input notification_timeout_seconds
@@ -177,6 +200,25 @@ action:
   - variables:
       answer_action: "{{ 'C300X_IOS_RING_ANSWER_' ~ action_scope ~ '_' ~ context.id }}"
       hangup_action: "{{ 'C300X_IOS_RING_HANGUP_' ~ action_scope ~ '_' ~ context.id }}"
+      reply_action: "{{ 'C300X_IOS_RING_REPLY_' ~ action_scope ~ '_' ~ context.id }}"
+      # Answer, Hang up and Open as before; every quick reply adds a button.
+      ring_actions: >-
+        {% set ns = namespace(actions=[
+          {'action': answer_action, 'title': answer_title, 'uri': answer_dashboard_path,
+           'activationMode': 'foreground', 'authenticationRequired': false},
+          {'action': hangup_action, 'title': hangup_title, 'activationMode': 'background',
+           'authenticationRequired': false, 'destructive': true},
+          {'action': 'URI', 'title': open_title, 'uri': dashboard_path},
+        ]) %}
+        {% for text in quick_replies %}
+          {% if text %}
+            {% set ns.actions = ns.actions + [{
+              'action': reply_action ~ '_' ~ loop.index, 'title': text,
+              'activationMode': 'background', 'authenticationRequired': false,
+            }] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.actions }}
   - service: !input notify_service
     data:
       title: "{{ title }}"
@@ -194,20 +236,7 @@ action:
             volume: "{{ critical_volume | float(1) }}"
           interruption-level: critical
           category: camera
-        actions:
-          - action: "{{ answer_action }}"
-            title: "{{ answer_title }}"
-            uri: "{{ answer_dashboard_path }}"
-            activationMode: foreground
-            authenticationRequired: false
-          - action: "{{ hangup_action }}"
-            title: "{{ hangup_title }}"
-            activationMode: background
-            authenticationRequired: false
-            destructive: true
-          - action: URI
-            title: "{{ open_title }}"
-            uri: "{{ dashboard_path }}"
+        actions: "{{ ring_actions }}"
   - wait_for_trigger:
       - platform: event
         event_type: mobile_app_notification_action
@@ -217,6 +246,21 @@ action:
         event_type: mobile_app_notification_action
         event_data:
           action: "{{ hangup_action }}"
+      - id: quick_reply_1
+        platform: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ reply_action ~ '_1' }}"
+      - id: quick_reply_2
+        platform: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ reply_action ~ '_2' }}"
+      - id: quick_reply_3
+        platform: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ reply_action ~ '_3' }}"
       # Someone let the visitor in -- from the phone, the station, the
       # manufacturer's app or any other lock control: a Door event of this
       # station fires. A Door entity that comes back after a reload keeps its
@@ -326,6 +370,24 @@ action:
               message: clear_notification
               data:
                 tag: "{{ ring_tag }}"
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ wait.trigger is not none and (wait.trigger.id | default('', true) | string).startswith('quick_reply_') }}
+        sequence:
+          - service: !input notify_service
+            data:
+              message: clear_notification
+              data:
+                tag: "{{ ring_tag }}"
+          # The call may have ended meanwhile; nobody is left to speak to then.
+          - service: bticino_c300x.reply_to_call
+            continue_on_error: true
+            target:
+              entity_id: "{{ doorbell_event }}"
+            data:
+              call_id: "{{ call_id }}"
+              message: "{{ quick_replies[wait.trigger.id | replace('quick_reply_', '') | int - 1] }}"
     # Ring timeout, or the door was opened before anyone reacted: clear the
     # alert. On a door unlock the Ring Call itself is deliberately left alone --
     # opening the door does not decide whether someone still wants to talk to

@@ -77,6 +77,7 @@ def test_blueprints_are_valid_automation_blueprints() -> None:
         "doorbell_call_ios.yaml",
         "ring_capture.yaml",
         "strict_phrase_decision.yaml",
+        "visitor_description_announcement.yaml",
     }
 
     assert {path.name for path in BLUEPRINT_DIR.glob("*.yaml")} == expected
@@ -354,7 +355,12 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "title": "{{ hangup_title }}",
             "destructive": True,
         },
-        {"action": "URI", "title": "{{ open_title }}", "uri": "{{ dashboard_path }}"},
+        # Open, or Reply while a quick reply is set: Android shows three buttons.
+        {
+            "action": "{{ reply_action if reply_actions else 'URI' }}",
+            "title": "{{ reply_title if reply_actions else open_title }}",
+            "uri": "{{ dashboard_path }}",
+        },
     ]
     assert data["action"][3]["wait_for_trigger"] == [
         {
@@ -366,6 +372,11 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "platform": "event",
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
+        },
+        {
+            "platform": "event",
+            "event_type": "mobile_app_notification_action",
+            "event_data": {"action": "{{ reply_action }}"},
         },
         DOOR_OPENED_TRIGGER,
     ]
@@ -428,19 +439,10 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
         "volume": "{{ critical_volume | float(1) }}",
     }
     assert notify_data["push"]["interruption-level"] == "critical"
-    assert notify_data["actions"][0] == {
-        "action": "{{ answer_action }}",
-        "title": "{{ answer_title }}",
-        "uri": "{{ answer_dashboard_path }}",
-        "activationMode": "foreground",
-        "authenticationRequired": False,
-    }
-    assert notify_data["actions"][1]["action"] == "{{ hangup_action }}"
-    assert notify_data["actions"][2] == {
-        "action": "URI",
-        "title": "{{ open_title }}",
-        "uri": "{{ dashboard_path }}",
-    }
+    # The buttons are a list made in the first step: Answer, Hang up, Open and
+    # one per quick reply (test_quick_replies_are_buttons_of_the_phone_alert).
+    assert notify_data["actions"] == "{{ ring_actions }}"
+    assert "ring_actions" in data["action"][0]["variables"]
     assert wait_triggers == [
         {
             "platform": "event",
@@ -452,6 +454,15 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
         },
+        *(
+            {
+                "id": f"quick_reply_{number}",
+                "platform": "event",
+                "event_type": "mobile_app_notification_action",
+                "event_data": {"action": f"{{{{ reply_action ~ '_{number}' }}}}"},
+            }
+            for number in (1, 2, 3)
+        ),
         DOOR_OPENED_TRIGGER,
     ]
     assert answer_sequence[1] == {
@@ -688,6 +699,7 @@ def test_android_ring_call_commands_are_sent_as_urgent_messages() -> None:
         "clear_notification",
         "clear_notification",
         "clear_notification",
+        "clear_notification",
         "command_screen_on",
         "command_webview",
     ]
@@ -727,15 +739,18 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
                         {"event": "c300x_test_action_ids", "event_data": {
                             "answer_action": "{{ answer_action }}",
                             "hangup_action": "{{ hangup_action }}",
+                            "reply_action": "{{ reply_action }}",
                         }},
                     ])
                     script = Script(hass, sequence, f"test_{platform}", "automation")
                     contexts = [Context(), Context()]
                     for context in contexts:
-                        await script.async_run({"action_scope": "AUTOMATION_FRONT_DOOR"}, context)
+                        await script.async_run(
+                            {"action_scope": "AUTOMATION_FRONT_DOOR", "quick_replies": ["Wait.", "", ""]}, context,
+                        )
                         await hass.async_block_till_done()
                     old, current = emitted[-2:]
-                    for key in ("answer_action", "hangup_action"):
+                    for key in ("answer_action", "hangup_action", "reply_action"):
                         assert old[key] != current[key]
                         assert old[key].endswith(contexts[0].id)
                         assert current[key].endswith(contexts[1].id)
@@ -757,11 +772,17 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
                                 collect_contracts(value, waits, conditions)
 
                     collect_contracts(data["action"], waits, conditions)
-                    assert len(waits) == 3  # Answer, ring Hang Up, active-call Hang Up.
+                    # Answer, ring Hang Up, active-call Hang Up, the three quick
+                    # replies and, on Android, the Reply button before them.
+                    assert len(waits) == (7 if platform == "android" else 6)
                     expected = [Template(text, hass).async_render(current) for text in waits]
-                    assert set(expected) == set(current.values())
-                    assert set(expected).isdisjoint(old.values())
-                    assert len(conditions) == 3
+                    replies = {f"{current['reply_action']}_{number}" for number in (1, 2, 3)}
+                    assert set(expected) - replies == set(current.values()) - (
+                        {current["reply_action"]} if platform == "ios" else set()
+                    )
+                    assert replies <= set(expected)
+                    assert not any(old_action in action for action in expected for old_action in old.values())
+                    assert len(conditions) == (5 if platform == "android" else 4)
                     for key in ("answer_action", "hangup_action"):
                         for actions, accepted in ((old, False), (current, True)):
                             variables = {**current, "wait": {"trigger": {

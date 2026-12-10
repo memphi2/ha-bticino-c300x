@@ -34,7 +34,8 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
 def reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return build_reader(tmp_path_factory.mktemp("livecam-rtsp"), request.param)
+    directory = tmp_path_factory.mktemp("livecam-rtsp")
+    return build_reader(directory, request.param, directory / "no-system-trust.pem")
 
 
 def build_reader(directory: Path, sanitize: bool, ca: Path | None = None) -> Path:

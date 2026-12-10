@@ -185,17 +185,29 @@ class CallReplyUseCase:
     async def _hang_up(self, runtime: Any, call_id: str, failure: BaseException | None) -> bool:
         """Hang up exactly this call; True when it had ended by itself before.
 
-        The call is checked before HA's media closes: when it is over, a new
-        ring may be on a card already, and that card keeps its picture.
+        The call is checked before HA's media closes: when another call is
+        the current one, a new ring may be on a card already, and that card
+        keeps its picture. Only that answer leaves the hang-up out. An agent
+        that cannot say, or names no current call, is still asked to hang
+        up this call, which it refuses when the call is over; HA's media
+        then closes after the agent took the hang-up, when it is known to
+        be this call's.
         """
 
         try:
-            if (await runtime.api.async_calls()).current_call_id != call_id:
-                return True
-            prepare_stop = getattr(runtime.resources, "prepare_doorbell_video_stop", None)
-            if prepare_stop is not None:
+            current = (await runtime.api.async_calls()).current_call_id
+        except Exception as err:  # noqa: BLE001 - the answered call is hung up whatever the read did
+            _LOGGER.debug("The current call could not be read before the hang-up: %s", type(err).__name__)
+            current = None
+        if current is not None and current != call_id:
+            return True
+        prepare_stop = getattr(runtime.resources, "prepare_doorbell_video_stop", None)
+        try:
+            if prepare_stop is not None and current == call_id:
                 await prepare_stop()
             await runtime.api.async_hangup_doorbell_call(call_id)
+            if prepare_stop is not None and current is None:
+                await prepare_stop()
         except C300XCallNotCurrentError:
             # The visitor's call ended meanwhile: nothing is left to hang up.
             return True

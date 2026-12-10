@@ -27,6 +27,7 @@ from custom_components.bticino_c300x import (
 )
 from custom_components.bticino_c300x.agent_contracts import Call, CallsPayload
 from custom_components.bticino_c300x.api_errors import (
+    C300XAgentApiResponseError,
     C300XCallNotCurrentError,
     C300XRingCallNotActiveError,
 )
@@ -62,6 +63,9 @@ class Station:
         self.answer_error: Exception | None = None
         self.answer_reaches_station = True
         self.hangup_error: Exception | None = None
+        # The calls read fails, or names no current call although one runs.
+        self.calls_error: Exception | None = None
+        self.names_no_current_call = False
         self.async_set_doorstation_audio_level = AsyncMock()
 
     @property
@@ -69,8 +73,11 @@ class Station:
         return self.call is not None and self.call.state == "answered"
 
     async def async_calls(self) -> CallsPayload:
+        if self.calls_error is not None:
+            raise self.calls_error
         return CallsPayload(
-            raw={}, boot_id="boot", current_call_id=self.call.call_id if self.call else None,
+            raw={}, boot_id="boot",
+            current_call_id=self.call.call_id if self.call and not self.names_no_current_call else None,
             calls=(self.call,) if self.call else (), station_state=None,
         )
 
@@ -510,6 +517,7 @@ def test_a_hang_up_that_fails_after_the_sentence_is_an_error(lab: Any) -> None:
 
 def test_a_call_that_ended_during_the_sentence_was_not_played(lab: Any) -> None:
     this = lab()
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop = AsyncMock()
 
     def visitor_leaves() -> None:
         if len(this.packets) == 4:
@@ -522,7 +530,9 @@ def test_a_call_that_ended_during_the_sentence_was_not_played(lab: Any) -> None:
 
     # Sent in full, but nobody can say how much of it the visitor heard.
     assert run(this, scenario) == {"call_id": CALL_ID, "played": False, "duration": 0.1}
-    assert not [asked for asked in this.station.asked if asked.startswith("hangup")]
+    # No current call is no proof that this one is over: the agent is asked and refuses.
+    assert [asked for asked in this.station.asked if asked.startswith("hangup")] == [f"hangup {CALL_ID}"]
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop.assert_not_awaited()
 
 
 def test_a_new_ring_after_the_replied_call_keeps_its_card_media(lab: Any) -> None:
@@ -544,6 +554,38 @@ def test_a_new_ring_after_the_replied_call_keeps_its_card_media(lab: Any) -> Non
     this.entry.runtime_data.resources.prepare_doorbell_video_stop.assert_not_awaited()
     assert not [asked for asked in this.station.asked if asked.startswith("hangup")]
     assert this.station.call is not None and this.station.call.call_id == "0badc0de-4"
+
+
+@pytest.mark.parametrize("trouble", [
+    TimeoutError("the agent does not answer"),
+    C300XAgentApiResponseError("device agent returned malformed calls"),
+    # The agent's answer has no current call, for example with an entry Home Assistant cannot read.
+    None,
+])
+def test_an_answered_call_is_hung_up_also_when_the_agent_cannot_name_the_current_call(
+    lab: Any, trouble: Exception | None,
+) -> None:
+    this = lab()
+
+    async def prepare_stop() -> None:
+        this.station.asked.append("media closed")
+
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop = prepare_stop
+
+    def agent_stumbles() -> None:
+        if len(this.packets) == 4:
+            this.station.calls_error = trouble
+            this.station.names_no_current_call = trouble is None
+
+    this.on_packet = agent_stumbles
+
+    async def scenario() -> Any:
+        return await this.reply()
+
+    assert run(this, scenario)["played"] is True
+    # Hung up once; the media closes only after the agent took the hang-up of this call.
+    assert this.station.asked[-3:] == ["listener closed", f"hangup {CALL_ID}", "media closed"]
+    assert this.station.call is None
 
 
 def test_the_media_of_the_replied_call_closes_before_its_hang_up(lab: Any) -> None:

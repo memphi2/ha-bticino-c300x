@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import random
 import socket
 import struct
@@ -29,6 +30,49 @@ _ANNOUNCEMENT_PREROLL_SECONDS = 1.0
 # G.711 µ-law (PT 0) or the device receive pipeline cannot decode it.
 _TALKBACK_SPEEX_PAYLOAD_TYPE = 97
 _TALKBACK_PCMU_PAYLOAD_TYPE = 0
+
+
+class TalkbackNotReadyError(HomeAssistantError):
+    """The agent did not open the answered call's talkback to this host in time."""
+
+
+def talkback_encoder_available(codec_pcmu: bool) -> bool:
+    """Whether this Home Assistant can encode the station's codec; not every PyAV has Speex."""
+
+    try:
+        import av
+
+        _create_talkback_encoder(av, codec_pcmu=codec_pcmu)
+    except (ImportError, HomeAssistantError):
+        return False
+    return True
+
+
+async def async_play_talkback_when_ready(
+    entry: Any,
+    host: str,
+    source: Path | bytes,
+    stop_event: threading.Event,
+    *,
+    codec_pcmu: bool = False,
+    tail_seconds: float = 0.0,
+) -> float:
+    """Wait for ring-call talkback, play one sound and return the seconds played.
+
+    The sound follows a second of silence and is followed by ``tail_seconds``
+    of it, so the unit plays its first and last word before the call ends.
+    """
+
+    await _async_wait_talkback_ready(entry)
+    try:
+        return await _async_run_talkback_worker(
+            host, source, stop_event, codec_pcmu=codec_pcmu, keep_alive=False,
+            tail_seconds=tail_seconds,
+        )
+    except HomeAssistantError:
+        raise
+    except Exception as err:
+        raise HomeAssistantError("C300X talkback playback failed") from err
 
 
 async def async_keep_talkback_alive_when_ready(
@@ -64,22 +108,22 @@ async def _async_wait_talkback_ready(entry: Any) -> None:
         ):
             return
         await asyncio.sleep(0.2)
-    raise HomeAssistantError(
+    raise TalkbackNotReadyError(
         "C300X talkback was not ready for announcement playback"
     )
 
 
 async def _async_run_talkback_worker(
-    host: str, source: Path | None, stop_event: threading.Event,
-    *, codec_pcmu: bool, keep_alive: bool = True,
-) -> None:
+    host: str, source: Path | bytes | None, stop_event: threading.Event,
+    *, codec_pcmu: bool, keep_alive: bool = True, **sender: Any,
+) -> float:
     """Do not release capture ownership until the executor has closed its socket."""
     worker = asyncio.create_task(asyncio.to_thread(
         _keep_talkback_alive_sync, host, source, stop_event,
-        codec_pcmu=codec_pcmu, keep_alive=keep_alive,
+        codec_pcmu=codec_pcmu, keep_alive=keep_alive, **sender,
     ))
     try:
-        await asyncio.shield(worker)
+        return await asyncio.shield(worker) or 0.0
     except asyncio.CancelledError:
         stop_event.set()
         # Repeated cancellation (caller, timeout, unload) must not detach the
@@ -98,12 +142,19 @@ async def _async_run_talkback_worker(
 
 def _keep_talkback_alive_sync(
     host: str,
-    source: Path | None,
+    source: Path | bytes | None,
     stop_event: threading.Event,
     *,
     codec_pcmu: bool = False,
     keep_alive: bool = True,
-) -> None:
+    tail_seconds: float = 0.0,
+) -> float:
+    """Send the source, then silence while ``keep_alive``; the seconds of source sent.
+
+    A source is a sound file or its bytes. ``tail_seconds`` of silence follow
+    a source that is not kept alive.
+    """
+
     try:
         import av
         from av.audio.fifo import AudioFifo
@@ -114,7 +165,7 @@ def _keep_talkback_alive_sync(
     if stop_event.is_set():
         if source is not None:
             raise HomeAssistantError("C300X announcement playback never started")
-        return
+        return 0.0
     sequence = random.randrange(0, 65536)
     timestamp = random.randrange(0, 2**32)
     ssrc = random.randrange(1, 2**32)
@@ -143,7 +194,8 @@ def _keep_talkback_alive_sync(
         )
         announcement_start = sequence, timestamp
         if source is not None and not stop_event.is_set():
-            with av.open(str(source)) as container:
+            sound = io.BytesIO(source) if isinstance(source, bytes) else str(source)
+            with av.open(sound, "r") as container:
                 audio_stream = next(
                     (stream for stream in container.streams if stream.type == "audio"),
                     None,
@@ -192,7 +244,12 @@ def _keep_talkback_alive_sync(
                     )
         if source is not None and (sequence, timestamp) == announcement_start:
             raise HomeAssistantError("C300X announcement playback never started")
-        while keep_alive and not stop_event.is_set():
+        played = ((timestamp - announcement_start[1]) & 0xFFFFFFFF) / _TALKBACK_SAMPLE_RATE
+        tail_frames = 0 if keep_alive else int(
+            tail_seconds * _TALKBACK_SAMPLE_RATE / _TALKBACK_FRAME_SAMPLES
+        )
+        while (keep_alive or tail_frames > 0) and not stop_event.is_set():
+            tail_frames -= 1
             frame = _new_silence_frame(av)
             sequence, timestamp, marker = _send_encoded_talkback_frame(
                 encoder,
@@ -207,7 +264,7 @@ def _keep_talkback_alive_sync(
                 stop_event=stop_event,
             )
         if stop_event.is_set():
-            return
+            return played
         for packet in encoder.encode(None):
             if stop_event.is_set():
                 break
@@ -223,6 +280,7 @@ def _keep_talkback_alive_sync(
                 timestamp + max(1, int(getattr(packet, "duration", None) or _TALKBACK_FRAME_SAMPLES))
             ) & 0xFFFFFFFF
             marker = False
+        return played
     finally:
         sock.close()
 

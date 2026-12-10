@@ -10,7 +10,6 @@ from custom_components.bticino_c300x.service_schema import (
     home_call_duration_seconds,
     stair_light_address,
     text_memo_text,
-    wyoming_port,
 )
 
 
@@ -60,13 +59,11 @@ def test_id_validators_reject_invalid_values(
         validator(value)
 
 
-def test_duration_and_port_validators_accept_boundaries() -> None:
+def test_duration_validators_accept_boundaries() -> None:
     assert home_call_duration_seconds("0") == 0
     assert home_call_duration_seconds("3600") == 3600
     assert capture_duration_seconds("1") == 1
     assert capture_duration_seconds("15") == 15
-    assert wyoming_port("1") == 1
-    assert wyoming_port("65535") == 65535
 
 
 @pytest.mark.parametrize("value", ["bad", -1, 3601])
@@ -79,12 +76,6 @@ def test_home_call_duration_rejects_invalid_values(value: object) -> None:
 def test_capture_duration_rejects_invalid_values(value: object) -> None:
     with pytest.raises(vol.Invalid, match="invalid duration seconds"):
         capture_duration_seconds(value)
-
-
-@pytest.mark.parametrize("value", ["bad", 0, 65536])
-def test_wyoming_port_rejects_invalid_values(value: object) -> None:
-    with pytest.raises(vol.Invalid, match="invalid Wyoming port"):
-        wyoming_port(value)
 
 
 def test_text_memo_text_normalizes_newlines() -> None:

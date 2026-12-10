@@ -23,11 +23,6 @@ ATTR_WAV_OUTPUT_DIR = "wav_output_dir"
 ATTR_ANNOUNCEMENT_PATH = "announcement_path"
 ATTR_CAPTURE_MODE = "capture_mode"
 ATTR_CAPTURE_PATH = "capture_path"
-ATTR_WAV_PATH = "wav_path"
-ATTR_RESULT_PATH = "result_path"
-ATTR_WYOMING_HOST = "wyoming_host"
-ATTR_WYOMING_PORT = "wyoming_port"
-ATTR_LANGUAGE = "language"
 ATTR_EXPECTED_PHRASE = "expected_phrase"
 ATTR_DECISION_PATH = "decision_path"
 ATTR_UNLOCK_ON_MATCH = "unlock_on_match"
@@ -89,18 +84,6 @@ def capture_duration_seconds(value: Any) -> int:
     if duration_seconds < 1 or duration_seconds > 15:
         raise vol.Invalid("invalid duration seconds")
     return duration_seconds
-
-
-def wyoming_port(value: Any) -> int:
-    """Validate Wyoming service port."""
-
-    try:
-        port = int(value)
-    except (TypeError, ValueError) as err:
-        raise vol.Invalid("invalid Wyoming port") from err
-    if port < 1 or port > 65535:
-        raise vol.Invalid("invalid Wyoming port")
-    return port
 
 
 def text_memo_text(value: Any) -> str:

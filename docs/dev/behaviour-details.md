@@ -1003,8 +1003,7 @@ match a known original. If one is missing, restart Home Assistant once, or use
 | BTicino Ring Call Android phone alert | `doorbell_call_android.yaml` | Rings an Android phone with **Answer**, **Hang Up**, **Open**. |
 | BTicino Ring Call iOS phone alert | `doorbell_call_ios.yaml` | Rings an iPhone (critical sound) with **Answer**, **Hang Up**, **Open**. |
 | BTicino Ring capture | `ring_capture.yaml` | [Records a clip on a ring](../classe-300x/2-use.md#recording-a-ring). |
-| BTicino Ring capture and Wyoming transcription | `ring_capture_wyoming.yaml` | Records and transcribes with a local Wyoming Whisper service. |
-| BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks a transcription for an exact phrase; optional unlock. |
+| BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks the transcript of a ring recording for an exact phrase; optional unlock. |
 | BTicino Calendar display reminder | `calendar_display_reminder.yaml` | Reminder on the station's HA page before a calendar event. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor unit
@@ -1055,20 +1054,23 @@ data:
 
 ### Capture and Transcription
 
-The Wyoming blueprint always records audio, so it answers the Ring Call. It
-stores the capture response as `capture` and passes `capture.metadata_path` and
-`capture.raw_wav_path` to `bticino_c300x.run_ring_wyoming_analysis`; that
-response (`analysis`) holds `result_path`. With the result path left empty, the
-result goes to `analysis/result.json` beside the recording's metadata; a custom
-path must not be shared between automations or devices.
-`/config/c300x/analysis/result.json` points to the latest result of any device.
+With a speech-to-text entity chosen in the **AI** settings, a ring recording
+with audio is transcribed by that entity right after the capture. Recording
+audio answers the Ring Call. `bticino_c300x.capture_doorbell_call` returns once
+the transcript is there (at most 60 seconds later) and its response holds
+`transcript` and `transcribed_at`; both are also written to the recording's
+metadata file (`metadata_path`) and kept with the visit. Without an entity,
+without audio, or when the entity fails or hears nothing, the response has no
+`transcript`. `/config/c300x/latest.capture.json` points to the latest
+recording of any device.
 
 ### Strict Phrase Decision
 
-Run it after transcription, for example from an `input_button`. It calls
-`bticino_c300x.evaluate_ring_analysis`, which unlocks only if the result
-belongs to a fresh capture not yet used for an unlock, the phrase matches
-exactly and `unlock_on_match` is on (off by default). Select the door station
+Run it after the ring capture has finished, for example from an `input_button`.
+It calls `bticino_c300x.evaluate_ring_analysis`, which reads the transcript
+from the capture's metadata file (by default the latest recording) and unlocks
+only if the capture is fresh and not yet used for an unlock, the whole
+transcript is the phrase (upper and lower case ignored) and `unlock_on_match` is on (off by default). Select the door station
 or the door's outdoor unit as the device. The unlock opens the door of the
 outdoor unit that rang; a capture from another station, or a device of another
 outdoor unit, is rejected. Each capture is reserved before the unlock is sent,

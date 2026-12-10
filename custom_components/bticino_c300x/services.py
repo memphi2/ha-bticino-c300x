@@ -23,7 +23,6 @@ from .const import (
     SERVICE_PLAY_LATEST_VIDEO_MESSAGE,
     SERVICE_PLAY_LATEST_VOICE_MEMO,
     SERVICE_RUN_ACTION,
-    SERVICE_RUN_RING_WYOMING_ANALYSIS,
     SERVICE_START_HOME_CALL,
     SERVICE_STOP_HOME_CALL,
     SERVICE_WRITE_TEXT_MEMO,
@@ -78,9 +77,6 @@ from .service_schema import (
     ATTR_INCLUDE_AUDIO as _ATTR_INCLUDE_AUDIO,
 )
 from .service_schema import (
-    ATTR_LANGUAGE as _ATTR_LANGUAGE,
-)
-from .service_schema import (
     ATTR_MEDIA_PLAYER_ENTITY_ID as _ATTR_MEDIA_PLAYER_ENTITY_ID,
 )
 from .service_schema import (
@@ -90,9 +86,6 @@ from .service_schema import (
     ATTR_READ as _ATTR_READ,
 )
 from .service_schema import (
-    ATTR_RESULT_PATH as _ATTR_RESULT_PATH,
-)
-from .service_schema import (
     ATTR_TEXT as _ATTR_TEXT,
 )
 from .service_schema import (
@@ -100,15 +93,6 @@ from .service_schema import (
 )
 from .service_schema import (
     ATTR_WAV_OUTPUT_DIR as _ATTR_WAV_OUTPUT_DIR,
-)
-from .service_schema import (
-    ATTR_WAV_PATH as _ATTR_WAV_PATH,
-)
-from .service_schema import (
-    ATTR_WYOMING_HOST as _ATTR_WYOMING_HOST,
-)
-from .service_schema import (
-    ATTR_WYOMING_PORT as _ATTR_WYOMING_PORT,
 )
 from .service_schema import (
     boolean_service_value as _boolean_service_value,
@@ -122,9 +106,6 @@ from .service_schema import (
 from .service_schema import (
     text_memo_text as _text_memo_text,
 )
-from .service_schema import (
-    wyoming_port as _wyoming_port,
-)
 from .service_target import TARGET_FIELDS, ServiceTarget, resolve_service_target
 from .use_cases.common import raise_agent_command_failed
 from .use_cases.device_actions import DeviceActionsUseCase
@@ -137,8 +118,7 @@ from .use_cases.ring_call import RingCallUseCase
 from .use_cases.ring_capture import RingCaptureUseCase
 
 _BASE_SERVICES_MARKER = "__services_registered"
-_RESPONSE_SERVICES = {SERVICE_CAPTURE_DOORBELL_CALL, SERVICE_RUN_RING_WYOMING_ANALYSIS, "camera_picture",
-                      "list_video_sources"}
+_RESPONSE_SERVICES = {SERVICE_CAPTURE_DOORBELL_CALL, "camera_picture", "list_video_sources"}
 type _ServiceHandler = Callable[[ServiceCall], Awaitable[dict[str, Any] | None]]
 type _ServiceSpec = tuple[str, _ServiceHandler, vol.Schema]
 
@@ -286,22 +266,8 @@ class _C300XServiceHandlers:
             announcement_path=call.data.get(_ATTR_ANNOUNCEMENT_PATH),
         )
 
-    async def async_run_ring_wyoming_analysis(self, call: ServiceCall) -> dict[str, Any]:
-        """Transcribe the latest C300X ring raw WAV through Wyoming Whisper."""
-
-        result = await RingAnalysisUseCase(self._hass).transcribe(
-            wyoming_host=call.data[_ATTR_WYOMING_HOST],
-            wyoming_port=call.data.get(_ATTR_WYOMING_PORT, 10300),
-            capture_path=call.data.get(_ATTR_CAPTURE_PATH),
-            wav_path=call.data.get(_ATTR_WAV_PATH),
-            result_path=call.data.get(_ATTR_RESULT_PATH),
-            language=call.data.get(_ATTR_LANGUAGE),
-            expected_phrase=call.data.get(_ATTR_EXPECTED_PHRASE),
-        )
-        return {"result_path": str(result)}
-
     async def async_evaluate_ring_analysis(self, call: ServiceCall) -> None:
-        """Evaluate a ring-analysis result and optionally open the calling unit."""
+        """Compare a recording's transcript with a phrase and optionally open the calling unit."""
 
         unlock_on_match = bool(call.data.get(_ATTR_UNLOCK_ON_MATCH, False))
 
@@ -310,10 +276,9 @@ class _C300XServiceHandlers:
             return target.entry, target.unit_id
 
         await RingAnalysisUseCase(self._hass).evaluate(
-            result_path=call.data.get(_ATTR_RESULT_PATH),
-            decision_path=call.data.get(_ATTR_DECISION_PATH),
+            expected_phrase=call.data[_ATTR_EXPECTED_PHRASE],
             capture_path=call.data.get(_ATTR_CAPTURE_PATH),
-            expected_phrase=call.data.get(_ATTR_EXPECTED_PHRASE),
+            decision_path=call.data.get(_ATTR_DECISION_PATH),
             unlock_on_match=unlock_on_match,
             unlock_target_provider=unlock_target,
         )
@@ -423,20 +388,10 @@ def _base_service_specs(handlers: _C300XServiceHandlers) -> tuple[_ServiceSpec, 
         (SERVICE_STOP_HOME_CALL, handlers.async_stop_home_call, _targeted()),
         ("camera_picture", handlers.async_camera_picture, PICTURE_SCHEMA.extend(TARGET_FIELDS)),
         ("list_video_sources", handlers.async_list_video_sources, _targeted()),
-        (SERVICE_RUN_RING_WYOMING_ANALYSIS, handlers.async_run_ring_wyoming_analysis, vol.Schema({
-            vol.Required(_ATTR_WYOMING_HOST): cv.string,
-            vol.Optional(_ATTR_WYOMING_PORT, default=10300): _wyoming_port,
-            vol.Optional(_ATTR_CAPTURE_PATH): cv.string,
-            vol.Optional(_ATTR_WAV_PATH): cv.string,
-            vol.Optional(_ATTR_RESULT_PATH): cv.string,
-            vol.Optional(_ATTR_LANGUAGE): cv.string,
-            vol.Optional(_ATTR_EXPECTED_PHRASE): cv.string,
-        })),
         (SERVICE_EVALUATE_RING_ANALYSIS, handlers.async_evaluate_ring_analysis, _targeted({
-            vol.Optional(_ATTR_RESULT_PATH): cv.string,
-            vol.Optional(_ATTR_DECISION_PATH): cv.string,
+            vol.Required(_ATTR_EXPECTED_PHRASE): cv.string,
             vol.Optional(_ATTR_CAPTURE_PATH): cv.string,
-            vol.Optional(_ATTR_EXPECTED_PHRASE): cv.string,
+            vol.Optional(_ATTR_DECISION_PATH): cv.string,
             vol.Optional(_ATTR_UNLOCK_ON_MATCH, default=False): _boolean_service_value,
         })),
         (SERVICE_PLAY_LATEST_VIDEO_MESSAGE, handlers.async_play_latest_video_message, _play_media_schema()),

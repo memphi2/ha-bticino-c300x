@@ -2471,7 +2471,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle",
-      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture, Ring capture and Wyoming transcription) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
+      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },
   "selector": {
@@ -2810,7 +2810,7 @@
     },
     "capture_doorbell_call": {
       "name": "Türvideo aufnehmen",
-      "description": "Nimmt ein kurzes Video in Home Assistant auf: von einem eingehenden Klingelruf oder ohne Klingeln bei freiem Medienkanal.",
+      "description": "Nimmt ein kurzes Video in Home Assistant auf: von einem eingehenden Klingelruf oder ohne Klingeln bei freiem Medienkanal. Ist in den KI-Einstellungen eine Spracherkennungs-Entität gewählt, enthält die Antwort einer Klingelaufnahme mit Ton auch das Gesagte (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Aufnahmemodus",
@@ -2846,59 +2846,21 @@
         }
       }
     },
-    "run_ring_wyoming_analysis": {
-      "name": "Klingel-Audio mit Wyoming Whisper transkribieren",
-      "description": "Transkribiert eine vorhandene Roh-WAV-Datei eines Klingelrufs mit einem lokalen Wyoming-Whisper-Dienst und schreibt ein JSON-Ergebnis. Ohne Angabe werden /config/c300x/latest.capture.json und die zugehörige latest.raw.wav verwendet; ohne Aufnahme-Metadaten die neueste *.raw.wav direkt unter /config/c300x/.",
+    "evaluate_ring_analysis": {
+      "name": "Klingel-Analyse auswerten",
+      "description": "Vergleicht, was ein Besucher in einer Klingelaufnahme gesagt hat, mit einem genauen Satz und öffnet auf Wunsch die Tür, aber nur bei Übereinstimmung. Der Text stammt aus der eingebauten Transkription der Aufnahme (Spracherkennungs-Entität in den KI-Einstellungen); diese Aktion sendet selbst keinen Ton.",
       "fields": {
-        "wyoming_host": {
-          "name": "Wyoming-Host",
-          "description": "Hostname oder IP-Adresse des Wyoming-Whisper-Dienstes, zum Beispiel core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Wyoming-Port",
-          "description": "TCP-Port von Wyoming Whisper."
+        "expected_phrase": {
+          "name": "Erwarteter Satz",
+          "description": "Genauer Satz, dem die Transkription der Aufnahme entsprechen muss; Groß- und Kleinschreibung spielt keine Rolle."
         },
         "capture_path": {
           "name": "Pfad der Aufnahme-Metadaten",
-          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/latest.capture.json, falls vorhanden."
-        },
-        "wav_path": {
-          "name": "WAV-Pfad",
-          "description": "Optionaler Pfad einer Mono-WAV-Datei unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe die Roh-WAV aus den Aufnahme-Metadaten, normalerweise /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Ergebnispfad",
-          "description": "Optionaler JSON-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Leer bedeutet analysis/result.json neben den Aufnahme-Metadaten oder /config/c300x/analysis/result.json bei einer einzelnen WAV-Datei. Verwende eigene Pfade nicht für mehrere Geräte."
-        },
-        "language": {
-          "name": "Sprache",
-          "description": "Optionaler Sprachhinweis für Whisper, zum Beispiel de oder en."
-        },
-        "expected_phrase": {
-          "name": "Erwarteter Satz",
-          "description": "Optionaler Satz, der genau mit dem Transkript verglichen wird."
-        }
-      }
-    },
-    "evaluate_ring_analysis": {
-      "name": "Klingel-Analyse auswerten",
-      "description": "Wertet das JSON-Ergebnis einer lokalen Klingel-Transkription aus und öffnet auf Wunsch die Tür, aber nur bei genauer Übereinstimmung des Satzes. Dieser Dienst führt selbst keine KI aus.",
-      "fields": {
-        "result_path": {
-          "name": "Ergebnispfad",
-          "description": "JSON-Ergebnispfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/result.json."
+          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/, wie capture_doorbell_call sie in metadata_path zurückgibt. Ohne Angabe /config/c300x/latest.capture.json, die neueste Aufnahme."
         },
         "decision_path": {
           "name": "Entscheidungspfad",
           "description": "JSON-Pfad der Entscheidung unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/decision.json."
-        },
-        "capture_path": {
-          "name": "Pfad der Aufnahme-Metadaten",
-          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe der capture_path aus dem Ergebnis-JSON."
-        },
-        "expected_phrase": {
-          "name": "Erwarteter Satz",
-          "description": "Genauer gesprochener Satz, der übereinstimmen muss, wenn das Ergebnis-JSON kein phrase_match enthält."
         },
         "unlock_on_match": {
           "name": "Bei Übereinstimmung öffnen",

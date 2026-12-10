@@ -240,8 +240,8 @@ noAuth maintenance**, **Agent mDNS discovery**, **API firewall patch**,
 
 ## Actions
 
-All actions are `bticino_c300x.<name>`. Except for `run_ring_wyoming_analysis`
-and the call-bound `unlock_call`, they
+All actions are `bticino_c300x.<name>`. Except for the call-bound
+`unlock_call`, they
 take a target: one station or one outdoor unit, as a device or one of its
 entities. With one station the target can be left out; with more than one it
 is required. A station target means the unit of the current call, else the
@@ -261,8 +261,7 @@ equipment (or their entities) are refused.
 | `show_display_notification` | Quiet notice on the display. | `notification_id`, `title`, `message`, `icon` (`info`, `warning`, `calendar`), `priority` (`normal`, `important`, `urgent`), `expires_in` (1-604800 s), `actions` (up to two allowed actions) |
 | `dismiss_display_notification` | Removes that notice. | `notification_id` |
 | `capture_doorbell_call` | Records a clip ([below](#recording-clips)). | |
-| `run_ring_wyoming_analysis` | Transcribes a recording with a local Wyoming service. | `wyoming_host`, `wyoming_port`, `language`, paths |
-| `evaluate_ring_analysis` | Checks a transcription for an exact phrase. An unlock requires a recording tied to the confirmed press and entrance. If Home Assistant answered and ended the call, the same press can still be used briefly, provided no other call has started. An on-demand recording, another entrance or a newer press cannot unlock. | `expected_phrase`, `unlock_on_match` |
+| `evaluate_ring_analysis` | Checks the transcript of a ring recording (by default the latest) for an exact phrase; needs a speech-to-text entity in the **AI** settings. An unlock requires a recording tied to the confirmed press and entrance. If Home Assistant answered and ended the call, the same press can still be used briefly, provided no other call has started. An on-demand recording, another entrance or a newer press cannot unlock. | `expected_phrase` (required), `capture_path`, `decision_path`, `unlock_on_match` |
 | `play_latest_video_message`, `play_latest_voice_memo` | Plays the latest item. Classe 300X only. | `media_player_entity_id` |
 | `write_text_memo` | Writes a text memo. Classe 300X only; not during a call. | `text`, `read` |
 

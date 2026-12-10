@@ -2471,7 +2471,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Evento de llamada y abrepuertas en la placa exterior predeterminada",
-      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre cada automatización creada con un blueprint de timbre (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) y selecciona su nueva entrada Doorbell. Hasta entonces no se ejecuta.\n2. Revisa tus otras automatizaciones. La guía de migración a 3.1 explica cómo sustituir filtros y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
+      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre cada automatización creada con un blueprint de timbre (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture) y selecciona su nueva entrada Doorbell. Hasta entonces no se ejecuta.\n2. Revisa tus otras automatizaciones. La guía de migración a 3.1 explica cómo sustituir filtros y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
     }
   },
   "selector": {
@@ -2810,7 +2810,7 @@
     },
     "capture_doorbell_call": {
       "name": "Capturar el vídeo del timbre",
-      "description": "Graba un vídeo corto en Home Assistant de una llamada de timbre entrante o de una transmisión a petición en reposo.",
+      "description": "Graba un vídeo corto en Home Assistant de una llamada de timbre entrante o de una transmisión a petición en reposo. Con una entidad de voz a texto elegida en los ajustes de IA, la respuesta de una grabación de llamada con sonido incluye también lo que se dijo (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Modo de captura",
@@ -2846,59 +2846,21 @@
         }
       }
     },
-    "run_ring_wyoming_analysis": {
-      "name": "Transcribir el audio del timbre con Wyoming Whisper",
-      "description": "Transcribe un archivo WAV sin procesar ya existente de una llamada de timbre con un servicio local Wyoming Whisper y escribe un resultado JSON. Por defecto usa /config/c300x/latest.capture.json y su latest.raw.wav; sin metadatos de captura, el *.raw.wav más reciente directamente dentro de /config/c300x/.",
+    "evaluate_ring_analysis": {
+      "name": "Evaluar el análisis del timbre",
+      "description": "Compara lo que dijo un visitante en una grabación de llamada con una frase exacta y, si se desea, abre la puerta solo cuando coincide. El texto procede de la transcripción integrada de la grabación (entidad de voz a texto en los ajustes de IA); esta acción no envía ningún sonido.",
       "fields": {
-        "wyoming_host": {
-          "name": "Host de Wyoming",
-          "description": "Nombre de host o dirección IP del servicio Wyoming Whisper, por ejemplo core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Puerto de Wyoming",
-          "description": "Puerto TCP de Wyoming Whisper."
+        "expected_phrase": {
+          "name": "Frase esperada",
+          "description": "Frase exacta que debe ser la transcripción de la grabación, sin distinguir mayúsculas y minúsculas."
         },
         "capture_path": {
           "name": "Ruta de los metadatos de captura",
-          "description": "JSON opcional con los metadatos de la captura dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, /config/c300x/latest.capture.json si existe."
-        },
-        "wav_path": {
-          "name": "Ruta del WAV",
-          "description": "Ruta opcional de un WAV mono dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, el WAV sin procesar de los metadatos de captura, normalmente /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Ruta del resultado",
-          "description": "Ruta JSON opcional dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Vacío selecciona analysis/result.json junto a los metadatos de captura, o /config/c300x/analysis/result.json para un WAV suelto. No compartas rutas propias entre dispositivos."
-        },
-        "language": {
-          "name": "Idioma",
-          "description": "Indicación opcional de idioma para Whisper, por ejemplo de o en."
-        },
-        "expected_phrase": {
-          "name": "Frase esperada",
-          "description": "Frase opcional que se compara de forma exacta con la transcripción."
-        }
-      }
-    },
-    "evaluate_ring_analysis": {
-      "name": "Evaluar el análisis del timbre",
-      "description": "Evalúa el resultado JSON de una transcripción local del timbre y, si se desea, abre la puerta solo cuando la frase coincide exactamente. Este servicio no ejecuta IA por sí mismo.",
-      "fields": {
-        "result_path": {
-          "name": "Ruta del resultado",
-          "description": "Ruta del resultado JSON dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, /config/c300x/analysis/result.json."
+          "description": "JSON opcional con los metadatos de la captura dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/, tal como lo devuelve capture_doorbell_call en metadata_path. Por defecto, /config/c300x/latest.capture.json, la grabación más reciente."
         },
         "decision_path": {
           "name": "Ruta de la decisión",
           "description": "Ruta JSON de la decisión dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, /config/c300x/analysis/decision.json."
-        },
-        "capture_path": {
-          "name": "Ruta de los metadatos de captura",
-          "description": "JSON opcional con los metadatos de la captura dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, el capture_path registrado en el JSON del resultado."
-        },
-        "expected_phrase": {
-          "name": "Frase esperada",
-          "description": "Frase hablada exacta que debe coincidir cuando el JSON del resultado no incluye phrase_match."
         },
         "unlock_on_match": {
           "name": "Abrir si coincide",

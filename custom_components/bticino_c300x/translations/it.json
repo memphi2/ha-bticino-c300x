@@ -2471,7 +2471,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Evento campanello e apertura porta sul posto esterno predefinito",
-      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
+      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
     }
   },
   "selector": {
@@ -2810,7 +2810,7 @@
     },
     "capture_doorbell_call": {
       "name": "Registra il video del campanello",
-      "description": "Registra un breve video in Home Assistant da una chiamata in arrivo o a richiesta quando le risorse multimediali sono libere.",
+      "description": "Registra un breve video in Home Assistant da una chiamata in arrivo o a richiesta quando le risorse multimediali sono libere. Con un'entità di riconoscimento vocale scelta nelle impostazioni IA, la risposta di una registrazione della chiamata con audio contiene anche ciò che è stato detto (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Modalità di registrazione",
@@ -2846,59 +2846,21 @@
         }
       }
     },
-    "run_ring_wyoming_analysis": {
-      "name": "Trascrivi l'audio del campanello con Wyoming Whisper",
-      "description": "Trascrive un file WAV grezzo esistente di una chiamata dal campanello con un servizio Wyoming Whisper locale e scrive un risultato JSON. Per impostazione predefinita usa /config/c300x/latest.capture.json e il suo latest.raw.wav; senza metadati di registrazione, il *.raw.wav più recente direttamente sotto /config/c300x/.",
+    "evaluate_ring_analysis": {
+      "name": "Valuta l'analisi del campanello",
+      "description": "Confronta ciò che un visitatore ha detto in una registrazione della chiamata con una frase esatta e, se richiesto, apre la porta solo in caso di corrispondenza. Il testo proviene dalla trascrizione integrata della registrazione (entità di riconoscimento vocale nelle impostazioni IA); questa azione non invia alcun audio.",
       "fields": {
-        "wyoming_host": {
-          "name": "Host Wyoming",
-          "description": "Nome host o indirizzo IP del servizio Wyoming Whisper, ad esempio core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Porta Wyoming",
-          "description": "Porta TCP di Wyoming Whisper."
+        "expected_phrase": {
+          "name": "Frase attesa",
+          "description": "Frase esatta a cui deve corrispondere la trascrizione della registrazione, senza distinguere maiuscole e minuscole."
         },
         "capture_path": {
           "name": "Percorso dei metadati di registrazione",
-          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/latest.capture.json se presente."
-        },
-        "wav_path": {
-          "name": "Percorso WAV",
-          "description": "Percorso facoltativo di un WAV mono sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, il WAV grezzo dei metadati di registrazione, di norma /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Percorso del risultato",
-          "description": "Percorso JSON facoltativo sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Vuoto seleziona analysis/result.json accanto ai metadati di registrazione, oppure /config/c300x/analysis/result.json per un WAV singolo. Non condividere percorsi personalizzati tra più dispositivi."
-        },
-        "language": {
-          "name": "Lingua",
-          "description": "Indicazione facoltativa della lingua per Whisper, ad esempio de o en."
-        },
-        "expected_phrase": {
-          "name": "Frase attesa",
-          "description": "Frase facoltativa da confrontare esattamente con la trascrizione."
-        }
-      }
-    },
-    "evaluate_ring_analysis": {
-      "name": "Valuta l'analisi del campanello",
-      "description": "Valuta il risultato JSON di una trascrizione locale del campanello e, se richiesto, apre la porta solo quando la frase corrisponde esattamente. Questo servizio non esegue alcuna IA.",
-      "fields": {
-        "result_path": {
-          "name": "Percorso del risultato",
-          "description": "Percorso del risultato JSON sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/analysis/result.json."
+          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/, come restituito da capture_doorbell_call in metadata_path. Per impostazione predefinita, /config/c300x/latest.capture.json, la registrazione più recente."
         },
         "decision_path": {
           "name": "Percorso della decisione",
           "description": "Percorso JSON della decisione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/analysis/decision.json."
-        },
-        "capture_path": {
-          "name": "Percorso dei metadati di registrazione",
-          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, il capture_path registrato nel JSON del risultato."
-        },
-        "expected_phrase": {
-          "name": "Frase attesa",
-          "description": "Frase pronunciata esatta da far corrispondere quando il JSON del risultato non fornisce phrase_match."
         },
         "unlock_on_match": {
           "name": "Apri se corrisponde",

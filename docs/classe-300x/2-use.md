@@ -681,8 +681,7 @@ Blueprints** at its start. If one is missing, restart Home Assistant once.
 | **BTicino Ring Call Android phone alert** | Rings an Android phone with **Answer**, **Hang Up** and **Open**. |
 | **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**. |
 | **BTicino Ring capture** | Records a clip on a ring. |
-| **BTicino Ring capture and Wyoming transcription** | Records and transcribes with a local Wyoming Whisper service. Always answers the call. |
-| **BTicino strict phrase decision** | Checks a transcription for an exact phrase; can open the door of the outdoor unit that rang (off by default). |
+| **BTicino strict phrase decision** | Checks what was said in the latest ring recording for an exact phrase (needs a speech-to-text entity in the **AI** settings); can open the door of the outdoor unit that rang (off by default). |
 | **BTicino Calendar display reminder** | Shows a notice on the station before a calendar event. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor

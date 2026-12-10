@@ -1,4 +1,8 @@
-"""Decision helpers for C300X ring-call transcription results."""
+"""Decide whether a visitor said the expected phrase in a ring recording.
+
+The words come from the built-in transcription: the capture keeps them in its
+metadata file. This module asks no speech-to-text entity itself.
+"""
 
 from __future__ import annotations
 
@@ -13,22 +17,22 @@ from homeassistant.exceptions import HomeAssistantError
 
 from ._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from .json_io import async_write_json_file
-from .ring_ai import _read_capture_metadata, _ring_capture_metadata_path
 from .ring_capture import _safe_c300x_path
 from .ring_capture_ledger import (
     MAX_RING_ANALYSIS_AGE_SECONDS,
     read_used_captures,
     reserve_capture,
 )
+from .stt_transcribe import transcript_text
 
-DEFAULT_RING_ANALYSIS_RESULT_PATH = "/config/c300x/analysis/result.json"
+DEFAULT_RING_CAPTURE_METADATA_PATH = "/config/c300x/latest.capture.json"
 DEFAULT_RING_ANALYSIS_DECISION_PATH = "/config/c300x/analysis/decision.json"
 DEFAULT_USED_RING_CAPTURES_PATH = "/config/c300x/analysis/used_captures.json"
 
 
 @dataclass(frozen=True)
 class RingAnalysisDecision:
-    """Strict decision derived from a local ring transcription result."""
+    """Strict decision derived from the transcript of one ring recording."""
 
     matched: bool
     phrase_match: bool
@@ -47,25 +51,20 @@ class RingAnalysisDecision:
 async def async_evaluate_ring_analysis(
     hass: Any,
     *,
-    result_path: str | None = None,
-    decision_path: str | None = None,
+    expected_phrase: str,
     capture_path: str | None = None,
-    expected_phrase: str | None = None,
+    decision_path: str | None = None,
     consume_on_match: bool = False,
-    require_capture: bool = False,
 ) -> RingAnalysisDecision:
-    """Evaluate a local Whisper result without image/person guessing."""
+    """Compare the transcript of a fresh, unused ring recording with the phrase.
 
-    result = await _async_ring_result_path(hass, result_path)
+    Without ``capture_path`` the latest recording is taken. A recording that
+    is missing, old, already used or has no transcript never matches.
+    """
+
     decision = _ring_decision_path(hass, decision_path)
-    payload = await _async_read_json(hass, result)
-    phrase_match = _phrase_match(payload, expected_phrase=expected_phrase)
-    guardrail = await _async_capture_guardrail_result(
-        hass,
-        payload,
-        capture_path=capture_path,
-        required=consume_on_match or require_capture,
-    )
+    guardrail = await _async_capture_guardrail_result(hass, capture_path)
+    phrase_match = _phrase_match(guardrail["transcript"], expected_phrase)
     matched = phrase_match and guardrail["ok"]
     if matched and consume_on_match:
         matched = await async_mark_ring_capture_used(hass, guardrail["capture_id"])
@@ -74,7 +73,6 @@ async def async_evaluate_ring_analysis(
             guardrail["reasons"].append("capture_already_used")
     decision_payload = {
         "created_at": datetime.now(UTC).isoformat(),
-        "result_path": str(result),
         "matched": matched,
         "phrase_match": phrase_match,
         "capture_guardrails_ok": guardrail["ok"],
@@ -82,8 +80,8 @@ async def async_evaluate_ring_analysis(
         "capture_id": guardrail["capture_id"],
         "capture_path": guardrail["capture_path"],
         "capture_entry_id": guardrail["capture_entry_id"],
-        "expected_phrase": expected_phrase or "",
-        "transcript": str(payload.get("transcript") or "").strip(),
+        "expected_phrase": expected_phrase,
+        "transcript": guardrail["transcript"],
     }
     await async_write_json_file(hass, decision, decision_payload)
     return RingAnalysisDecision(
@@ -115,28 +113,6 @@ async def async_mark_ring_capture_used(hass: Any, capture_id: str | None) -> boo
     return await asyncio.to_thread(_reserve)
 
 
-def _ring_result_path(hass: Any, result_path: str | None) -> Path:
-    result = _safe_c300x_path(
-        hass,
-        Path(result_path or DEFAULT_RING_ANALYSIS_RESULT_PATH).expanduser(),
-        "ring analysis result",
-    )
-    if result.suffix.lower() != ".json":
-        raise HomeAssistantError("C300X ring analysis result must be a JSON file")
-    if not result.is_file():
-        raise HomeAssistantError("C300X ring analysis result does not exist")
-    return result
-
-
-async def _async_ring_result_path(hass: Any, result_path: str | None) -> Path:
-    if hasattr(hass, "async_add_executor_job"):
-        return cast(
-            Path,
-            await hass.async_add_executor_job(_ring_result_path, hass, result_path),
-        )
-    return await asyncio.to_thread(_ring_result_path, hass, result_path)
-
-
 def _ring_decision_path(hass: Any, decision_path: str | None) -> Path:
     decision = _safe_c300x_path(
         hass,
@@ -148,112 +124,86 @@ def _ring_decision_path(hass: Any, decision_path: str | None) -> Path:
     return decision
 
 
-async def _async_read_json(hass: Any, path: Path) -> dict[str, Any]:
-    def _read() -> dict[str, Any]:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as err:
-            raise HomeAssistantError("C300X ring analysis result is invalid JSON") from err
-        if not isinstance(data, dict):
-            raise HomeAssistantError("C300X ring analysis result must be a JSON object")
-        return data
+def _ring_capture_metadata_path(hass: Any, capture_path: str | None) -> Path:
+    """The metadata file of the named recording, or of the latest one."""
 
-    if hasattr(hass, "async_add_executor_job"):
-        return cast(dict[str, Any], await hass.async_add_executor_job(_read))
-    return await asyncio.to_thread(_read)
-
-
-async def _async_capture_guardrail_result(
-    hass: Any,
-    payload: dict[str, Any],
-    *,
-    capture_path: str | None,
-    required: bool,
-) -> dict[str, Any]:
-    def _check() -> dict[str, Any]:
-        return _capture_guardrail_result(
-            hass,
-            payload,
-            capture_path=capture_path,
-            required=required,
+    if capture_path:
+        requested = Path(capture_path).expanduser()
+    else:
+        config = getattr(hass, "config", None)
+        requested = (
+            Path(config.path("c300x", "latest.capture.json"))
+            if config is not None and hasattr(config, "path")
+            else Path(DEFAULT_RING_CAPTURE_METADATA_PATH)
         )
+    path = _safe_c300x_path(hass, requested, "ring capture metadata")
+    if not path.name.endswith(".capture.json"):
+        raise HomeAssistantError("C300X ring capture metadata must be a capture JSON file")
+    if not path.is_file():
+        raise HomeAssistantError("C300X ring capture metadata file does not exist")
+    return path
+
+
+def _read_capture_metadata(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as err:
+        raise HomeAssistantError("C300X ring capture metadata is not readable JSON") from err
+    if not isinstance(data, dict):
+        raise HomeAssistantError("C300X ring capture metadata must be a JSON object")
+    if not str(data.get("capture_id") or "").strip():
+        raise HomeAssistantError("C300X ring capture metadata has no capture_id")
+    return data
+
+
+async def _async_capture_guardrail_result(hass: Any, capture_path: str | None) -> dict[str, Any]:
+    def _check() -> dict[str, Any]:
+        return _capture_guardrail_result(hass, capture_path)
 
     if hasattr(hass, "async_add_executor_job"):
         return cast(dict[str, Any], await hass.async_add_executor_job(_check))
     return await asyncio.to_thread(_check)
 
 
-def _capture_guardrail_result(
-    hass: Any,
-    payload: dict[str, Any],
-    *,
-    capture_path: str | None,
-    required: bool,
-) -> dict[str, Any]:
-    result_capture_id = str(payload.get("capture_id") or "").strip()
-    result_capture_path = str(capture_path or payload.get("capture_path") or "").strip()
+def _capture_guardrail_result(hass: Any, capture_path: str | None) -> dict[str, Any]:
+    """Read the recording's metadata and say why it must not be used, if so."""
+
     reasons: list[str] = []
     capture_file: Path | None = None
-    capture_payload: dict[str, Any] | None = None
-
-    if not result_capture_id:
-        reasons.append("missing_capture_id")
-    if not result_capture_path:
-        reasons.append("missing_capture_path")
-    if result_capture_path:
-        try:
-            capture_file = _ring_capture_metadata_path(hass, result_capture_path)
-            capture_payload = _read_capture_metadata(capture_file)
-        except HomeAssistantError:
-            reasons.append("capture_metadata_unavailable")
-    if capture_payload is not None:
-        capture_id = str(capture_payload.get("capture_id") or "").strip()
-        if result_capture_id and capture_id != result_capture_id:
-            reasons.append("capture_id_mismatch")
-        if not _capture_result_paths_match(hass, payload, capture_payload):
-            reasons.append("capture_wav_mismatch")
-        if _capture_is_stale(capture_payload):
+    payload: dict[str, Any] = {}
+    try:
+        capture_file = _ring_capture_metadata_path(hass, capture_path)
+        payload = _read_capture_metadata(capture_file)
+    except HomeAssistantError:
+        reasons.append("capture_metadata_unavailable")
+    capture_id = str(payload.get("capture_id") or "").strip()
+    transcript = transcript_text(payload.get("transcript")) or ""
+    if payload:
+        if _capture_is_stale(payload):
             reasons.append("capture_stale")
-    if result_capture_id:
+        if not transcript:
+            # No speech-to-text entity is chosen, it failed, or nobody spoke.
+            reasons.append("capture_not_transcribed")
         try:
-            if result_capture_id in read_used_captures(_used_captures_path(hass), datetime.now(UTC)):
+            if capture_id in read_used_captures(_used_captures_path(hass), datetime.now(UTC)):
                 reasons.append("capture_already_used")
         except HomeAssistantError:
             reasons.append("capture_ledger_unavailable")
-
-    if not required and not result_capture_id and not result_capture_path:
-        reasons = []
     return {
         "ok": not reasons,
         "reasons": reasons,
-        "capture_id": result_capture_id,
-        "capture_path": str(capture_file or result_capture_path),
-        "capture_entry_id": str((capture_payload or {}).get("entry_id") or ""),
-        "capture_call_id": valid_call_id((capture_payload or {}).get("call_id")),
-        "capture_unit_id": valid_unit_id((capture_payload or {}).get("unit_id")),
-        "capture_mode": str((capture_payload or {}).get("capture_mode") or ""),
-        "capture_press_seq": valid_press_seq((capture_payload or {}).get("press_seq")),
+        "capture_id": capture_id,
+        "capture_path": str(capture_file or capture_path or ""),
+        "transcript": transcript,
+        "capture_entry_id": str(payload.get("entry_id") or ""),
+        "capture_call_id": valid_call_id(payload.get("call_id")),
+        "capture_unit_id": valid_unit_id(payload.get("unit_id")),
+        "capture_mode": str(payload.get("capture_mode") or ""),
+        "capture_press_seq": valid_press_seq(payload.get("press_seq")),
         "capture_unit_withheld": (
-            "unit_unproven" if (capture_payload or {}).get("unit_withheld") == "unit_unproven" else None
+            "unit_unproven" if payload.get("unit_withheld") == "unit_unproven" else None
         ),
     }
-
-
-def _capture_result_paths_match(
-    hass: Any,
-    result_payload: dict[str, Any],
-    capture_payload: dict[str, Any],
-) -> bool:
-    result_wav = str(result_payload.get("wav_path") or "").strip()
-    capture_wav = str(capture_payload.get("raw_wav_path") or "").strip()
-    if not result_wav or not capture_wav:
-        return False
-    try:
-        result_path = _safe_c300x_path(hass, Path(result_wav), "ring result WAV")
-        capture_path = _safe_c300x_path(hass, Path(capture_wav), "ring capture WAV")
-    except HomeAssistantError:
-        return False
-    return result_path == capture_path
 
 
 def _capture_is_stale(payload: dict[str, Any]) -> bool:
@@ -285,9 +235,8 @@ def _used_captures_path(hass: Any) -> Path:
     )
 
 
-def _phrase_match(payload: dict[str, Any], *, expected_phrase: str | None) -> bool:
-    transcript = str(payload.get("transcript") or "").strip()
+def _phrase_match(transcript: str, expected_phrase: str | None) -> bool:
+    """Whether the whole transcript is the phrase, ignoring case and outer blanks."""
+
     phrase = str(expected_phrase or "").strip()
-    if phrase:
-        return transcript.casefold() == phrase.casefold()
-    return bool(payload.get("phrase_match", False))
+    return bool(phrase) and transcript.strip().casefold() == phrase.casefold()

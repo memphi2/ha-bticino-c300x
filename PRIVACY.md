@@ -112,12 +112,17 @@ camera snapshots as sensitive local data.
 Stored video and voice-message playback uses a RAM-only cache in Home Assistant
 for up to 30 seconds. It is not written to the device or disk.
 
-If you enable Ring Capture and run Wyoming speech analysis, Home Assistant
-sends the recorded audio to the configured Wyoming host over unencrypted TCP.
-Use a host and network you trust. The recording stays on disk; Home Assistant
-also writes the transcript, the expected phrase (if supplied) and capture
-paths to an analysis JSON file (normally `analysis/result.json`). These files
-and any backups can reveal what was said at the door.
+Transcription is off until you choose a speech-to-text entity in the
+integration's **AI** settings. With one chosen, Home Assistant hands the
+recorded audio of a ring recording, and the sound of a new answering-machine
+video message, to that entity: a cloud service receives the audio at its
+provider, a local engine keeps it in your network. Nothing is sent without a
+chosen entity. The recording stays on disk; the transcript is kept with the
+recording's metadata, in the visitor history and, for the latest video
+message, as an attribute of the voicemail sensor. A strict phrase decision
+also writes the transcript and the expected phrase to a decision JSON file
+(normally `analysis/decision.json`). These files and any backups can reveal
+what was said at the door.
 
 Speech and other sounds for the device's speaker are made in Home Assistant.
 The text of a spoken notification goes to the text-to-speech engine selected

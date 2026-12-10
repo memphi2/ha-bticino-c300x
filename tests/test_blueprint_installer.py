@@ -81,7 +81,6 @@ def test_install_bundled_blueprints_copies_missing_files(tmp_path: Path) -> None
         "doorbell_call_ios.yaml",
         "doorbell_notification.yaml",
         "ring_capture.yaml",
-        "ring_capture_wyoming.yaml",
         "strict_phrase_decision.yaml",
     }
     assert result.updated == []
@@ -165,6 +164,7 @@ def test_install_bundled_blueprints_removes_obsolete_bundles(tmp_path: Path) -> 
     obsolete_files = {
         target / "doorbell_call_mobile_dashboard.yaml",
         target / "doorbell_call_notification.yaml",
+        target / "ring_capture_wyoming.yaml",
     }
     for obsolete in obsolete_files:
         obsolete.write_text("old bundled blueprint\n", encoding="utf-8")
@@ -181,11 +181,12 @@ def test_install_bundled_blueprints_removes_obsolete_bundles(tmp_path: Path) -> 
 def test_preserve_customized_and_untracked_obsolete_blueprints(tmp_path):
     target = tmp_path / "blueprints"
     target.mkdir()
-    files = [target / "doorbell_call_mobile_dashboard.yaml", target / "doorbell_call_notification.yaml"]
+    files = [target / "doorbell_call_mobile_dashboard.yaml", target / "doorbell_call_notification.yaml",
+             target / "ring_capture_wyoming.yaml"]
     for path in files:
         path.write_text("user customization\n")
     (target / ".bticino_c300x_blueprints.json").write_text(json.dumps({
-        "files": {files[0].name: sha256(b"original").hexdigest()},
+        "files": {files[0].name: sha256(b"original").hexdigest(), files[2].name: sha256(b"shipped").hexdigest()},
     }))
     result = install_bundled_blueprints(target)
     assert result.removed == []

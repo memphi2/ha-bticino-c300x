@@ -567,7 +567,7 @@ def test_options_menu_names_and_explains_every_area() -> None:
 
     menus = {
         "init": {
-            "video_audio", "device_activations", "speech", "connection",
+            "video_audio", "device_activations", "speech", "ai", "connection",
             "display", "dashboard_alarm", "done",
         },
         "display": {

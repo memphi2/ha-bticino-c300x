@@ -1010,6 +1010,18 @@
           "tts_language": "Laisser vide pour la langue du moteur. Une langue que le moteur nomme autrement, par exemple de pour de_DE, est enregistrée sous le nom du moteur."
         }
       },
+      "ai": {
+        "title": "IA",
+        "description": "Après une sonnerie, l'image enregistrée du visiteur peut être décrite en une phrase. La phrase apparaît dans le capteur Description du visiteur et sous l'image sur la carte. Pour cela, l'image est envoyée à l'entité AI Task que vous choisissez ici ; selon l'entité, il peut s'agir d'un service cloud. Sans entité, rien n'est envoyé.",
+        "data": {
+          "ai_task_entity": "Entité AI Task",
+          "ai_instructions": "Instructions"
+        },
+        "data_description": {
+          "ai_task_entity": "Une entité AI Task de Home Assistant qui accepte les images. Laisser vide pour désactiver la description.",
+          "ai_instructions": "Ce qui est demandé à l'entité au sujet de l'image. Laisser vide pour les instructions intégrées : une phrase courte dans la langue de Home Assistant, sans deviner qui est une personne."
+        }
+      },
       "device_activations": {
         "title": "Appareils et fonctions",
         "description": "Chaque fonction est affichée avec son nom et, si elle est connue, son adresse de bus. Cette liste ne commande aucun appareil.\n\n**Configuration de la station**\n\n{station_records}\n\n**Postes extérieurs détectés sur le bus**\n\n{observed_records}\n\n**Fonctions manuelles dans Home Assistant**\n\n{manual_records}",
@@ -1066,6 +1078,7 @@
           "video_audio": "Vidéo et audio",
           "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
+          "ai": "IA",
           "display": "Écran",
           "done": "Terminé",
           "dashboard_alarm": "Alarmo"
@@ -1075,6 +1088,7 @@
           "video_audio": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
+          "ai": "Entité AI Task qui décrit l'image du visiteur après une sonnerie.",
           "display": "Patch display, pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
           "dashboard_alarm": "Integration Alarmo, independante de la prise en charge de l ecran."
@@ -1088,6 +1102,7 @@
           "video_audio": "Vidéo et audio",
           "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
+          "ai": "IA",
           "display": "Écran",
           "done": "Terminé",
           "dashboard_alarm": "Alarmo"
@@ -1097,6 +1112,7 @@
           "video_audio": "Image en direct, parole, volumes et accès vidéo et audio sur le C100X.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
+          "ai": "Entité AI Task qui décrit l'image du visiteur après une sonnerie.",
           "display": "Pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
           "dashboard_alarm": "Integration Alarmo, independante de la prise en charge de l ecran."
@@ -1524,7 +1540,9 @@
       "audio_codec_unsupported": "Ce {model} ne propose pas le réglage du codec audio.",
       "audio_codec_restart_pending": "Enregistré, mais la station n'a pas redémarré. Redémarrez la station pour utiliser le nouveau codec audio (environ 1 minute).",
       "tts_engine_missing": "Cette entité de synthèse vocale n'existe pas.",
-      "tts_language_unsupported": "Le moteur ne sait pas parler cette langue."
+      "tts_language_unsupported": "Le moteur ne sait pas parler cette langue.",
+      "ai_task_entity_missing": "Cette entité AI Task n'existe pas.",
+      "ai_instructions_too_long": "Les instructions sont trop longues (1000 caractères au maximum)."
     }
   },
   "entity": {
@@ -1867,6 +1885,9 @@
           "recording": "Enregistrement",
           "playback": "Lecture"
         }
+      },
+      "visitor_description": {
+        "name": "Description du visiteur"
       }
     },
     "switch": {

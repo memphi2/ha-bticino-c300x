@@ -17,7 +17,7 @@ _DIAL_ADDRESS = re.compile(r"[0-9][0-9#]{0,22}")
 START_KINDS = ("station", "fixed")
 
 # The latest snapshot changes with each capture; history only fills the recorder.
-DOORBELL_UNRECORDED_ATTRIBUTES = frozenset({"snapshot_latest", "snapshot_captured_at"})
+DOORBELL_UNRECORDED_ATTRIBUTES = frozenset({"snapshot_latest", "snapshot_captured_at", "snapshot_description"})
 
 
 def media_error(bridge: Mapping[str, Any]) -> tuple[str | None, str | None]:

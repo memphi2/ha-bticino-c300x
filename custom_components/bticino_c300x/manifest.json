@@ -2,6 +2,7 @@
   "domain": "bticino_c300x",
   "name": "BTicino C300X/C100X",
   "after_dependencies": [
+    "ai_task",
     "energy",
     "hassio",
     "http",

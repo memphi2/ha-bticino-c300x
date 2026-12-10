@@ -23,6 +23,7 @@ def snapshot_attributes(hass: Any, entry: Any) -> dict[str, Any]:
         "snapshot_retention_days": options.retention_days,
         "snapshot_latest": latest.name if latest else None,
         "snapshot_captured_at": latest.captured_at if latest else None,
+        "snapshot_description": manager.description(latest.name) if manager and latest else None,
     }
 
 

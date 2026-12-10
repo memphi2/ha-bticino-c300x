@@ -123,6 +123,9 @@
           "answered": "mdi:phone-in-talk",
           "viewing": "mdi:cctv"
         }
+      },
+      "visitor_description": {
+        "default": "mdi:account-eye"
       }
     },
     "number": {

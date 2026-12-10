@@ -109,4 +109,4 @@ def test_the_station_camera_does_not_show_the_error_code() -> None:
     )
     attrs = camera.extra_state_attributes
     assert not any("error" in name for name in attrs)
-    assert camera._unrecorded_attributes == {"snapshot_latest", "snapshot_captured_at"}
+    assert camera._unrecorded_attributes == {"snapshot_latest", "snapshot_captured_at", "snapshot_description"}

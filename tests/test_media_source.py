@@ -433,11 +433,17 @@ def test_snapshot_archive_browse_and_resolve(archive):
             media = await archive.source.async_resolve_media(_item(child.identifier))
             assert media.mime_type == "image/jpeg"
             assert media.url == child.thumbnail
+            # A local reader such as an AI Task takes the stored file itself.
+            assert media.path == archive.manager.store.root / child.identifier.rsplit("/", 1)[1]
+            assert media.path.is_file()
             assert (
                 media.url
                 == f"/api/{DOMAIN}/snapshots/entry1/{child.identifier.rsplit('/', 1)[1]}"
             )
         assert not (archive.manager.store.root / archive.expired).exists()
+        # The alias of the latest image names no file of its own.
+        latest = await archive.source.async_resolve_media(_item("snapshot/entry1/latest"))
+        assert latest.mime_type == "image/jpeg" and latest.path is None
 
     asyncio.run(check())
 

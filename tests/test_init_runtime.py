@@ -384,6 +384,7 @@ def test_setup_failure_releases_callbacks_and_allows_retry(
     monkeypatch.setattr(services, "async_setup_services", service_setup)
     monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *args: None)
     monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *args: None)
+    monkeypatch.setattr(runtime_manager, "_async_remove_unconfigured_ai_entities", lambda *args: None)
     manager_type = runtime_manager.C300XRuntimeManager
     monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
     monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())
@@ -442,6 +443,7 @@ def test_an_entry_builds_entities_only_with_the_station_id(
     monkeypatch.setattr(services, "async_setup_services", noop)
     monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *args: None)
     monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *args: None)
+    monkeypatch.setattr(runtime_manager, "_async_remove_unconfigured_ai_entities", lambda *args: None)
     manager_type = runtime_manager.C300XRuntimeManager
     monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
     monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())

@@ -609,6 +609,7 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         "snapshot_retention_days": 14,
         "snapshot_latest": None,
         "snapshot_captured_at": None,
+        "snapshot_description": None,
         "media_state": "unknown",
         "media_primary_action": "refresh",
         "video_window_available": True,

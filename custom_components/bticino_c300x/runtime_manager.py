@@ -31,11 +31,13 @@ from .capabilities import (
     maintenance_action_is_advertised,
 )
 from .const import (
+    AI_OPTION_KEYS,
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
     CONF_AGENT_UPDATE_PAYLOAD_PENDING,
     CONF_AGENT_UPDATE_QML_PENDING,
+    CONF_AI_TASK_ENTITY,
     CONF_ALARM_ENTITY_ID,
     CONF_DASHBOARD_DYNAMIC_HOMEPAGE,
     CONF_DEVICE_ACTIVATION_MODE,
@@ -91,6 +93,7 @@ from .display_support import (
 )
 from .display_unread import async_release_unread_claim, async_send_unread_event
 from .entry_config import entry_config_value as _entry_config_value
+from .entry_config import visitor_ai_configured
 from .entry_locks import clear_entry_locks
 from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
@@ -225,6 +228,7 @@ class C300XRuntimeManager:
         # Asking earlier answers "no patch" for every entry and tears down the
         # very buttons the platform re-creates two lines further down.
         _async_remove_stale_gui_dependent_entities(self.hass, self.entry)
+        _async_remove_unconfigured_ai_entities(self.hass, self.entry)
         await self.async_sync_activation_state()
         await self.async_sync_calls()
         if station_id_known(self.entry):
@@ -639,7 +643,11 @@ def _entry_update_listener(
         options = {
             key: value for key, value in current.options.items()
             if key not in SPEECH_OPTION_KEYS and key not in DISPLAY_SETTING_KEYS
+            and key not in AI_OPTION_KEYS
         }
+        # The AI settings are read when an image is described; only the
+        # description sensor comes and goes with the choice of an entity.
+        options[CONF_AI_TASK_ENTITY] = visitor_ai_configured(current)
         return data, options
 
     previous = settings(entry)
@@ -769,6 +777,16 @@ def _async_remove_stale_gui_dependent_entities(
         return
 
     _async_remove_registered_entities(hass, entry, _GUI_DEPENDENT_ENTITY_KEYS)
+
+
+def _async_remove_unconfigured_ai_entities(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    """Remove the description sensor once no AI Task entity is chosen any more."""
+
+    if station_id_known(entry) and not visitor_ai_configured(entry):
+        _async_remove_registered_entities(hass, entry, (("sensor", "visitor_description"),))
 
 
 def _async_remove_registered_entities(

@@ -157,6 +157,30 @@ hangup_call:
       selector:
         text:
 
+reply_to_call:
+  target:
+    entity:
+      integration: bticino_c300x
+  fields:
+    call_id:
+      required: false
+      selector:
+        text:
+    message:
+      required: true
+      example: Please leave the parcel at the door.
+      selector:
+        text:
+    tts_engine:
+      required: false
+      selector:
+        entity:
+          domain: tts
+    language:
+      required: false
+      selector:
+        language:
+
 capture_doorbell_call:
   target:
     entity:

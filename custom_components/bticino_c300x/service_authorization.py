@@ -21,6 +21,7 @@ _CAMERA_SERVICES = {
     "activate_doorbell_video",
     "answer_call",
     "hangup_call",
+    "reply_to_call",
     "start_home_call",
     "stop_home_call",
 }

@@ -22,6 +22,7 @@ from .const import (
     SERVICE_HANGUP_CALL,
     SERVICE_PLAY_LATEST_VIDEO_MESSAGE,
     SERVICE_PLAY_LATEST_VOICE_MEMO,
+    SERVICE_REPLY_TO_CALL,
     SERVICE_RUN_ACTION,
     SERVICE_START_HOME_CALL,
     SERVICE_STOP_HOME_CALL,
@@ -77,7 +78,13 @@ from .service_schema import (
     ATTR_INCLUDE_AUDIO as _ATTR_INCLUDE_AUDIO,
 )
 from .service_schema import (
+    ATTR_LANGUAGE as _ATTR_LANGUAGE,
+)
+from .service_schema import (
     ATTR_MEDIA_PLAYER_ENTITY_ID as _ATTR_MEDIA_PLAYER_ENTITY_ID,
+)
+from .service_schema import (
+    ATTR_MESSAGE as _ATTR_MESSAGE,
 )
 from .service_schema import (
     ATTR_OUTPUT_PATH as _ATTR_OUTPUT_PATH,
@@ -87,6 +94,9 @@ from .service_schema import (
 )
 from .service_schema import (
     ATTR_TEXT as _ATTR_TEXT,
+)
+from .service_schema import (
+    ATTR_TTS_ENGINE as _ATTR_TTS_ENGINE,
 )
 from .service_schema import (
     ATTR_UNLOCK_ON_MATCH as _ATTR_UNLOCK_ON_MATCH,
@@ -104,9 +114,13 @@ from .service_schema import (
     home_call_duration_seconds as _home_call_duration_seconds,
 )
 from .service_schema import (
+    reply_message as _reply_message,
+)
+from .service_schema import (
     text_memo_text as _text_memo_text,
 )
 from .service_target import TARGET_FIELDS, ServiceTarget, resolve_service_target
+from .use_cases.call_reply import CallReplyUseCase
 from .use_cases.common import raise_agent_command_failed
 from .use_cases.device_actions import DeviceActionsUseCase
 from .use_cases.doorbell_video import DoorbellVideoUseCase
@@ -118,7 +132,9 @@ from .use_cases.ring_call import RingCallUseCase
 from .use_cases.ring_capture import RingCaptureUseCase
 
 _BASE_SERVICES_MARKER = "__services_registered"
-_RESPONSE_SERVICES = {SERVICE_CAPTURE_DOORBELL_CALL, "camera_picture", "list_video_sources"}
+_RESPONSE_SERVICES = {
+    SERVICE_CAPTURE_DOORBELL_CALL, SERVICE_REPLY_TO_CALL, "camera_picture", "list_video_sources",
+}
 type _ServiceHandler = Callable[[ServiceCall], Awaitable[dict[str, Any] | None]]
 type _ServiceSpec = tuple[str, _ServiceHandler, vol.Schema]
 
@@ -250,6 +266,21 @@ class _C300XServiceHandlers:
         target = _target_for_call(self._hass, call)
         await RingCallUseCase(target.entry).hangup(call.data.get(_ATTR_CALL_ID), target.unit_id)
 
+    async def async_reply_to_call(self, call: ServiceCall) -> dict[str, Any]:
+        """Answer a ringing call, say one sentence at its outdoor unit and hang up.
+
+        A unit target replies only to a current call of that unit.
+        """
+
+        target = _target_for_call(self._hass, call)
+        return await CallReplyUseCase(self._hass, target.entry).reply(
+            call.data[_ATTR_MESSAGE],
+            call_id=call.data.get(_ATTR_CALL_ID),
+            unit_id=target.unit_id,
+            engine=call.data.get(_ATTR_TTS_ENGINE),
+            language=call.data.get(_ATTR_LANGUAGE),
+        )
+
     async def async_capture_doorbell_call(self, call: ServiceCall) -> dict[str, Any]:
         """Capture a short C300X doorbell ring-call clip on Home Assistant."""
 
@@ -373,6 +404,12 @@ def _base_service_specs(handlers: _C300XServiceHandlers) -> tuple[_ServiceSpec, 
             vol.Required(_ATTR_CALL_ID): _call_id,
         })),
         (SERVICE_HANGUP_CALL, handlers.async_hangup_call, _targeted({vol.Optional(_ATTR_CALL_ID): _call_id})),
+        (SERVICE_REPLY_TO_CALL, handlers.async_reply_to_call, _targeted({
+            vol.Optional(_ATTR_CALL_ID): _call_id,
+            vol.Required(_ATTR_MESSAGE): _reply_message,
+            vol.Optional(_ATTR_TTS_ENGINE): cv.string,
+            vol.Optional(_ATTR_LANGUAGE): cv.string,
+        })),
         (SERVICE_CAPTURE_DOORBELL_CALL, handlers.async_capture_doorbell_call, _targeted({
             vol.Optional(_ATTR_CALL_ID): _call_id,
             vol.Optional("press_seq"): _press_seq,

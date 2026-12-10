@@ -2123,6 +2123,30 @@
     "ring_call_not_active": {
       "message": "Home Assistant non è collegato a questa chiamata in arrivo, quindi non può rispondere né riagganciare; la stazione continua a squillare. Alla stazione non è stato inviato nulla."
     },
+    "reply_call_not_ringing": {
+      "message": "Nessuna chiamata del campanello sta squillando, quindi non c'è nessuno a cui rispondere. Alla stazione non è stato inviato nulla."
+    },
+    "call_reply_busy": {
+      "message": "La chiamata è in uso: è in corso una risposta o una registrazione della chiamata, oppure qualcuno sta parlando con il visitatore. Alla stazione non è stato inviato nulla."
+    },
+    "reply_media_not_ready": {
+      "message": "La configurazione media della stazione non è pronta, quindi Home Assistant non può parlare al posto esterno. Vedi il sensore Prontezza media. Alla stazione non è stato inviato nulla."
+    },
+    "reply_speech_unavailable": {
+      "message": "La sintesi vocale non ha potuto generare la risposta. Scegli un motore e una lingua in Sintesi vocale nelle impostazioni, oppure indicali in tts_engine e language. Non è stato risposto alla chiamata."
+    },
+    "reply_language_unsupported": {
+      "message": "Il motore di sintesi vocale non può parlare la lingua {language}. Scegline un'altra in Sintesi vocale nelle impostazioni o indicala in language. Non è stato risposto alla chiamata."
+    },
+    "reply_codec_unavailable": {
+      "message": "Questo Home Assistant non può codificare {codec}, il codec audio usato dalla stazione, quindi non può parlare al posto esterno. Non è stato risposto alla chiamata."
+    },
+    "reply_talkback_not_ready": {
+      "message": "È stato risposto alla chiamata, ma la stazione non ha aperto in tempo la via audio verso il posto esterno. Non è stato detto nulla e la chiamata è stata terminata."
+    },
+    "reply_not_played": {
+      "message": "La risposta non è stata riprodotta al posto esterno. La chiamata è stata terminata."
+    },
     "unknown_unit": {
       "message": "La stazione non ha questo posto esterno."
     },
@@ -2805,6 +2829,28 @@
         "call_id": {
           "name": "ID chiamata",
           "description": "La chiamata da riagganciare, dall'attributo call_id di un evento campanello o di un sensore di chiamata. Non riesce se quella chiamata non è più quella attuale."
+        }
+      }
+    },
+    "reply_to_call": {
+      "name": "Rispondi con una frase",
+      "description": "Risponde a una chiamata che squilla, dice una frase al posto esterno con la sintesi vocale e riaggancia. La frase viene generata prima di rispondere: se non è possibile, la chiamata continua a squillare. Una chiamata a cui si è risposto viene sempre terminata, anche se la frase non è stata riprodotta. Restituisce se la frase è stata riprodotta e quanti secondi è durata.",
+      "fields": {
+        "call_id": {
+          "name": "ID chiamata",
+          "description": "La chiamata a cui rispondere, dall'attributo call_id di un evento campanello o di un sensore di chiamata. Non riesce se quella chiamata non è più quella attuale. Senza, viene presa la chiamata attuale."
+        },
+        "message": {
+          "name": "Messaggio",
+          "description": "La frase per il visitatore, al massimo 200 caratteri."
+        },
+        "tts_engine": {
+          "name": "Motore di sintesi vocale",
+          "description": "Il motore che dice la frase. Senza: il motore scelto in Sintesi vocale nelle impostazioni, altrimenti il motore predefinito di Home Assistant."
+        },
+        "language": {
+          "name": "Lingua",
+          "description": "La lingua della frase. Senza: la lingua scelta in Sintesi vocale nelle impostazioni, altrimenti quella del motore."
         }
       }
     },

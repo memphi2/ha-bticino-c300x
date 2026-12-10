@@ -152,7 +152,7 @@ def test_every_action_is_named_and_described_in_every_language() -> None:
     """services.yaml holds the schema; every text is in strings.json and translated."""
 
     actions = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
-    assert len(actions) == 17
+    assert len(actions) == 18
     for name, action in actions.items():
         assert not {"name", "description"} & set(action), name
         for field, schema in (action.get("fields") or {}).items():
@@ -175,6 +175,30 @@ def test_every_action_is_named_and_described_in_every_language() -> None:
                 path.name, name)
         # hassfest refuses HTML and unknown placeholders in a text.
         assert [text for text in _texts_of(texts) if "<" in text or "{" in text] == [], path.name
+
+
+def test_reply_to_call_is_described_as_what_it_does_to_the_call() -> None:
+    import json
+
+    sections = _services_yaml_sections()
+    section = sections["reply_to_call"]
+    for field in ("call_id", "message", "tts_engine", "language"):
+        assert f"\n    {field}:\n" in section
+    # Only the sentence is required; the target is one of the integration's entities.
+    assert section.count("required: true") == 1
+    assert "integration: bticino_c300x" in section
+    for path in TEXT_FILES:
+        texts = _strings(path)["reply_to_call"]
+        assert "200" in texts["fields"]["message"]["description"], path.name
+        errors = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        for key in ("reply_call_not_ringing", "call_reply_busy", "reply_media_not_ready",
+                    "reply_speech_unavailable", "reply_language_unsupported", "reply_codec_unavailable",
+                    "reply_talkback_not_ready", "reply_not_played"):
+            assert errors[key]["message"].strip(), (path.name, key)
+        assert "{language}" in errors["reply_language_unsupported"]["message"], path.name
+        assert "{codec}" in errors["reply_codec_unavailable"]["message"], path.name
+    icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
+    assert icons["services"]["reply_to_call"]["service"].startswith("mdi:")
 
 
 def test_service_icons_name_only_services_that_exist() -> None:

@@ -2123,6 +2123,30 @@
     "ring_call_not_active": {
       "message": "Home Assistant is not connected to this ringing call, so it cannot answer or hang it up; the station keeps ringing. Nothing was sent to the station."
     },
+    "reply_call_not_ringing": {
+      "message": "No doorbell call is ringing, so there is nobody to reply to. Nothing was sent to the station."
+    },
+    "call_reply_busy": {
+      "message": "The call is in use: a reply or a ring recording is running, or someone is talking to the visitor. Nothing was sent to the station."
+    },
+    "reply_media_not_ready": {
+      "message": "The media setup of the station is not ready, so Home Assistant cannot speak at the outdoor unit. See the Media readiness sensor. Nothing was sent to the station."
+    },
+    "reply_speech_unavailable": {
+      "message": "Text-to-speech could not make the reply. Choose an engine and a language under Speech in the settings, or name them in tts_engine and language. The call was not answered."
+    },
+    "reply_language_unsupported": {
+      "message": "The text-to-speech engine cannot speak the language {language}. Choose another under Speech in the settings or name it in language. The call was not answered."
+    },
+    "reply_codec_unavailable": {
+      "message": "This Home Assistant cannot encode {codec}, the audio codec the station runs, so it cannot speak at the outdoor unit. The call was not answered."
+    },
+    "reply_talkback_not_ready": {
+      "message": "The call was answered, but the station did not open the sound path to the outdoor unit in time. Nothing was said and the call was ended."
+    },
+    "reply_not_played": {
+      "message": "The reply could not be played at the outdoor unit. The call was ended."
+    },
     "unknown_unit": {
       "message": "The station has no such outdoor unit."
     },
@@ -2805,6 +2829,28 @@
         "call_id": {
           "name": "Call ID",
           "description": "The call to hang up, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current."
+        }
+      }
+    },
+    "reply_to_call": {
+      "name": "Reply to call",
+      "description": "Answer a ringing call, say one sentence at the outdoor unit with text-to-speech and hang up. The sentence is made before the call is answered: when it cannot be made, the call keeps ringing. An answered call is always ended, also when the sentence could not be played. Returns whether the sentence was played and how many seconds it took.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to reply to, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current. Without it the current call is taken."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The sentence to say to the visitor, at most 200 characters."
+        },
+        "tts_engine": {
+          "name": "Text-to-speech engine",
+          "description": "The engine that speaks the sentence. Without it: the engine chosen under Speech in the settings, else Home Assistant's default engine."
+        },
+        "language": {
+          "name": "Language",
+          "description": "The language of the sentence. Without it: the language chosen under Speech in the settings, else the engine's own."
         }
       }
     },

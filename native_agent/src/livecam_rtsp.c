@@ -231,7 +231,7 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
         } else if (!c300x_livecam_rtp_init(&rtsp->rtp, payload_type, rtsp->sink, rtsp->context)) {
             fail(rtsp, "out_of_memory");
         } else {
-            if (!rtsp->session_control[0]) strcpy(rtsp->session_control, rtsp->control);
+            if (!rtsp->session_control[0]) snprintf(rtsp->session_control, sizeof(rtsp->session_control), "%s", rtsp->base);
             request(rtsp, SETTING_UP, "SETUP", rtsp->control, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n");
         }
         break;

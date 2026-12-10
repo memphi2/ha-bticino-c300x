@@ -20,6 +20,18 @@ Changes:
   monitor again or stop it, it serves its stream and still picture
   unencrypted on your network, as before the first pairing.
 
+Fixed:
+
+- **Ring alert on the phone:** the Android and iOS call blueprints also
+  clear the ring alert when the door was opened while the alert was still
+  being delivered.
+- **Camera tiles on the station display:** cameras whose RTSP session runs
+  out after 20 seconds or less keep the view instead of dropping it, a slow
+  connection to the camera no longer restarts the view, cameras that offer
+  several H.264 formats show the selected format's picture, and cameras that
+  name their video track with a path from the root (for example
+  `/tracks/video`) start the view.
+
 ## v3.4.0 - 2026-12-09
 
 New:

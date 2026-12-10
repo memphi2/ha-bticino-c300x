@@ -183,37 +183,6 @@ static int header(const char *reply, const char *name, char *out, size_t out_len
 }
 
 
-/* What SETUP names: the video's own address, whole or below the stream's. */
-static int same_secure_peer(const struct c300x_livecam_rtsp *rtsp, const char *url)
-{
-    struct c300x_livecam_target target;
-    return c300x_livecam_parse_url(url, &target) && target.secure && !target.user[0] &&
-        target.port == rtsp->port && !strcmp(target.host, rtsp->host);
-}
-
-static int control_url(struct c300x_livecam_rtsp *rtsp)
-{
-    char control[sizeof(rtsp->control)];
-    size_t base_len = strlen(rtsp->base);
-    int len;
-
-    snprintf(control, sizeof(control), "%s", rtsp->control);
-    if (strchr(control, ' ') != NULL) {
-        return 0;
-    }
-    if (strstr(control, "://") != NULL) {
-        return rtsp->tls ? same_secure_peer(rtsp, control) : strncmp(control, "rtsp://", 7) == 0;
-    }
-    if (control[0] == '/') {
-        const char *authority = strstr(rtsp->base, "://") + 3;
-        size_t prefix = (size_t)(authority - rtsp->base) + strcspn(authority, "/?#");
-        len = snprintf(rtsp->control, sizeof(rtsp->control), "%.*s%s", (int)prefix, rtsp->base, control);
-    } else len = control[0] == '\0' || strcmp(control, "*") == 0
-        ? snprintf(rtsp->control, sizeof(rtsp->control), "%s", rtsp->base)
-        : snprintf(rtsp->control, sizeof(rtsp->control), "%s%s%s", rtsp->base,
-            base_len > 0 && rtsp->base[base_len - 1] == '/' ? "" : "/", control);
-    return len > 0 && (size_t)len < sizeof(rtsp->control);
-}
 
 static int keepalive_interval(const char *session)
 {
@@ -252,11 +221,11 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
     switch (rtsp->state) {
     case DESCRIBING:
         if (header(text, "Content-Base", value, sizeof(value)) && strchr(value, ' ') == NULL &&
-            (rtsp->tls ? same_secure_peer(rtsp, value) : strncmp(value, "rtsp://", 7) == 0)) {
+            c300x_livecam_control_peer(rtsp, value)) {
             snprintf(rtsp->base, sizeof(rtsp->base), "%s", value);
         }
         payload_type = c300x_livecam_describe(rtsp, body);
-        if (payload_type < 0 || !control_url(rtsp)) {
+        if (payload_type < 0 || !c300x_livecam_control_url(rtsp, rtsp->control, sizeof(rtsp->control))) {
             fail(rtsp, payload_type < 0 ? "no_h264_video" : "invalid_response");
         } else if (!c300x_livecam_rtp_init(&rtsp->rtp, payload_type, rtsp->sink, rtsp->context)) {
             fail(rtsp, "out_of_memory");

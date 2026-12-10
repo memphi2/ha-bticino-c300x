@@ -79,6 +79,7 @@ class Camera:
     description: str = field(default_factory=sdp)
     channel: int = 0
     session_timeout: int = 60
+    content_base: str = ""
     # What follows the reply to PLAY: bytes to send, or None to close.
     stream: list[bytes | None] = field(default_factory=lambda: [
         interleaved(0, packet) for packet in picture_packets()])
@@ -152,7 +153,7 @@ class Camera:
                     if self.describe_status != "200 OK":
                         self._reply(client, request, self.describe_status, [])
                         continue
-                    base = request.split(" ")[1] + "/"
+                    base = self.content_base or request.split(" ")[1] + "/"
                     self._reply(client, request, "200 OK",
                                 ["Content-Type: application/sdp", f"Content-Base: {base}"], self.description)
                 elif method == "SETUP":

@@ -89,6 +89,15 @@ def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path,
         assert f"CSeq: {seq}\r\n" in request
 
 
+@pytest.mark.parametrize("ref,path", [("trackID=0", "/video/trackID=0"), ("../track?x=1", "/track?x=1")])
+def test_relative_track_after_base_query(reader, camera, tmp_path, ref, path):
+    camera.description = sdp(control=ref)
+    camera.content_base = f"rtsp://127.0.0.1:{camera.port}/video/?profile=1"
+    camera.stream.append(None)
+    read(reader, camera.url(), tmp_path)
+    assert camera.requests[1].split()[1] == f"rtsp://127.0.0.1:{camera.port}{path}"
+
+
 def test_absolute_track_path(reader, camera, tmp_path):
     camera.description = sdp(control="/tracks/video")
     camera.stream.append(None)

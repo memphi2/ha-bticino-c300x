@@ -214,29 +214,23 @@ async def async_owned_renderer(hass: HomeAssistant, station_id: str) -> Renderer
     if not station_id or not is_hassio(hass):
         return None
 
-    from homeassistant.components.hassio import (
-        HassioNotReadyError,
-        SupervisorError,
-        get_addons_list,
-        get_supervisor_client,
-    )
+    from homeassistant.components.hassio import get_addons_list, get_supervisor_client
 
-    try:
-        addons = get_addons_list(hass)
-    except HassioNotReadyError:
-        return None
+    addons = get_addons_list(hass)
     client = get_supervisor_client(hass)
+    match = None
     for addon in addons:
         slug = str(addon.get("slug", ""))
         if not slug.endswith(RENDERER_SLUG_SUFFIX):
             continue
-        try:
-            info = await client.addons.addon_info(slug)
-            if (info.options or {}).get("touch_station") == station_id and await async_is_project_renderer(client, slug, info):
-                return RendererAddon(str(info.name or slug), "", {}, False, slug, station_id)
-        except SupervisorError:
-            continue
-    return None
+        info = await client.addons.addon_info(slug)
+        if (info.options or {}).get("touch_station") == station_id and await async_is_project_renderer(
+            client, slug, info, raise_if_unavailable=True,
+        ):
+            if match is not None:
+                raise ValueError("renderer assignment is ambiguous")
+            match = RendererAddon(str(info.name or slug), "", {}, False, slug, station_id)
+    return match
 
 
 async def _async_assigned_renderer(

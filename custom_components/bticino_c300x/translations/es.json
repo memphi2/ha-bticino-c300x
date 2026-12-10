@@ -1496,6 +1496,7 @@
       "dashboard_agent_update": "El agente de la estación aún no puede emparejar imágenes cifradas. Ejecuta la actualización del agente en Reparaciones y vuelve a guardar.",
       "dashboard_media_downgrade": "El renderizador ya muestra imágenes cifradas. Usa su dirección de imagen https y vuelve a guardar.",
       "dashboard_pair_failed": "No se pudo configurar el control táctil. Comprueba el renderer o borra la dirección táctil para mostrar solo la imagen.",
+      "dashboard_release_failed": "No se pudo liberar el renderer. Comprueba Supervisor e intenta guardar de nuevo.",
       "invalid_dashboard_touch_address": "Empieza por `https:` y dos barras, seguidas de la dirección IPv4 numérica, un puerto opcional y `/touch`. No incluyas credenciales.",
       "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",

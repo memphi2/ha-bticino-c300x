@@ -172,6 +172,33 @@ def test_cancellation_releases_first_claim_before_next_session(renderer, during)
     asyncio.run(run())
 
 
+def test_cancelled_release_restart_restores_running_pair(renderer):
+    async def run():
+        renderer.options.update(touch_station=ID, touch_psk="key", media_psk="media")
+        previous = renderer.options.copy()
+        running = previous.copy()
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def restart(_slug):
+            started.set()
+            await finish.wait()
+            running.clear()
+            running.update(renderer.options)
+
+        renderer.addons.restart_addon.side_effect = restart
+        task = asyncio.create_task(p.release_touch(renderer.hass, TARGET))
+        async with asyncio.timeout(3):
+            await started.wait()
+            task.cancel()
+            finish.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert renderer.options == previous
+        assert running == previous
+
+    asyncio.run(run())
+
+
 def test_cancelled_release_write_keeps_assignment_retryable(renderer):
     async def run():
         renderer.options.update(touch_station=ID, touch_psk="key", media_psk="media")

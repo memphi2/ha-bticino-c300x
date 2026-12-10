@@ -241,7 +241,17 @@ action:
             {% endif %}
           {% endfor %}
           {{ ns.opened }}
-    timeout: "{{ notification_timeout_seconds | int(60) }}"
+    # An opening during notification delivery predates the template trigger.
+    # A zero wait takes the same clear-notification path as a later opening.
+    timeout: >-
+      {% set ns = namespace(seconds=notification_timeout_seconds | int(60)) %}
+      {% for entity_id in door_events %}
+        {% set state = states(entity_id) %}
+        {% if state not in ['unknown', 'unavailable'] and state != door_states[loop.index0] %}
+          {% set ns.seconds = 0 %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.seconds }}
     continue_on_timeout: true
   - choose:
       - conditions:

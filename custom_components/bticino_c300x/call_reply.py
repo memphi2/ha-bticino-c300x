@@ -22,16 +22,13 @@ from homeassistant.exceptions import HomeAssistantError
 from .exceptions import home_assistant_error, service_validation_error
 from .media_readiness import media_readiness
 from .notify_speech import SpeechUnavailableError, speech_media_id
+from .reply_support import async_reply_encodable
 from .ring_capture import (
     _async_run_ffmpeg_command,
     _async_wait_rtsp_ready,
     _rtsp_url_from_status,
 )
-from .ring_talkback import (
-    TalkbackNotReadyError,
-    async_play_talkback_when_ready,
-    talkback_encoder_available,
-)
+from .ring_talkback import TalkbackNotReadyError, async_play_talkback_when_ready
 from .talkback_session import agent_host, async_talkback_codec_is_pcmu
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,7 +81,7 @@ async def async_reply_codec_is_pcmu(entry: Any, status: Mapping[str, Any]) -> bo
         codec_pcmu = await async_talkback_codec_is_pcmu(entry, status)
     except HomeAssistantError as err:
         raise home_assistant_error("agent_command_failed", entry=entry) from err
-    if not await asyncio.to_thread(talkback_encoder_available, codec_pcmu):
+    if not await async_reply_encodable(codec_pcmu):
         raise home_assistant_error(
             "reply_codec_unavailable", {"codec": "PCMU" if codec_pcmu else "Speex"}, entry=entry,
         )

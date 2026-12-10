@@ -58,13 +58,19 @@ def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
     return None
 
 
+def known_talkback_codec(entry: Any, status: Mapping[str, Any]) -> str | None:
+    """The codec the station runs as the status or Home Assistant's copy names it, else None."""
+
+    return _status_talkback_codec(status) or cached_audio_codec(entry)
+
+
 async def async_talkback_codec_is_pcmu(
     entry: Any,
     status: Mapping[str, Any],
 ) -> bool:
     """Whether the station runs PCMU; Speex otherwise. Unknown is an error, never a guess."""
 
-    codec = _status_talkback_codec(status) or cached_audio_codec(entry)
+    codec = known_talkback_codec(entry, status)
     if codec is None:
         api = getattr(getattr(entry, "runtime_data", None), "api", None)
         status_fn = getattr(api, "async_audio_codec_status", None)

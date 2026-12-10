@@ -1,5 +1,5 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=af9fb5ca9e36afc7";
-import { callablePeer } from "./c300x-intercom.js?v=af9fb5ca9e36afc7";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=36f4ecda1dc3438d";
+import { callablePeer } from "./c300x-intercom.js?v=36f4ecda1dc3438d";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.

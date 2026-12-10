@@ -21,6 +21,7 @@ from homeassistant.exceptions import (
 
 from custom_components.bticino_c300x import (
     call_reply,
+    reply_support,
     ring_talkback,
     service_authorization,
 )
@@ -823,7 +824,8 @@ def test_the_codec_is_checked_before_the_call_is_touched(
         asked.append(codec_pcmu)
         return encodes
 
-    monkeypatch.setattr(call_reply, "talkback_encoder_available", available)
+    monkeypatch.setattr(reply_support, "talkback_encoder_available", available)
+    monkeypatch.setattr(reply_support, "_ENCODABLE", {})
     check = call_reply.async_reply_codec_is_pcmu(entry_for_parts(), {"bridge": {"device_audio_codec": codec}})
     if isinstance(result, bool):
         assert asyncio.run(check) is result
@@ -833,6 +835,50 @@ def test_the_codec_is_checked_before_the_call_is_touched(
         assert key(error) == "reply_codec_unavailable"
         assert error.value.translation_placeholders["codec"] == result
     assert asked == [codec == "pcmu"]
+
+
+def test_the_encoders_are_asked_once_and_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[bool, bool]] = []
+
+    def available(codec_pcmu: bool) -> bool:
+        asked.append((codec_pcmu, threading.current_thread() is threading.main_thread()))
+        return codec_pcmu
+
+    monkeypatch.setattr(reply_support, "talkback_encoder_available", available)
+    monkeypatch.setattr(reply_support, "_ENCODABLE", {})
+    entry = entry_for_parts()
+    pcmu, speex = {"device_audio_codec": "pcmu"}, {"device_audio_codec": "speex"}
+    # Before the encoders were asked nothing is promised.
+    assert reply_support.reply_supported(entry, pcmu) is False
+
+    async def scenario() -> None:
+        await reply_support.async_prepare_reply_support()
+        await reply_support.async_prepare_reply_support()
+        assert await reply_support.async_reply_encodable(False) is False
+
+    asyncio.run(scenario())
+    assert asked == [(True, False), (False, False)]
+    assert reply_support.reply_supported(entry, pcmu) is True
+    assert reply_support.reply_supported(entry, speex) is False
+    # A station that has not named its codec is not promised a reply.
+    assert reply_support.reply_supported(entry, {}) is False
+    assert asked == [(True, False), (False, False)]
+
+
+def test_this_home_assistant_speaks_pcmu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real PyAV of the tests: PCMU is in every build."""
+
+    monkeypatch.setattr(reply_support, "_ENCODABLE", {})
+    asyncio.run(reply_support.async_prepare_reply_support())
+    assert reply_support.reply_supported(entry_for_parts(), {"device_audio_codec": "pcmu"}) is True
+
+
+def test_an_encoder_that_fails_in_any_way_is_not_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no such encoder")
+
+    monkeypatch.setattr(ring_talkback, "_create_talkback_encoder", broken)
+    assert ring_talkback.talkback_encoder_available(True) is False
 
 
 def test_a_codec_the_agent_does_not_name_is_no_guess() -> None:

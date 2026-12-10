@@ -43,7 +43,7 @@ def talkback_encoder_available(codec_pcmu: bool) -> bool:
         import av
 
         _create_talkback_encoder(av, codec_pcmu=codec_pcmu)
-    except (ImportError, HomeAssistantError):
+    except Exception:  # noqa: BLE001 - whatever stops the encoder, it cannot be used
         return False
     return True
 

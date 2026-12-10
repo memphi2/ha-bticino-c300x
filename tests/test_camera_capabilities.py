@@ -167,3 +167,13 @@ def test_real_ha_capability_cache_and_labs_gate(camera, monkeypatch):
     })
     assert camera.camera_entity_capabilities.two_way_audio is False
     assert camera.camera_capabilities.two_way_audio is False
+
+
+@pytest.mark.parametrize(("codec", "supported"), [("pcmu", True), ("speex", False), (None, False)])
+def test_the_card_is_told_whether_a_quick_reply_can_be_spoken(camera, monkeypatch, codec, supported):
+    from custom_components.bticino_c300x import reply_support
+
+    # Home Assistant's PyAV as the official wheels are: PCMU, no Speex encoder.
+    monkeypatch.setattr(reply_support, "_ENCODABLE", {True: True, False: False})
+    camera._apply_status({"bridge": {"device_audio_codec": codec} if codec else {}})
+    assert camera.extra_state_attributes["quick_reply_supported"] is supported

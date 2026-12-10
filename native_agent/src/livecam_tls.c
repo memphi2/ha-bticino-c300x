@@ -48,7 +48,6 @@ enum {
 
 static void load(void)
 {
-    int initialized = 0;
     tls.lib = dlopen("libgnutls.so.30", RTLD_NOW | RTLD_LOCAL);
     if (!tls.lib) return;
 #define LOAD(f) do { void *p = dlsym(tls.lib, "gnutls_" #f); if (!p) goto fail; memcpy(&tls.f, &p, sizeof(p)); } while (0)
@@ -59,13 +58,9 @@ static void load(void)
     LOAD(record_send); LOAD(record_recv); LOAD(record_get_direction); LOAD(record_check_pending);
     LOAD(psk_allocate_client_credentials); LOAD(psk_free_client_credentials); LOAD(psk_set_client_credentials);
 #undef LOAD
-    initialized = tls.global_init() == 0;
-    if (!initialized || tls.certificate_allocate_credentials(&tls.credentials) < 0 ||
-        tls.certificate_set_x509_trust_file(tls.credentials, C300X_LIVECAM_CA_FILE, TLS_PEM) <= 0) goto fail;
+    if (tls.global_init() < 0) goto fail;
     return;
 fail:
-    if (tls.credentials) tls.certificate_free_credentials(tls.credentials);
-    if (initialized) tls.global_deinit();
     dlclose(tls.lib);
     memset(&tls, 0, sizeof(tls));
 }
@@ -76,6 +71,15 @@ static void *open_session(int fd, const char *identity, const char *key)
     pthread_mutex_lock(&lock);
     if (!tls.lib) load();
     int ready = tls.lib != NULL;
+    if (ready && !identity && !tls.credentials) {
+        void *credentials = NULL;
+        ready = tls.certificate_allocate_credentials(&credentials) == 0;
+        if (ready && tls.certificate_set_x509_trust_file(credentials, C300X_LIVECAM_CA_FILE, TLS_PEM) <= 0) {
+            tls.certificate_free_credentials(credentials);
+            ready = 0;
+        }
+        if (ready) tls.credentials = credentials;
+    }
     pthread_mutex_unlock(&lock);
     if (!ready) return NULL;
     struct connection *c = calloc(1,sizeof(*c));

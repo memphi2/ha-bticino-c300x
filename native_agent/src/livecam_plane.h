@@ -12,6 +12,7 @@ struct c300x_livecam_plane {
     struct c300x_command_job guard;
     int guard_fd; /* the guard waits for this pipe's end */
     int hidden;   /* the GUI's plane is transparent */
+    int restoring; /* guard was asked to restore the plane */
 };
 
 void c300x_livecam_plane_init(struct c300x_livecam_plane *plane);

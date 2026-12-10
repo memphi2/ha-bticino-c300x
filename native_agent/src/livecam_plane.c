@@ -1,6 +1,7 @@
 #include "livecam_plane.h"
 #include "livecam_player.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
@@ -50,9 +51,7 @@ static int set_alpha(int alpha)
     int fd = open(gui_fb(), O_RDWR | O_CLOEXEC);
     int ok = fd >= 0 && ioctl(fd, MXCFB_SET_GBL_ALPHA, &value) == 0;
 
-    if (fd >= 0) {
-        close(fd);
-    }
+    if (fd >= 0) close(fd);
     return ok;
 }
 
@@ -61,6 +60,7 @@ void c300x_livecam_plane_init(struct c300x_livecam_plane *plane)
     c300x_command_job_init(&plane->guard);
     plane->guard_fd = -1;
     plane->hidden = 0;
+    plane->restoring = 0;
 }
 
 int c300x_livecam_plane_available(void)
@@ -71,9 +71,7 @@ int c300x_livecam_plane_available(void)
 
 void c300x_livecam_plane_recover(void)
 {
-    if (access(marker(), F_OK) == 0 && set_alpha(255)) {
-        (void)unlink(marker());
-    }
+    if (access(marker(), F_OK) == 0 && set_alpha(255)) (void)unlink(marker());
 }
 
 int c300x_livecam_plane_armed(const struct c300x_livecam_plane *plane)
@@ -83,7 +81,15 @@ int c300x_livecam_plane_armed(const struct c300x_livecam_plane *plane)
 
 void c300x_livecam_plane_disarm(struct c300x_livecam_plane *plane)
 {
+    if (plane->restoring) return;
     c300x_livecam_plane_show(plane);
+    if (plane->hidden && plane->guard.pid > 0 && plane->guard_fd >= 0) {
+        /* Wake the guard even if its shell has not opened the FIFO yet. */
+        ssize_t n;
+        do { n = write(plane->guard_fd, "\n", 1); } while (n < 0 && errno == EINTR);
+        if (n == 1) plane->restoring = 1;
+        return;
+    }
     c300x_livecam_end_job(&plane->guard);
     if (plane->guard_fd >= 0) {
         close(plane->guard_fd);
@@ -97,7 +103,7 @@ int c300x_livecam_plane_arm(struct c300x_livecam_plane *plane)
     const char *fifo = guard_fifo();
     char *argv[] = {"/bin/sh", "-c", (char *)GUARD_SCRIPT, "c300x-livecam-guard", (char *)fifo, NULL};
 
-    if (plane->guard.pid > 0 || plane->guard_fd >= 0) {
+    if (plane->hidden || plane->guard.pid > 0 || plane->guard_fd >= 0) {
         return 0;
     }
     (void)unlink(fifo);
@@ -115,9 +121,7 @@ int c300x_livecam_plane_hide(struct c300x_livecam_plane *plane)
 {
     int fd;
 
-    if (plane->hidden) {
-        return 1;
-    }
+    if (plane->hidden) return 1;
     if (plane->guard.pid <= 0) {
         return 0;
     }
@@ -140,8 +144,8 @@ void c300x_livecam_plane_show(struct c300x_livecam_plane *plane)
     /* A change that failed keeps the marker for the agent's next start. */
     if (plane->hidden && set_alpha(255)) {
         (void)unlink(marker());
+        plane->hidden = 0;
     }
-    plane->hidden = 0;
 }
 
 int c300x_livecam_plane_prepare(const struct c300x_livecam_plane *plane, struct pollfd *fd)
@@ -152,6 +156,14 @@ int c300x_livecam_plane_prepare(const struct c300x_livecam_plane *plane, struct 
 void c300x_livecam_plane_tick(struct c300x_livecam_plane *plane)
 {
     c300x_command_job_tick(&plane->guard);
+    if (plane->restoring && plane->guard.pid == 0) {
+        if (plane->guard.exit_status == 0) {
+            plane->hidden = 0;
+            (void)unlink(marker());
+        }
+        plane->restoring = 0;
+        c300x_livecam_plane_disarm(plane);
+    }
 }
 
 void c300x_livecam_video_blank(void)

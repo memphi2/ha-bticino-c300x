@@ -25,7 +25,7 @@ int ioctl(int fd, unsigned long request, ...)
         return original(fd, request, argument);
     }
     snprintf(path, sizeof(path), "%s/alpha-fails", lab);
-    if (access(path, F_OK) == 0) {
+    if (access(path, F_OK) == 0 || (getenv("TEST_SHOW_FAILS") && ((int *)argument)[1] == 255)) {
         errno = EIO;
         return -1;
     }

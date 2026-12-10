@@ -72,6 +72,13 @@ def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3, *,
     return result.stdout.strip(), out.read_bytes()
 
 
+def test_blocked_options_poll(reader, camera, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_RTSP_BACKPRESSURE", "1")
+    monkeypatch.setenv("TEST_OPTIONS_POLL", "1")
+    said, _ = read(reader, camera.url(), tmp_path, seconds=2)
+    assert int(said.splitlines()[0].removeprefix("pending_wait=")) > 0
+
+
 def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path, monkeypatch):
     monkeypatch.setenv("TEST_RTSP_BACKPRESSURE", "1")
     said, units = read(reader, camera.url(), tmp_path, seconds=1)

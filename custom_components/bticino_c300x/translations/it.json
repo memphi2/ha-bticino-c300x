@@ -2852,7 +2852,7 @@
       "fields": {
         "expected_phrase": {
           "name": "Frase attesa",
-          "description": "Frase esatta a cui deve corrispondere la trascrizione della registrazione, senza distinguere maiuscole e minuscole."
+          "description": "Frase esatta a cui deve corrispondere la trascrizione della registrazione. Maiuscole e minuscole, punteggiatura e spazi in più non contano; con più o meno parole non corrisponde mai."
         },
         "capture_path": {
           "name": "Percorso dei metadati di registrazione",

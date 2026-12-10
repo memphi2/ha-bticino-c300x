@@ -2852,7 +2852,7 @@
       "fields": {
         "expected_phrase": {
           "name": "Frase esperada",
-          "description": "Frase exacta que debe ser la transcripción de la grabación, sin distinguir mayúsculas y minúsculas."
+          "description": "Frase exacta que debe ser la transcripción de la grabación. No se distinguen mayúsculas y minúsculas, ni cuentan los signos de puntuación o los espacios de más; con más o menos palabras nunca coincide."
         },
         "capture_path": {
           "name": "Ruta de los metadatos de captura",

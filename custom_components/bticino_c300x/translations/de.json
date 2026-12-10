@@ -2852,7 +2852,7 @@
       "fields": {
         "expected_phrase": {
           "name": "Erwarteter Satz",
-          "description": "Genauer Satz, dem die Transkription der Aufnahme entsprechen muss; Groß- und Kleinschreibung spielt keine Rolle."
+          "description": "Genauer Satz, dem die Transkription der Aufnahme entsprechen muss. Groß- und Kleinschreibung, Satzzeichen und zusätzliche Leerzeichen spielen keine Rolle; mehr oder weniger Wörter passen nie."
         },
         "capture_path": {
           "name": "Pfad der Aufnahme-Metadaten",

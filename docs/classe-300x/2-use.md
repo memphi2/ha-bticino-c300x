@@ -578,7 +578,8 @@ has 60 seconds. When nothing was said, no text is stored; when the entity
 fails, the Home Assistant log names the cause once.
 
 The **BTicino strict phrase decision** blueprint compares this text of the
-latest ring recording with a phrase you set.
+latest ring recording with a phrase you set. The whole text must be the
+phrase; upper and lower case, punctuation and extra blanks do not count.
 
 The station card and the card for the identified entrance can both show
 the incoming call, even in separate browsers. The entrance preview is

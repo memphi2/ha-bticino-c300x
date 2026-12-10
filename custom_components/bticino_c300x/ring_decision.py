@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ from .stt_transcribe import transcript_text
 DEFAULT_RING_CAPTURE_METADATA_PATH = "/config/c300x/latest.capture.json"
 DEFAULT_RING_ANALYSIS_DECISION_PATH = "/config/c300x/analysis/decision.json"
 DEFAULT_USED_RING_CAPTURES_PATH = "/config/c300x/analysis/used_captures.json"
+_APOSTROPHES = frozenset("'\u2019\u02bc\u2018`\u00b4")
 
 
 @dataclass(frozen=True)
@@ -236,7 +238,26 @@ def _used_captures_path(hass: Any) -> Path:
 
 
 def _phrase_match(transcript: str, expected_phrase: str | None) -> bool:
-    """Whether the whole transcript is the phrase, ignoring case and outer blanks."""
+    """Whether the whole transcript is the phrase.
 
-    phrase = str(expected_phrase or "").strip()
-    return bool(phrase) and transcript.strip().casefold() == phrase.casefold()
+    Both sides are compared as their words: a speech-to-text entity writes
+    capitals and punctuation the visitor never said ("Open the door.").
+    Nothing is searched in the transcript; more or fewer words never match.
+    """
+
+    phrase = _spoken_words(str(expected_phrase or ""))
+    return bool(phrase) and _spoken_words(transcript) == phrase
+
+
+def _spoken_words(text: str) -> str:
+    """The words of a text: case folded, without punctuation and symbols, single blanks.
+
+    An apostrophe goes without a blank (it's, l'amico); every other
+    punctuation mark or symbol separates words like a blank does.
+    """
+
+    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", text).casefold())
+    return " ".join("".join(
+        "" if char in _APOSTROPHES else " " if unicodedata.category(char)[0] in "PSZC" else char
+        for char in folded
+    ).split())

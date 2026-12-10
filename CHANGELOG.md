@@ -33,6 +33,13 @@ Breaking changes:
   The `result_path` field and input are gone, and `expected_phrase` is now
   required. Open an automation made from the blueprint and save it again.
 
+Fixed:
+
+- **Strict phrase decision:** punctuation that the speech-to-text engine
+  adds no longer prevents a match: "Open the door." is the phrase "open
+  the door". Upper and lower case, punctuation and extra blanks are
+  ignored; the whole recording must still be the phrase.
+
 ## v3.4.1 - 2026-12-10
 
 Changes:

@@ -183,9 +183,15 @@ class CallReplyUseCase:
         return status.get("answered") is True or status.get("answer_requested") is True
 
     async def _hang_up(self, runtime: Any, call_id: str, failure: BaseException | None) -> bool:
-        """Hang up exactly this call; True when it had ended by itself before."""
+        """Hang up exactly this call; True when it had ended by itself before.
+
+        The call is checked before HA's media closes: when it is over, a new
+        ring may be on a card already, and that card keeps its picture.
+        """
 
         try:
+            if (await runtime.api.async_calls()).current_call_id != call_id:
+                return True
             prepare_stop = getattr(runtime.resources, "prepare_doorbell_video_stop", None)
             if prepare_stop is not None:
                 await prepare_stop()

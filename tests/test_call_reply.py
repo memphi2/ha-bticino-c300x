@@ -521,7 +521,43 @@ def test_a_call_that_ended_during_the_sentence_was_not_played(lab: Any) -> None:
 
     # Sent in full, but nobody can say how much of it the visitor heard.
     assert run(this, scenario) == {"call_id": CALL_ID, "played": False, "duration": 0.1}
-    assert this.station.asked[-1] == f"hangup {CALL_ID}"
+    assert not [asked for asked in this.station.asked if asked.startswith("hangup")]
+
+
+def test_a_new_ring_after_the_replied_call_keeps_its_card_media(lab: Any) -> None:
+    this = lab()
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop = AsyncMock()
+
+    def next_visitor_rings() -> None:
+        if len(this.packets) == 4:
+            assert this.station.call is not None
+            this.station.call = replace(this.station.call, call_id="0badc0de-4", state="ringing", answered_by=None)
+
+    this.on_packet = next_visitor_rings
+
+    async def scenario() -> Any:
+        return await this.reply()
+
+    assert run(this, scenario)["played"] is False
+    # The card that shows the new ring keeps its picture, and the new ring is not hung up.
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop.assert_not_awaited()
+    assert not [asked for asked in this.station.asked if asked.startswith("hangup")]
+    assert this.station.call is not None and this.station.call.call_id == "0badc0de-4"
+
+
+def test_the_media_of_the_replied_call_closes_before_its_hang_up(lab: Any) -> None:
+    this = lab()
+
+    async def prepare_stop() -> None:
+        this.station.asked.append("media closed")
+
+    this.entry.runtime_data.resources.prepare_doorbell_video_stop = prepare_stop
+
+    async def scenario() -> Any:
+        return await this.reply()
+
+    assert run(this, scenario)["played"] is True
+    assert this.station.asked[-2:] == ["media closed", f"hangup {CALL_ID}"]
 
 
 def test_one_reply_at_a_time_and_never_beside_a_capture(lab: Any, monkeypatch: pytest.MonkeyPatch) -> None:

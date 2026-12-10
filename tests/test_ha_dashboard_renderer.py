@@ -678,6 +678,13 @@ def test_a_stopped_renderer_is_given_back_too(supervisor, monkeypatch):
     _step(flow, "dashboard_page_list")
     form = _step(flow, "ha_dashboard_page")
     # The user stops the app, then turns Page 0 off.
+    listed = supervisor.addons_list
+    supervisor.addons_list = _NotReady()
+    refused = _step(flow, form["step_id"], {**VIEW_ONLY, "enabled": False})
+    assert refused["errors"] == {"base": "dashboard_release_failed"}
+    assert entry.options[CONF_HA_DASHBOARD_PAGE]["touch_url"] == MANAGED_TOUCH
+    addons.set_addon_options.assert_not_awaited()
+    supervisor.addons_list = listed
     supervisor.addons_list[0]["state"] = "stopped"
     result = _step(flow, form["step_id"], {**VIEW_ONLY, "enabled": False})
     assert result["step_id"] == "dashboard_page_list"

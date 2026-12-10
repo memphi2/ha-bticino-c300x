@@ -1496,6 +1496,7 @@
       "dashboard_agent_update": "The station agent cannot pair encrypted pictures yet. Run the agent update in Repairs, then save again.",
       "dashboard_media_downgrade": "The renderer already shows encrypted pictures. Use its https picture address, then save again.",
       "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
+      "dashboard_release_failed": "Could not release the renderer. Check Supervisor and try saving again.",
       "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
       "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",

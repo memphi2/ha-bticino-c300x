@@ -1496,6 +1496,7 @@
       "dashboard_agent_update": "L’agent de la station ne peut pas encore associer les images chiffrées. Lancez la mise à jour de l’agent dans Réparations, puis enregistrez à nouveau.",
       "dashboard_media_downgrade": "Le moteur de rendu affiche déjà des images chiffrées. Utilisez son adresse d’image https, puis enregistrez à nouveau.",
       "dashboard_pair_failed": "Impossible de configurer le tactile. Vérifiez le renderer ou effacez l’adresse tactile pour afficher uniquement l’image.",
+      "dashboard_release_failed": "Impossible de libérer le renderer. Vérifiez Supervisor et réessayez d’enregistrer.",
       "invalid_dashboard_touch_address": "Commencez par `https:` et deux barres obliques, puis l’adresse IPv4 numérique, un port facultatif et `/touch`. N’incluez pas d’identifiants.",
       "ha_dashboard_address_missing": "La page 0 a besoin d'une adresse de flux et d'une adresse d'image fixe tant qu'elle est activée.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",

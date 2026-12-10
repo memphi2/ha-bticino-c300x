@@ -1496,6 +1496,7 @@
       "dashboard_agent_update": "Der Stations-Agent kann verschlüsselte Bilder noch nicht koppeln. Das Agent-Update unter Reparaturen ausführen und erneut speichern.",
       "dashboard_media_downgrade": "Der Renderer zeigt bereits verschlüsselte Bilder. Dessen https-Bildadresse verwenden und erneut speichern.",
       "dashboard_pair_failed": "Touch konnte nicht eingerichtet werden. Prüfe, ob der Renderer läuft, oder lösche die Touch-Adresse für die reine Anzeige.",
+      "dashboard_release_failed": "Der Renderer konnte nicht freigegeben werden. Prüfe Supervisor und speichere erneut.",
       "invalid_dashboard_touch_address": "Verwende `https:` und zwei Schrägstriche, dann die numerische IPv4-Adresse, optional den Port und `/touch`. Keine Zugangsdaten eingeben.",
       "ha_dashboard_address_missing": "Seite 0 braucht eine Stream-Adresse und eine Standbild-Adresse, solange sie an ist.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",

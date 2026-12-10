@@ -234,4 +234,8 @@ async def release_touch(hass: Any, target: Target) -> None:
         config = {key: value for key, value in info.options.items() if key not in _PAIR_KEYS}
         await _settle(client.addons.set_addon_options(slug, AddonsOptions(config=config)), 15)
         if info.state == "started":
-            await _settle(client.addons.restart_addon(slug), 60)
+            try:
+                await _settle(client.addons.restart_addon(slug), 60)
+            except (Exception, asyncio.CancelledError):
+                await _undo(client, slug, {}, _pair(info.options), False)
+                raise

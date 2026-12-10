@@ -43,6 +43,8 @@ struct c300x_livecam_rtsp {
  * would have the agent's loop wait for a name server. */
 int c300x_livecam_url_valid(const char *url);
 int c300x_livecam_describe(struct c300x_livecam_rtsp *rtsp, const char *sdp);
+int c300x_livecam_control_peer(const struct c300x_livecam_rtsp *rtsp, const char *url);
+int c300x_livecam_control_url(const struct c300x_livecam_rtsp *rtsp, char *control, size_t capacity);
 void c300x_livecam_rtsp_init(struct c300x_livecam_rtsp *rtsp);
 int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     c300x_livecam_nal_fn sink, void *context);

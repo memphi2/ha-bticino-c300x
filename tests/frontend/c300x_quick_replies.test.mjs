@@ -18,7 +18,7 @@ globalThis.document = { createElement: () => new Button() };
 function lab(overrides = {}) {
   const calls = [];
   let finish;
-  const attributes = { call_id: "0badc0de-1", call_state: "ringing" };
+  const attributes = { call_id: "0badc0de-1", call_state: "ringing", quick_reply_supported: true };
   const card = {
     _config: { quick_replies: ["Please wait.", "Leave it at the door."] },
     _error: "",
@@ -91,6 +91,9 @@ test("the buttons exist only for a ring at the station card that can be replied 
     (l) => { l.card._sourceRole = () => "unit"; },
     (l) => { l.card._handoff = {}; },
     (l) => { l.card._hass.services = { bticino_c300x: {} }; },
+    // The station runs a codec Home Assistant cannot speak in, or has not named its codec.
+    (l) => { l.attributes.quick_reply_supported = false; },
+    (l) => { delete l.attributes.quick_reply_supported; },
   ]) {
     const l = lab();
     l.replies.render();

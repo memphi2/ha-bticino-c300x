@@ -27,13 +27,14 @@ export class C300XQuickReplies {
   }
 
   // The call the buttons would reply to, or null: only a ring that still
-  // rings at the station card, and only when the action exists.
+  // rings at the station card, and only when the action exists and Home
+  // Assistant can speak in the station's audio codec (quick_reply_supported).
   _call() {
     const card = this._card;
     if (card._isHomeCallMode() || card._sourceRole?.() !== "media" || card._handoff
       || !card._hass?.services?.bticino_c300x?.reply_to_call) return null;
     const attributes = card._cameraEntity()?.attributes || {};
-    if (attributes.call_state !== "ringing") return null;
+    if (attributes.call_state !== "ringing" || attributes.quick_reply_supported !== true) return null;
     const data = card._callData();
     return data?.call_id ? data : null;
   }

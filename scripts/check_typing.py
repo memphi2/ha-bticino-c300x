@@ -143,6 +143,7 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/visitor_description.py",
     "custom_components/bticino_c300x/stt_transcribe.py",
     "custom_components/bticino_c300x/talkback_session.py",
+    "custom_components/bticino_c300x/reply_support.py",
     "custom_components/bticino_c300x/capture_transcript.py",
     "custom_components/bticino_c300x/media_audio.py",
     "custom_components/bticino_c300x/message_transcript.py",

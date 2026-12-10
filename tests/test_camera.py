@@ -579,7 +579,10 @@ def test_picture_support_follows_existing_video_status_without_reload() -> None:
         assert camera.extra_state_attributes["picture_controls_scope"] == expected_scope
 
 
-def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
+def test_doorbell_camera_exposes_only_user_facing_media_attributes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from custom_components.bticino_c300x import reply_support
+
+    monkeypatch.setattr(reply_support, "_ENCODABLE", {True: True, False: False})
     entry = _FakeEntry()
     entry.runtime_data.device_user_status = {
         "homeassistant_user_present": True,
@@ -620,6 +623,8 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         "picture_controls_supported": False,
         "picture_controls_scope": None,
             "talkback_supported": True,
+            # The station of this status runs Speex, which this Home Assistant cannot encode.
+            "quick_reply_supported": False,
             "media_user": {
                 "account": "homeassistant",
                 "label": "Home Assistant Test",

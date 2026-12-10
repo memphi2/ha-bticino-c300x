@@ -27,6 +27,7 @@ export async function checkQuickReplies(page, artifacts) {
     lab.ringState = (call_state, call_id, media_state, action) => {
       lab.hass.states = { ...lab.hass.states, [lab.camera]: { state: "streaming", attributes: {
         friendly_name: "Synthetic door", media_state, media_primary_action: action, call_id, call_kind: "ring", call_state,
+        quick_reply_supported: lab.replySupported !== false,
       } } };
       lab.card.hass = { ...lab.hass };
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -118,6 +119,19 @@ export async function checkQuickReplies(page, artifacts) {
     return lab.row().checkVisibility();
   });
   assert.equal(plain, false);
+
+  // A station Home Assistant cannot speak to (its codec cannot be encoded) shows no buttons for a ring.
+  const unsupported = await page.evaluate(async (sentences) => {
+    lab.card = lab.mount({ quick_replies: sentences });
+    lab.card._ensureDoorbellPreview = async () => {};
+    lab.replySupported = false;
+    await lab.ringState("ringing", "abcdef01-9", "ring_pending", "answer_ring");
+    const hidden = !lab.row().checkVisibility() && !lab.row().querySelector("button");
+    lab.replySupported = true;
+    await lab.ringState("ringing", "abcdef01-9", "ring_pending", "answer_ring");
+    return [hidden, lab.row().querySelectorAll("button").length];
+  }, SENTENCES);
+  assert.deepEqual(unsupported, [true, 2]);
   await page.setViewport({ width: 800, height: 600 });
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();

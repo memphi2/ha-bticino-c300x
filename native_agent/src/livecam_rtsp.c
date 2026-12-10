@@ -182,43 +182,6 @@ static int header(const char *reply, const char *name, char *out, size_t out_len
     return 0;
 }
 
-/* The H.264 video of the description: its payload type, or -1. */
-static int describe(struct c300x_livecam_rtsp *rtsp, const char *sdp)
-{
-    int video = 0, payload_type = -1;
-
-    rtsp->control[0] = '\0';
-    rtsp->sets[0] = '\0';
-    for (const char *line = sdp; *line != '\0'; line += strcspn(line, "\n"), line += *line == '\n') {
-        size_t len = strcspn(line, "\r\n");
-
-        if (strncmp(line, "m=", 2) == 0) {
-            /* The first video only. */
-            video = payload_type < 0 && strncmp(line, "m=video ", 8) == 0;
-        } else if (!video) {
-            continue;
-        } else if (strncmp(line, "a=rtpmap:", 9) == 0) {
-            char *name;
-            long type = strtol(line + 9, &name, 10);
-            if (name != line + 9 && *name == ' ' && strncasecmp(name + 1, "H264/90000", 10) == 0
-                && type >= 0 && type <= 127) {
-                payload_type = (int)type;
-            }
-        } else if (strncmp(line, "a=control:", 10) == 0 && len - 10 < sizeof(rtsp->control)) {
-            memcpy(rtsp->control, line + 10, len - 10);
-            rtsp->control[len - 10] = '\0';
-        } else if (strncmp(line, "a=fmtp:", 7) == 0) {
-            const char *sets = strstr(line, "sprop-parameter-sets=");
-            size_t sets_len = sets != NULL && sets < line + len ? strspn(sets + 21,
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=,") : 0;
-            if (sets_len > 0 && sets_len < sizeof(rtsp->sets)) {
-                memcpy(rtsp->sets, sets + 21, sets_len);
-                rtsp->sets[sets_len] = '\0';
-            }
-        }
-    }
-    return payload_type;
-}
 
 /* What SETUP names: the video's own address, whole or below the stream's. */
 static int same_secure_peer(const struct c300x_livecam_rtsp *rtsp, const char *url)
@@ -292,7 +255,7 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
             (rtsp->tls ? same_secure_peer(rtsp, value) : strncmp(value, "rtsp://", 7) == 0)) {
             snprintf(rtsp->base, sizeof(rtsp->base), "%s", value);
         }
-        payload_type = describe(rtsp, body);
+        payload_type = c300x_livecam_describe(rtsp, body);
         if (payload_type < 0 || !control_url(rtsp)) {
             fail(rtsp, payload_type < 0 ? "no_h264_video" : "invalid_response");
         } else if (!c300x_livecam_rtp_init(&rtsp->rtp, payload_type, rtsp->sink, rtsp->context)) {

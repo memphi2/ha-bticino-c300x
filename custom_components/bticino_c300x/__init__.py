@@ -151,7 +151,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     open issue would outlive the removed entry in the issue registry.
     """
 
+    from .const import CONF_STATION_ID
+    from .dashboard_pairing import release_owned_renderer
     from .discovery_move import async_cancel_move_recheck
+    from .entry_config import entry_config_value
     from .notify_names import async_remove_name
     from .repair_issues import async_clear_entry_repair_issues
     from .scoped_media_index import async_remove_scoped_index
@@ -161,6 +164,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     cleanup_entry_runtime_resources(hass, entry)
     async_clear_entry_repair_issues(hass, entry.entry_id)
     errors: list[Exception] = []
+    try:
+        await release_owned_renderer(hass, entry_config_value(entry, CONF_STATION_ID, ""))
+    except Exception as err:
+        # Supervisor exceptions can contain renderer credentials.
+        errors.append(RuntimeError(f"Could not release station renderer: {type(err).__name__}"))
     for remove in (async_remove_journal, async_remove_name, async_remove_scoped_index):
         try:
             await remove(hass, entry.entry_id)

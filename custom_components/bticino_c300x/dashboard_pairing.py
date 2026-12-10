@@ -16,6 +16,7 @@ from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
 from .ha_dashboard_renderer import (
     RendererAddon,
     async_is_project_renderer,
+    async_owned_renderer,
     renderer_addresses,
     supports_station_touch,
 )
@@ -211,6 +212,12 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
                     # Supervisor errors can include the entire submitted config.
                     _LOGGER.warning("Could not restore renderer pairing: %s", type(err).__name__)
             raise
+
+
+async def release_owned_renderer(hass: Any, identity: str) -> None:
+    renderer = await async_owned_renderer(hass, identity)
+    if renderer is not None:
+        await release_touch(hass, Target("", identity, renderer))
 
 
 async def release_touch(hass: Any, target: Target) -> None:

@@ -89,10 +89,15 @@ def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path,
         assert f"CSeq: {seq}\r\n" in request
 
 
-@pytest.mark.parametrize("ref,path", [("trackID=0", "/video/trackID=0"), ("../track?x=1", "/track?x=1")])
-def test_relative_track_after_base_query(reader, camera, tmp_path, ref, path):
+# Dahua-type cameras keep the stream selection in the base query; a base
+# without a trailing slash still keeps its last segment.
+@pytest.mark.parametrize("base,ref,path", [
+    ("/cam/realmonitor?channel=1&subtype=0/", "trackID=0", "/cam/realmonitor?channel=1&subtype=0/trackID=0"),
+    ("/Streaming/Channels/101", "trackID=1", "/Streaming/Channels/101/trackID=1"),
+])
+def test_relative_track_follows_the_base(reader, camera, tmp_path, base, ref, path):
     camera.description = sdp(control=ref)
-    camera.content_base = f"rtsp://127.0.0.1:{camera.port}/video/?profile=1"
+    camera.content_base = f"rtsp://127.0.0.1:{camera.port}{base}"
     camera.stream.append(None)
     read(reader, camera.url(), tmp_path)
     assert camera.requests[1].split()[1] == f"rtsp://127.0.0.1:{camera.port}{path}"

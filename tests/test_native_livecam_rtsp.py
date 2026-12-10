@@ -125,7 +125,8 @@ def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_p
     # The video's own address below the one the camera named, on this connection.
     assert setup.startswith(f"SETUP rtsp://127.0.0.1:{camera.port}/front/trackID=0 RTSP/1.0\r\n")
     assert "Transport: RTP/AVP/TCP;unicast;interleaved=0-1" in setup
-    assert play.startswith(f"PLAY rtsp://127.0.0.1:{camera.port}/front/trackID=0 RTSP/1.0\r\n")
+    # Without a session address the stream is played at the base, as in 3.4.0.
+    assert play.startswith(f"PLAY rtsp://127.0.0.1:{camera.port}/front/ RTSP/1.0\r\n")
     assert "Session: 4711\r\n" in play
 
 
@@ -390,7 +391,7 @@ def test_only_addresses_the_client_can_use_are_taken(reader: Path, tmp_path: Pat
     assert result.stdout.strip() == f"valid={valid}"
 
 
-@pytest.mark.parametrize("aggregate,path", [("", "front/trackID=0"), ("a=control:/session\r\n", "session"),
+@pytest.mark.parametrize("aggregate,path", [("", "front/"), ("a=control:/session\r\n", "session"),
                                             ("a=control:*\r\n", "front/")])
 def test_session_control_target(reader, camera, tmp_path, aggregate, path):
     camera.description = sdp().replace("m=audio", aggregate + "m=audio")

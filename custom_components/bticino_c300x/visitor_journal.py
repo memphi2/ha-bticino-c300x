@@ -195,7 +195,8 @@ class VisitorJournal:
     def set_description(self, key: str, text: str, at: float) -> bool:
         """Keep what the image of a visit shows; also for a visit that is over."""
         item = self.records.get(key)
-        if self.closed or item is None or description_text(text) != text or not item["at"] <= at:
+        if (self.closed or item is None or not isinstance(text, str)
+                or description_text(text) != text or not item["at"] <= at):
             return False
         item["description"], item["described_at"] = text, at
         self.changed()

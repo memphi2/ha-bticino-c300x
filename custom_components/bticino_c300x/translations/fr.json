@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "IA",
-        "description": "Après une sonnerie, l'image enregistrée du visiteur peut être décrite en une phrase. La phrase apparaît dans le capteur Description du visiteur et sous l'image sur la carte. Pour cela, l'image est envoyée à l'entité AI Task que vous choisissez ici ; selon l'entité, il peut s'agir d'un service cloud. Sans entité, rien n'est envoyé. Ce qu'un visiteur dit dans un enregistrement de sonnerie peut aussi être mis par écrit. Pour cela, le son de l'enregistrement est envoyé à l'entité de reconnaissance vocale que vous choisissez ici, qui peut aussi être un service cloud. Sans cette entité, aucun son n'est envoyé.",
+        "description": "Après une sonnerie, l'image enregistrée du visiteur peut être décrite en une phrase. La phrase apparaît dans le capteur Description du visiteur et sous l'image sur la carte. Pour cela, l'image est envoyée à l'entité AI Task que vous choisissez ici ; selon l'entité, il peut s'agir d'un service cloud. Sans entité, rien n'est envoyé. Ce qu'un visiteur dit dans un enregistrement de sonnerie ou dans un message vidéo du répondeur peut aussi être mis par écrit. Pour cela, le son de l'enregistrement ou du message est envoyé à l'entité de reconnaissance vocale que vous choisissez ici, qui peut aussi être un service cloud. Sans cette entité, aucun son n'est envoyé.",
         "data": {
           "ai_task_entity": "Entité AI Task",
           "ai_instructions": "Instructions",
@@ -1021,7 +1021,7 @@
         "data_description": {
           "ai_task_entity": "Une entité AI Task de Home Assistant qui accepte les images. Laisser vide pour désactiver la description.",
           "ai_instructions": "Ce qui est demandé à l'entité au sujet de l'image. Laisser vide pour les instructions intégrées : une phrase courte dans la langue de Home Assistant, sans deviner qui est une personne.",
-          "stt_entity": "Une entité de reconnaissance vocale (speech-to-text) de Home Assistant. Elle met par écrit le son des enregistrements de sonnerie dans la langue de Home Assistant. Laisser vide pour désactiver la transcription."
+          "stt_entity": "Une entité de reconnaissance vocale (speech-to-text) de Home Assistant. Elle met par écrit le son des enregistrements de sonnerie et de chaque nouveau message vidéo du répondeur dans la langue de Home Assistant. Laisser vide pour désactiver la transcription."
         }
       },
       "device_activations": {
@@ -1090,7 +1090,7 @@
           "video_audio": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
-          "ai": "Entités qui décrivent l'image du visiteur après une sonnerie et transcrivent les enregistrements.",
+          "ai": "Entités qui décrivent l'image du visiteur après une sonnerie et transcrivent les enregistrements et les messages vidéo.",
           "display": "Patch display, pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
           "dashboard_alarm": "Integration Alarmo, independante de la prise en charge de l ecran."
@@ -1114,7 +1114,7 @@
           "video_audio": "Image en direct, parole, volumes et accès vidéo et audio sur le C100X.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
-          "ai": "Entités qui décrivent l'image du visiteur après une sonnerie et transcrivent les enregistrements.",
+          "ai": "Entités qui décrivent l'image du visiteur après une sonnerie et transcrivent les enregistrements et les messages vidéo.",
           "display": "Pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
           "dashboard_alarm": "Integration Alarmo, independante de la prise en charge de l ecran."

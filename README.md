@@ -2,7 +2,7 @@
 
 [![Validate](https://img.shields.io/badge/checks-local%20%2B%20CI-2ea44f?style=flat-square)](.github/workflows/validate.yml)
 [![Quality](https://img.shields.io/badge/HA%20Quality%20Scale-Self%20assessment-0366d6?style=flat-square)](docs/dev/quality-scale.md)
-[![Release](https://img.shields.io/badge/release-v3.4.0-0366d6?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.4.1-0366d6?style=flat-square)](CHANGELOG.md)
 [![Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5?style=flat-square)](https://contributors.home-assistant.io/marketplace/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
@@ -89,17 +89,6 @@ ring blueprints need their **Doorbell** input selected again.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).
 
-### In Your Dashboards
-
-<p align="center">
-  <img src="docs/images/readme/ha-dashboard-tiles-en.webp" alt="Home Assistant dashboard with Classe 300X tiles: device temperature and CPU, stair light, forwarding, video messages, ringer volume and mute, door unlock, text memos and answering machine" width="640">
-</p>
-
-**Illustrative view:** the station's entities on a Home Assistant dashboard
-in dark mode, drawn at 800×480, the size of the station's display, as seen on
-a test station. Use them like any other entity: show the ringer volume,
-switch forwarding, press the stair light or build automations on them.
-
 ### On the Station Display
 
 <p align="center">
@@ -115,13 +104,21 @@ On the Classe 300X, [Page 0](docs/classe-300x/3-display.md#home-assistant-dashbo
 can show a live Home Assistant dashboard instead of the built-in tile pages.
 It uses the separate [C300X Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard).
 
+<p align="center">
+  <img src="docs/images/readme/ha-dashboard-tiles-en.webp" alt="The alternative display, Page 0: a Home Assistant dashboard in dark mode at 800×480 with tiles for device temperature and CPU, stair light, forwarding, video messages, ringer volume and mute, door unlock, text memos and answering machine" width="640">
+</p>
+
+**Illustrative view:** the alternative display. Page 0 shows a dashboard you
+choose at 800×480, the size of the Classe 300X display; here a small test
+dashboard in dark mode. Turn Page 0 off to return to the built-in pages.
+
 [![Add the C300X Dashboard Renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
 
 ## More
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[What's new in 3.4.0](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.4.1](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

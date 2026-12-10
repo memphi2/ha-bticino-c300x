@@ -15,7 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum input { PAIR_CHECK, DOWN, MOVE, UP, HOLD };
+enum input { PAIR_CHECK, DOWN, MOVE, UP, HOLD, BACK };
 
 static struct {
     pthread_mutex_t lock;
@@ -32,14 +32,16 @@ static int continues_finger(enum input input)
     return input == MOVE || input == UP || input == HOLD;
 }
 
-/* Only the relay worker uses the TLS connection, including the final release. */
+/* Only the relay worker uses the TLS connection, including the final release.
+ * Returns 0 on failure, 1 when accepted, 2 when the renderer had no page to go back to. */
 static int post(enum input input, int x, int y)
 {
     static const char *const types[] = {"pair_check", "down", "move", "up"};
     char body[80];
-    if (input == PAIR_CHECK || input == HOLD) strcpy(body, "{\"type\":\"pair_check\"}");
+    if (input == BACK) strcpy(body, "{\"type\":\"back\"}");
+    else if (input == PAIR_CHECK || input == HOLD) strcpy(body, "{\"type\":\"pair_check\"}");
     else snprintf(body, sizeof(body), "{\"type\":\"%s\",\"x\":%d,\"y\":%d}", types[input], x, y);
-    return c300x_touch_post(relay.url, relay.id, relay.key, body, continues_finger(input));
+    return c300x_touch_post(relay.url, relay.id, relay.key, body, continues_finger(input), input == BACK);
 }
 
 static int in_view(const char *gesture, const char *view)
@@ -112,6 +114,10 @@ static void *forward(void *unused)
         else if (!ok) reply = "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
         else if (relay.input == PAIR_CHECK) reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
             "Connection: close\r\nContent-Length: 11\r\n\r\n{\"ok\":true}";
+        else if (relay.input == BACK) reply = ok == 1 ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+            "Connection: close\r\nContent-Length: 23\r\n\r\n{\"ok\":true,\"back\":true}"
+            : "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+            "Connection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":true,\"back\":false}";
         else reply = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
         relay.fd = -1;
         (void)send(fd, reply, strlen(reply), MSG_NOSIGNAL | MSG_DONTWAIT);
@@ -200,8 +206,8 @@ static int gesture_input(const struct request *r, enum input *input, int *x, int
     char type[8];
     if (r->body_len > 128 || !c300x_json_object_valid(r->body)
         || c300x_json_string_field_checked(r->body, "type", type, sizeof(type)) != 1) return 0;
-    if (!strcmp(type, "hold")) {
-        *input = HOLD;
+    if (!strcmp(type, "hold") || !strcmp(type, "back")) {
+        *input = *type == 'h' ? HOLD : BACK;
         return 1;
     }
     if (!strcmp(type, "down")) *input = DOWN;

@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from homeassistant.config_entries import ConfigFlowResult
 
+from . import dashboard_pairing
 from .camera_media.ha_compat import HA_SUPPORTS_NATIVE_CAMERA_TWO_WAY_AUDIO
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_features import (
@@ -17,13 +18,23 @@ from .config_flow_features import (
 )
 from .config_flow_input import _feature_input
 from .const import (
+    CONF_HA_DASHBOARD_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
+    CONF_STATION_ID,
     CONF_VIDEO_ENABLED,
     RETIRED_AUDIO_OPTION_KEYS,
 )
 from .entry_config import entry_config_value
-from .reinstall_dashboard_touch import async_restore_changed_touch_key
+from .ha_dashboard_page import (
+    TOUCH_URL_KEY,
+    ha_dashboard_page_active,
+    normalize_ha_dashboard_page,
+)
+from .reinstall_dashboard_touch import (
+    async_restore_changed_touch_key,
+    clear_touch_repair,
+)
 
 
 class OptionsMenuSteps:
@@ -88,7 +99,25 @@ class OptionsMenuSteps:
                 and merged.get(CONF_NATIVE_TWO_WAY_AUDIO) is True
             )
             if merged != dict(entry.options):
+                old_page = normalize_ha_dashboard_page(entry_config_value(entry, CONF_HA_DASHBOARD_PAGE))
+                new_page = normalize_ha_dashboard_page(merged.get(CONF_HA_DASHBOARD_PAGE, old_page))
+                releasing = ha_dashboard_page_active(old_page) and old_page.get(TOUCH_URL_KEY) and not (
+                    ha_dashboard_page_active(new_page) and new_page.get(TOUCH_URL_KEY)
+                )
+                if releasing:
+                    snapshot = entry.options
+                    try:
+                        await dashboard_pairing.release_owned_renderer(flow.hass, entry_config_value(entry, CONF_STATION_ID, ""))
+                    except Exception:
+                        return cast(ConfigFlowResult, await flow._async_show_options_dashboard_form(
+                            flow._dashboard_options, flow._load_saved(), {"base": "dashboard_release_failed"},
+                        ))
+                    if entry.options is not snapshot:
+                        # Merge concurrent edits again; never commit the old snapshot.
+                        return await self._async_store_options(options)
                 changed = flow.hass.config_entries.async_update_entry(entry, options=merged)
+                if releasing and changed:
+                    clear_touch_repair(flow.hass, entry)
         state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
         recover = self._connection_validated and (
             not had_listeners or getattr(state, "authentication_failed", False)

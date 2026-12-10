@@ -352,6 +352,20 @@ def test_the_cameras_are_named_at_setup_and_removed_ones_forgotten():
     assert agent.known == {"camera.door": URL}
 
 
+@pytest.mark.parametrize("obsolete", [(), ("camera.old1", "camera.old2")])
+def test_reload_during_write_stops_the_old_pass(obsolete):
+    class ReloadingAgent(_Agent):
+        async def async_set_live_camera(self, camera_id, url):
+            await super().async_set_live_camera(camera_id, url)
+            entry.runtime_data = None
+
+    agent = ReloadingAgent(known=obsolete)
+    names = ("camera.door", "camera.yard")
+    entry = _entry(LIVE, {name: {"live_url": URL} for name in names}, entities=names, api=agent)
+    asyncio.run(async_sync_live_cameras(None, entry))
+    assert agent.posts == ([("camera.old1", "")] if obsolete else [("camera.door", URL)])
+
+
 def test_a_later_pass_sends_only_what_the_agent_lost():
     agent = _Agent()
     entry = _entry(LIVE, {"camera.door": {"live_url": URL}}, api=agent)

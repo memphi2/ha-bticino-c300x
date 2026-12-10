@@ -23,7 +23,6 @@ const geometry = name => Number(backBlock.match(new RegExp("\\n            " + n
 assert.match(backBlock, /\n            anchors\.left: parent\.left\n            anchors\.leftMargin: 12\n            anchors\.bottom: parent\.bottom\n            anchors\.bottomMargin: 12\n/);
 const CIRCLE = {x: geometry("anchors.leftMargin"), y: 480 - geometry("anchors.bottomMargin") - geometry("height"),
     width: geometry("width"), height: geometry("height")};
-const AROUND = [[0, 0, 800, 421], [0, 421, 9, 50], [59, 421, 741, 50], [0, 471, 800, 9]];
 const FULL = [[0, 0, 800, 480]];
 const GARDEN = {title: "Garden", stream: {camera: "ha_dashboard.0123456789abcdef", still: "http://192.0.2.30:8080/dashboard.png", touch: TOUCH}};
 const POOL = {title: "Pool", stream: {camera: "ha_dashboard.fedcba9876543210", still: "http://192.0.2.31:8080/pool.png"}};
@@ -50,6 +49,10 @@ function station(pages = [GARDEN, HALL, POOL]) {
         global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
     page.page = page;
     vm.runInContext(qml.match(/^    function revealAround\(item\) \{[\s\S]*?^    \}/m)[0], page);
+    vm.runInContext(qml.match(/^    function revealRound\(item\) \{[\s\S]*?^    \}/m)[0], page);
+    const left = [];
+    page.left = left;
+    page.backClicked = function() { left.push(now); set(page, {visible: false}); set(page, {pageActive: false}); };
     page.liveView = {alertShown: false, shown: false};
     // Qt 4.8 order of a one-shot timer: the handler runs, then it is marked stopped.
     const tick = {interval: 0, running: false, deadline: 0,
@@ -61,11 +64,24 @@ function station(pages = [GARDEN, HALL, POOL]) {
     const back = {interval: 0, running: false, deadline: 0,
         restart() { this.running = true; this.deadline = now + this.interval; },
         fire() { this.running = false; view.backTick(); }};
-    timers.push(tick, back);
+    // The page's own timers, run with the handlers the page gives them.
+    const own = (id, context) => {
+        const block = source.slice(source.indexOf("id: " + id), source.indexOf("\n        }", source.indexOf("id: " + id)));
+        const interval = block.match(/\n            interval: (\d+)\n/);
+        return {interval: interval ? Number(interval[1]) : 0, running: false, deadline: 0,
+            restart() { this.running = true; this.deadline = now + this.interval; },
+            stop() { this.running = false; },
+            fire() { this.running = false; vm.runInContext(block.match(/\n            onTriggered: (.+)/)[1], context); }};
+    };
+    const timerContext = vm.createContext({Api});
+    const round = own("streamRound", timerContext);
+    const backWait = own("streamBackWait", timerContext);
+    timers.push(tick, back, round, backWait);
     const view = vm.createContext({Api, Math, String, page, global: page.global, shown: false, playing: false, waiting: false,
         reason: "", tick, wanted: false, camera: "", still: "", touch: "", front: 0, touching: false, moveX: 0, moveY: 0, sentX: 0, sentY: 0,
-        backShown: false, streamBackButton: CIRCLE, streamBack: back});
+        backShown: false, streamBackButton: CIRCLE, streamBack: back, streamRound: round, backWait});
     view.streamView = view;
+    timerContext.streamView = view;
     // The two still pictures: what each was set to, and whether the station has loaded it.
     const loads = [];
     function image(id) {
@@ -80,7 +96,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
     }
     vm.runInContext([...source.matchAll(/^        function [\s\S]*?^        }/gm)].map(m => m[0]).join("\n"), view);
     assert.deepEqual([...source.matchAll(/^        function (\w+)/gm)].map(m => m[1]),
-        ["open", "close", "leave", "reveal", "showBack", "backTick", "press", "drag", "moveTick", "release"]);
+        ["open", "close", "leave", "reveal", "showBack", "backTick", "back", "backDone", "press", "drag", "moveTick", "release"]);
     function shownBy(item) {
         // The page has an item called status: the picture's own status is read by its id.
         const context = vm.createContext({streamView: view, String, Image: {Ready: 1}, [item.id]: item, status: {}, source: ""});
@@ -153,10 +169,29 @@ function station(pages = [GARDEN, HALL, POOL]) {
     const stops = () => livecam().filter(request => request.url.endsWith("/stop")).length;
     const status = (state, result = "") => ({ok: true, supported: true, state, camera: state === "idle" ? null : GARDEN.stream.camera,
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: [GARDEN.stream.camera]});
+    // The round button's own mouse area: the vendor's, which reports a click on every release.
+    const button = vm.createContext({streamView: view, page, held: false, pressed: false});
+    const handle = name => vm.runInContext(backBlock.match(new RegExp("\\n                on" + name + ": (.+)\\n"))[1], button);
+    function backButton(ms) {
+        button.pressed = true;
+        handle("PressedChanged");
+        if (ms >= 800) {
+            advance(800);
+            handle("PressAndHold");
+            advance(ms - 800);
+        } else {
+            advance(ms);
+        }
+        button.pressed = false;
+        handle("Clicked");
+        handle("PressedChanged");
+    }
     update();
-    return {Api, page, view, column, sent, keyed, loads, screen, tick, set, update, advance, livecam, touches, stops, status,
+    return {Api, page, view, backButton, left, column, sent, keyed, loads, screen, tick, set, update, advance, livecam, touches, stops, status,
         picture, loaded, touchScreen, press, drag, lift, cancel: () => finger("Canceled"), now: () => now};
 }
+
+const ROUND = JSON.parse(JSON.stringify(station().Api.dashboardRoundKeys(CIRCLE.x, CIRCLE.y, CIRCLE.width, CIRCLE.height, 800, 480)));
 
 function shown(pages) {
     const s = station(pages);
@@ -215,17 +250,17 @@ function playing(pages) {
     assert.deepEqual(s.picture(), [GARDEN.stream.still], "the still is not taken away when the stream plays");
     assert.deepEqual(s.keyed, []);
     s.advance(100);
-    assert.deepEqual(s.keyed, AROUND, "around the round back button while it is shown");
+    assert.deepEqual(s.keyed, ROUND, "around the round back button while it is shown");
     s.livecam()[2].answer(200, s.status("playing"));
     s.advance(2399);
     assert.equal(s.view.backShown, true);
     s.advance(1);
     assert.equal(s.view.backShown, false, "hidden 3 s after the page opened");
-    assert.deepEqual(s.keyed, AROUND);
+    assert.deepEqual(s.keyed, ROUND);
     s.advance(100);
-    assert.deepEqual(s.keyed, [...AROUND, ...FULL], "once Qt has painted over the button, the whole screen");
+    assert.deepEqual(s.keyed, [...ROUND, ...FULL], "once Qt has painted over the button, the whole screen");
     s.advance(500);
-    assert.deepEqual(s.keyed, [...AROUND, ...FULL, ...FULL]);
+    assert.deepEqual(s.keyed, [...ROUND, ...FULL, ...FULL]);
     assert.deepEqual(s.picture(), [GARDEN.stream.still]);
     assert.deepEqual(s.screen.changes, [], "the station's usual screen-off applies");
     assert.equal(s.stops(), 0);
@@ -603,24 +638,28 @@ for (const [result, key] of [["unreachable", "live_camera_unreachable"], ["no_h2
     s.lift(30, 450);
     s.touches()[s.touches().length - 1].answer(204, {});
     run(3000);
-    assert.deepEqual(s.keyed.slice(-4), AROUND, "the next key leaves the button out");
+    assert.deepEqual(s.keyed.slice(-ROUND.length), ROUND, "the next key leaves the button out");
     s.press(400, 300);
     s.touches()[s.touches().length - 1].answer(204, {});
     s.lift(400, 300);
+    s.touches()[s.touches().length - 1].answer(204, {});
     s.touches()[s.touches().length - 1].answer(204, {});
     const sent = s.touches().length;
     const left = [];
     const back = vm.createContext({liveView: s.page.liveView, notificationsOpen: false, selectedItem: null, morePagesOpen: false,
         homePage: "home", tabView: {activateTab(tab) { left.push(tab); s.set(s.page, {visible: false}); s.set(s.page, {pageActive: false}); }}});
     vm.runInContext("backClicked = function() {" + qml.match(/onBackClicked: \{([\s\S]*?)\n    \}/)[1] + "}", back);
-    vm.runInContext(backBlock.match(/\n                onClicked: (.+)\n/)[1], vm.createContext({page: back}));
-    assert.deepEqual(left, ["home"], "back goes to the station's home page");
+    s.page.backClicked = back.backClicked;
+    s.backButton(100);
+    assert.deepEqual(JSON.parse(s.touches()[sent].body), {type: "back"}, "a press asks the renderer to go back first");
+    s.touches()[sent].answer(200, {ok: true, back: false});
+    assert.deepEqual(left, ["home"], "nothing to go back to: back goes to the station's home page");
     assert.equal(s.view.shown, false);
     assert.equal(s.stops(), 1);
     const keys = s.keyed.length;
     s.advance(60000);
     assert.equal(s.keyed.length, keys, "no key after the page was left");
-    assert.equal(s.touches().length, sent, "the button's touch is not the renderer's");
+    assert.equal(s.touches().length, sent + 1);
 }
 
 // The native view stop owns the release. A late move or finger lift is not new page input.
@@ -745,6 +784,209 @@ for (const [name, x1, y1, x2, y2, ms] of [["right to left", 600, 240, 400, 250, 
     assert.match(source, /\n        visible: camera !== "" && scroll\.parent\.visible\n/);
     assert.equal((source.match(/cache: false/g) || []).length, 2);
     assert.doesNotMatch(source, /hold\b|ForcedNormal|screenState|Timer \{\n\s+id: streamNavigation/);
+}
+
+// The key is cut round the button: every pixel the circle touches is left for Qt, every other pixel
+// keyed exactly once, the corners of the button's square included, with whole pixel rectangles.
+{
+    const {Api} = station();
+    for (const [x, y, size, width, height] of [[CIRCLE.x, CIRCLE.y, CIRCLE.width, 800, 480], [100, 50, 31, 800, 480],
+        [0, 0, 44, 800, 480], [770, 450, 44, 800, 480], [10, 10, 1, 40, 30]]) {
+        const keys = Api.dashboardRoundKeys(x, y, size, size, width, height);
+        assert.ok(keys.length <= 2 * size + 2, x + ": " + keys.length + " keys");
+        const count = new Uint8Array(width * height);
+        for (const [left, top, wide, high] of keys) {
+            for (const value of [left, top, wide, high]) assert.ok(Number.isInteger(value), JSON.stringify(keys));
+            assert.ok(left >= 0 && top >= 0 && wide > 0 && high > 0 && left + wide <= width && top + high <= height, JSON.stringify([left, top, wide, high]));
+            for (let row = top; row < top + high; row++) for (let column = left; column < left + wide; column++) count[row * width + column]++;
+        }
+        const r = size / 2, cx = x + r, cy = y + r;
+        for (let row = 0; row < height; row++) {
+            for (let column = 0; column < width; column++) {
+                const dx = Math.max(0, column - cx, cx - column - 1), dy = Math.max(0, row - cy, cy - row - 1);
+                const touched = dx * dx + dy * dy < r * r;
+                assert.equal(count[row * width + column], touched ? 0 : 1, [x, y, size, column, row].join(","));
+            }
+        }
+    }
+    const corner = (column, row) => ROUND.some(([left, top, wide, high]) => column >= left && column < left + wide && row >= top && row < top + high);
+    for (const [column, row] of [[CIRCLE.x, CIRCLE.y], [CIRCLE.x + 43, CIRCLE.y], [CIRCLE.x, CIRCLE.y + 43], [CIRCLE.x + 43, CIRCLE.y + 43],
+        [CIRCLE.x + 5, CIRCLE.y + 3]]) assert.ok(corner(column, row), "the square's corner shows the video: " + column + "," + row);
+    for (const [column, row] of [[CIRCLE.x + 22, CIRCLE.y], [CIRCLE.x, CIRCLE.y + 22], [CIRCLE.x + 22, CIRCLE.y + 22]])
+        assert.ok(!corner(column, row), "the circle itself stays: " + column + "," + row);
+}
+
+// The vendor's back button over the live camera view keeps the square key.
+{
+    const s = station();
+    s.page.revealAround(s.page.backButton = {x: 10, y: 20, width: 30, height: 40});
+    assert.deepEqual(s.keyed, [[0, 0, 800, 17], [0, 17, 7, 46], [43, 17, 757, 46], [0, 63, 800, 417]]);
+    assert.match(qml, /\n            page\.revealAround\(page\.backButton\)\n/);
+    assert.equal((qml.match(/revealAround\(/g) || []).length, 2);
+    assert.equal((qml.match(/revealRound\(streamBackButton\)/g) || []).length, 1);
+}
+
+// One plain fill: a press repaints nothing outside the circle, so the cut corners stay cut.
+{
+    assert.match(backBlock, /\n            color: "#[0-9a-f]{6}"\n/);
+    assert.match(backBlock, /\n            border\.color: "#[0-9a-f]{6}"\n/);
+    assert.doesNotMatch(backBlock.slice(0, backBlock.indexOf("Image {")), /pressed/);
+}
+
+// A touch that brings the button back cuts the corners as soon as Qt has painted it, not only at the
+// next keepalive.
+{
+    const s = playing();
+    const keepalive = () => s.livecam().filter(request => request.readyState !== 4).forEach(request => request.answer(200, s.status("playing")));
+    for (let i = 0; i < 4000; i += 50) { s.advance(50); keepalive(); }
+    assert.equal(s.view.backShown, false);
+    s.press(400, 300);
+    s.touches()[0].answer(204, {});
+    s.lift(400, 300);
+    s.touches()[1].answer(204, {});
+    const before = s.keyed.length;
+    s.advance(99);
+    assert.equal(s.keyed.length, before);
+    s.advance(1);
+    assert.deepEqual(s.keyed.slice(before), ROUND);
+}
+
+// A short press on the round button is one page back in the renderer: the agent's answer says whether
+// it went back. Back: the station stays on the page and the button stays its 3 s again. Nothing to go
+// back to, any other answer, no answer within 2 s, an agent that cannot be reached or a page without a
+// touch address: the station leaves the page, so the button always gets out.
+for (const [name, answer, stays] of [
+    ["went back", r => r.answer(200, {ok: true, back: true}), true],
+    ["nothing to go back to", r => r.answer(200, {ok: true, back: false}), false],
+    ["refused", r => r.answer(409, {ok: false, error: "busy"}), false],
+    ["not ok", r => r.answer(200, {ok: false, back: true}), false],
+    ["no body", r => { r.status = 200; r.responseText = "nope"; r.readyState = 4; r.onreadystatechange(); }, false],
+    ["unreachable", r => r.answer(0, null), false],
+    ["silent", () => {}, false],
+]) {
+    const s = playing();
+    s.advance(100);
+    s.advance(2000);
+    const keepalive = () => s.livecam().filter(request => request.readyState !== 4).forEach(request => request.answer(200, s.status("playing")));
+    keepalive();
+    assert.equal(s.view.backShown, true, name);
+    const view = s.livecam()[0].headers["X-C300X-Touch-View"];
+    s.backButton(100);
+    const [request] = s.touches();
+    assert.equal(s.touches().length, 1, name);
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers["X-C300X-UI"], "1");
+    assert.equal(request.headers["X-C300X-Touch-URL"], TOUCH);
+    assert.equal(request.headers["X-C300X-Gesture"], view + "/1", name + ": a gesture of its own");
+    assert.equal(request.headers["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(request.body), {type: "back"});
+    assert.deepEqual(s.left, [], name + ": not before the answer");
+    s.backButton(100);
+    assert.equal(s.touches().length, 1, name + ": a second press while waiting sends nothing more");
+    answer(request);
+    if (name === "silent") {
+        s.advance(1899);
+        assert.deepEqual(s.left, [], "waits up to 2 s");
+        s.advance(1);
+        assert.equal(request.aborted, true);
+    }
+    assert.equal(s.left.length, stays ? 0 : 1, name);
+    assert.equal(s.view.shown, stays, name);
+    assert.equal(s.stops(), stays ? 0 : 1, name);
+    if (stays) {
+        s.advance(2999);
+        keepalive();
+        assert.equal(s.view.backShown, true, "the button's 3 s start again");
+        s.advance(1);
+        assert.equal(s.view.backShown, false);
+        s.press(400, 300);
+        assert.equal(s.touches()[1].headers["X-C300X-Gesture"], view + "/2", "touches go on after it");
+        s.lift(400, 300);
+    }
+    s.advance(10000);
+    assert.equal(s.left.length, stays ? 0 : 1, name + ": left once");
+}
+
+// Back shares the gesture relay. Even a second tap cannot overtake the release.
+for (const leave of [false, true]) {
+    const s = playing();
+    s.press(200, 200);
+    s.touches()[0].answer(204, {});
+    s.lift(200, 200);
+    const up = s.touches()[1];
+    s.backButton(100);
+    s.backButton(100);
+    assert.equal(s.touches().length, 2);
+    if (leave) s.set(s.page, {pageActive: false});
+    up.answer(204, {});
+    assert.equal(s.touches().length, leave ? 2 : 3);
+    if (!leave) {
+        const back = s.touches()[2];
+        assert.deepEqual(JSON.parse(back.body), {type: "back"});
+        back.answer(200, {ok: true, back: true});
+        assert.equal(s.view.shown, true);
+    }
+}
+
+// A back waiting behind a release the renderer never answers leaves after 2 s, like an open back.
+{
+    const s = playing();
+    s.press(200, 200);
+    s.touches()[0].answer(204, {});
+    s.lift(200, 200);
+    s.backButton(100);
+    assert.equal(s.touches().length, 2);
+    s.advance(2000);
+    assert.equal(s.left.length, 1, "the waiting back leaves the page");
+    assert.equal(s.touches().length, 2, "nothing is sent after it");
+}
+
+// Without a touch address, or before the stream plays, the press leaves at once.
+for (const [name, make] of [["view only", () => playing([POOL, HALL])], ["starting", () => shown()]]) {
+    const s = make();
+    s.backButton(100);
+    assert.equal(s.touches().length, 0, name);
+    assert.equal(s.left.length, 1, name);
+    assert.equal(s.view.shown, false, name);
+}
+
+// A long press (800 ms, still held) leaves the page at once, without asking the renderer, and its
+// release does nothing more; a long press while a back is open leaves too, and the late answer is
+// ignored.
+{
+    const s = playing();
+    s.backButton(900);
+    assert.equal(s.touches().length, 0);
+    assert.equal(s.left.length, 1);
+    assert.equal(s.view.shown, false);
+    s.advance(10000);
+    assert.equal(s.left.length, 1);
+    const late = playing();
+    late.backButton(100);
+    const [request] = late.touches();
+    late.backButton(850);
+    assert.equal(late.left.length, 1);
+    assert.equal(request.aborted, true, "the open back is dropped with the page");
+    request.answer(200, {ok: true, back: false});
+    late.advance(10000);
+    assert.equal(late.left.length, 1, "the late answer is not a second back");
+    assert.match(backBlock, /\n                onPressedChanged: if \(pressed\) held = false\n/, "the next press is a short one again");
+}
+
+// A late answer after the page was left, or for an older view, does nothing.
+for (const [name, change] of [
+    ["left", s => s.set(s.page, {pageActive: false})],
+    ["another view", s => { s.set(s.page, {pageActive: false}); s.set(s.page, {pageActive: true}); }],
+]) {
+    const s = playing();
+    s.backButton(100);
+    const [request] = s.touches();
+    change(s);
+    const shownNow = s.view.shown;
+    request.answer(200, {ok: true, back: false});
+    s.advance(3000);
+    assert.deepEqual(s.left, [], name);
+    assert.equal(s.view.shown, shownNow, name);
 }
 
 console.log("HA dashboard page: ok");

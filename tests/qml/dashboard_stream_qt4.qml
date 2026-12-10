@@ -137,7 +137,14 @@ Rectangle {
             if (@BACK@ > 0 && step === @BACK@ + 3) { report("shown again"); askAgent("/probe/frame/shown") }
             if (@BACK@ > 0 && step === @BACK@ + 4) circleAt(1)
             if (@BACK@ > 0 && step === @BACK@ + 5) circleAt(0)
-            if (@BACK@ > 0 && step === @BACK@ + 10) report("back")
+            if (@BACK@ > 0 && step === @BACK@ + 10) { report("back"); askAgent("/probe/frame/back") }
+            if (@LONG@ > 0 && step === @LONG@) touchAt(400, 300, 1)
+            if (@LONG@ > 0 && step === @LONG@ + 1) touchAt(400, 300, 0)
+            if (@LONG@ > 0 && step === @LONG@ + 3) circleAt(1)
+            if (@LONG@ > 0 && step === @LONG@ + 5) { report("pressing"); askAgent("/probe/frame/pressing") }
+            if (@LONG@ > 0 && step === @LONG@ + 7) report("pressed long")
+            if (@LONG@ > 0 && step === @LONG@ + 8) circleAt(0)
+            if (@LONG@ > 0 && step === @LONG@ + 12) report("long")
             if (@HELD@ > 0 && step === @HELD@) touchAt(100, 300, 1)
             if (@HELD@ > 0 && step === @HELD@ + 2) touchAt(100, 250, 1)
             if (@HELD@ > 0 && step === @HELD@ + 4) { report("held"); page.backClicked() }

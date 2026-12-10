@@ -145,6 +145,11 @@ def test_the_gui_is_hidden_only_under_guard_and_shown_again(built: tuple[Path, P
     assert not (Path(lab["LAB"]) / "guard.fifo").exists()
 
 
+def test_guard_restores_after_failed_show(built, lab):
+    run(built, {**lab, "TEST_SHOW_FAILS": "1"}, "plane")
+    assert plane_log(lab) == ["alpha 1 0", "tool 1 1 255"]
+
+
 def test_the_guard_shows_the_gui_when_the_agent_is_gone(built: tuple[Path, Path], lab: dict[str, str]) -> None:
     assert run(built, lab, "plane-left") == ["arm=1", "hide=1"]
 

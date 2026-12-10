@@ -16,6 +16,7 @@ from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
 from .ha_dashboard_renderer import (
     RendererAddon,
     async_is_project_renderer,
+    async_owned_renderer,
     renderer_addresses,
     supports_station_touch,
 )
@@ -210,4 +211,33 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
                 except Exception as err:
                     # Supervisor errors can include the entire submitted config.
                     _LOGGER.warning("Could not restore renderer pairing: %s", type(err).__name__)
+            raise
+
+
+async def release_owned_renderer(hass: Any, identity: str) -> None:
+    renderer = await async_owned_renderer(hass, identity)
+    if renderer is not None:
+        await release_touch(hass, Target("", identity, renderer))
+
+
+async def release_touch(hass: Any, target: Target) -> None:
+    """Give the renderer back: drop this station's pairing and restart so the app forgets it."""
+    from aiohasupervisor.models.addons import AddonsOptions
+    from homeassistant.components.hassio import get_supervisor_client
+
+    async with hass.data.setdefault("bticino_c300x.renderer_touch_lock", asyncio.Lock()):
+        client = get_supervisor_client(hass)
+        slug = target.addon.slug
+        info = await _verified_info(client, slug)
+        if info.options.get("touch_station") != target.identity:
+            return
+        config = {key: value for key, value in info.options.items() if key not in _PAIR_KEYS}
+        restart = False
+        try:
+            await _settle(client.addons.set_addon_options(slug, AddonsOptions(config=config)), 15)
+            if info.state == "started":
+                restart = True
+                await _settle(client.addons.restart_addon(slug), 60)
+        except (Exception, asyncio.CancelledError):
+            await _settle(_undo(client, slug, {}, _pair(info.options), restart), 75)
             raise

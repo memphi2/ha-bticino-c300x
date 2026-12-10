@@ -640,9 +640,25 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 hass.states.async_set(entity_id, state, {"event_types": ["opened"]})
                 await hass.async_block_till_done()
             assert fired == [], filename
+            timeout = Template(blueprint["action"][choose_index - 1]["timeout"], hass)
+            assert timeout.async_render({**variables, "notification_timeout_seconds": 37}) == 37
             hass.states.async_set("event.garden_door", opened_2, {"event_types": ["opened"]})
             await hass.async_block_till_done()
             assert [item["id"] for item in fired] == ["door_unlock"], filename
+            # The same opening during notify delivery must clear the alert even
+            # if no new state transition occurs once the wait starts.
+            assert timeout.async_render({**variables, "notification_timeout_seconds": 60}) == 0
+            from homeassistant.helpers import config_validation as cv
+            from homeassistant.helpers.script import Script
+
+            wait_step = blueprint["action"][choose_index - 1]
+            script = Script(hass, cv.SCRIPT_SCHEMA([wait_step]), "early_open", "automation")
+            async with asyncio.timeout(2):
+                result = await script.async_run(
+                    {**variables, "notification_timeout_seconds": 60, "answer_action": "answer", "hangup_action": "hangup"},
+                    core.Context(),
+                )
+            assert result is not None and result.variables["wait"]["trigger"] is None
 
             for branch in blueprint["action"][choose_index]["choose"]:
                 template = Template(branch["conditions"][0]["value_template"], hass)

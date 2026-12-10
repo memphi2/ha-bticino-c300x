@@ -15,7 +15,8 @@ Changes:
   To keep Page 0 active in view-only mode with an HTTP still picture,
   clear the touch address and save instead.
   If the app is still paired with a different monitor, the Page 0 form now
-  names it instead of showing empty addresses. Releasing also removes the
+  names it instead of showing empty addresses. Removing the integration
+  releases the renderer too. Releasing also removes the
   encryption of the renderer's picture: until you pair the app with a
   monitor again or stop it, it serves its stream and still picture
   unencrypted on your network, as before the first pairing.

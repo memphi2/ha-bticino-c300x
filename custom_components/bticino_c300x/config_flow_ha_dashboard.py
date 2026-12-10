@@ -192,19 +192,17 @@ class HaDashboardPageSteps:
                             errors["base"] = "dashboard_pair_failed"
                     if errors:
                         _LOGGER.debug("Page 0 touch was not saved: %s", next(iter(errors.values())))
-                if not errors and assigned_only and not values.get(TOUCH_URL_KEY):
-                    try:
-                        await pairing.release_owned_renderer(self.hass, identity)
-                    except Exception as err:
-                        _LOGGER.debug("Could not release the renderer: %s", type(err).__name__)
-                        errors["base"] = "dashboard_release_failed"
                 if not errors:
                     page = normalize_ha_dashboard_page(values)
                     self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = page
                     result = cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
-                    if result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page:
+                    if (result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page
+                            and (not assigned_only or page.get(TOUCH_URL_KEY))):
                         clear_touch_repair(self.hass, self._config_entry)
-                    return result
+                    if (result.get("errors") or {}).get("base") != "dashboard_release_failed":
+                        return result
+                    self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = saved
+                    errors["base"] = "dashboard_release_failed"
         step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
             step_id=step_id,

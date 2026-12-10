@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **Who is at the door?** After a ring, Home Assistant can describe the
+  visitor image in one sentence, for example "A courier with a parcel".
+  Choose an AI Task entity under **Configure > AI**; the sentence appears in
+  the new **Visitor description** sensor for notifications and automations,
+  and on the card under the image and in its history. The image is sent
+  only to the entity you choose; without one, nothing is sent.
+
 ## v3.4.1 - 2026-12-10
 
 Changes:

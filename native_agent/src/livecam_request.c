@@ -30,6 +30,6 @@ void c300x_livecam_teardown(struct c300x_livecam_rtsp *r)
 {
     if (!r->session[0] || r->outgoing_len) return;
     int n = snprintf(r->outgoing, sizeof(r->outgoing), "TEARDOWN %s RTSP/1.0\r\nCSeq: %d\r\nSession: %s\r\n%s\r\n",
-        r->base, ++r->cseq, r->session, r->auth);
+        r->session_control, ++r->cseq, r->session, r->auth);
     if (n > 0 && (size_t)n < sizeof(r->outgoing)) (void)write_bytes(r, r->outgoing, (size_t)n);
 }

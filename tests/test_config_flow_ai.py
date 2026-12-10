@@ -1,4 +1,4 @@
-"""The AI area of the settings: the AI Task entity that describes a visitor image."""
+"""The AI area of the settings: the entities that describe a visitor image and transcribe recordings."""
 
 from __future__ import annotations
 
@@ -17,12 +17,14 @@ from custom_components.bticino_c300x.const import (
 )
 from custom_components.bticino_c300x.entry_config import (
     ai_settings,
+    stt_configured,
+    stt_entity,
     visitor_ai_configured,
 )
 from custom_components.bticino_c300x.runtime_manager import _entry_update_listener
 from tests.test_config_flow_helpers import _options_flow, _options_menu_of
 
-ENTITIES = {"ai_task.local_vision", "ai_task.cloud", "tts.piper"}
+ENTITIES = {"ai_task.local_vision", "ai_task.cloud", "tts.piper", "stt.faster_whisper", "stt.cloud"}
 
 
 def _entry(*, options: dict[str, Any] | None = None, display: bool = True) -> SimpleNamespace:
@@ -48,15 +50,20 @@ def test_the_area_is_always_offered() -> None:
 
 
 def test_the_form_starts_from_the_saved_entity_and_instructions() -> None:
-    form = _open(_entry(options={"ai_task_entity": "ai_task.cloud", "ai_instructions": "Who is it?"}))
+    form = _open(_entry(options={
+        "ai_task_entity": "ai_task.cloud", "ai_instructions": "Who is it?", "stt_entity": "stt.cloud",
+    }))
 
     assert form["step_id"] == "ai" and form["errors"] == {}
     suggested = {str(key): key.description["suggested_value"] for key in form["data_schema"].schema}
-    assert suggested == {"ai_task_entity": "ai_task.cloud", "ai_instructions": "Who is it?"}
-    entity, instructions = form["data_schema"].schema.values()
+    assert suggested == {
+        "ai_task_entity": "ai_task.cloud", "ai_instructions": "Who is it?", "stt_entity": "stt.cloud",
+    }
+    entity, instructions, stt = form["data_schema"].schema.values()
     assert entity.config["domain"] == ["ai_task"]
     assert instructions.config["multiline"] is True
-    # Both are optional: an empty form switches the description off.
+    assert stt.config["domain"] == ["stt"]
+    # All are optional: an empty form switches the description and the transcription off.
     assert form["data_schema"]({}) == {}
 
 
@@ -89,7 +96,7 @@ def test_an_entity_that_is_no_ai_task_entity_is_refused(entity: str) -> None:
     assert entry.options == {}
     # What was typed stays in the form.
     suggested = {str(key): key.description["suggested_value"] for key in form["data_schema"].schema}
-    assert suggested == {"ai_task_entity": entity, "ai_instructions": "Who is it?"}
+    assert suggested == {"ai_task_entity": entity, "ai_instructions": "Who is it?", "stt_entity": None}
 
 
 def test_instructions_are_bounded() -> None:
@@ -101,6 +108,45 @@ def test_instructions_are_bounded() -> None:
 
     _open(entry, {"ai_task_entity": "ai_task.cloud", "ai_instructions": "x" * 1000})
     assert ai_settings(entry) == ("ai_task.cloud", "x" * 1000)
+
+
+def test_the_speech_to_text_entity_is_saved_and_cleared_beside_the_ai_task_settings() -> None:
+    entry = _entry(options={"snapshot_width": 640, "ai_task_entity": "ai_task.cloud"})
+    assert stt_entity(entry) is None and not stt_configured(entry)
+
+    result = _open(entry, {"ai_task_entity": "ai_task.cloud", "stt_entity": " stt.faster_whisper "})
+    assert (result["type"], result["step_id"]) == ("menu", "init")
+    assert entry.options == {
+        "snapshot_width": 640, "ai_task_entity": "ai_task.cloud", "stt_entity": "stt.faster_whisper",
+    }
+    assert stt_entity(entry) == "stt.faster_whisper" and stt_configured(entry)
+
+    # Transcription alone, without a description.
+    _open(entry, {"stt_entity": "stt.cloud"})
+    assert entry.options == {"snapshot_width": 640, "stt_entity": "stt.cloud"}
+    assert stt_configured(entry) and not visitor_ai_configured(entry)
+
+    _open(entry, {})
+    assert entry.options == {"snapshot_width": 640}
+    assert not stt_configured(entry)
+
+
+@pytest.mark.parametrize("entity", ["stt.gone", "tts.piper", "ai_task.cloud"])
+def test_an_entity_that_is_no_speech_to_text_entity_is_refused(entity: str) -> None:
+    entry = _entry()
+
+    form = _open(entry, {"ai_task_entity": "ai_task.cloud", "stt_entity": entity})
+
+    assert form["errors"] == {"stt_entity": "stt_entity_missing"}
+    assert entry.options == {}
+    suggested = {str(key): key.description["suggested_value"] for key in form["data_schema"].schema}
+    assert suggested == {"ai_task_entity": "ai_task.cloud", "ai_instructions": None, "stt_entity": entity}
+
+
+@pytest.mark.parametrize("options", [{"stt_entity": ""}, {"stt_entity": "  "}, {"stt_entity": 7}, {}])
+def test_without_a_speech_to_text_entity_the_transcription_is_off(options: dict[str, Any]) -> None:
+    assert not stt_configured(_entry(options=options))
+    assert not stt_configured(SimpleNamespace(options=None))
 
 
 @pytest.mark.parametrize("options", [{"ai_task_entity": ""}, {"ai_task_entity": "  "}, {"ai_task_entity": 7},
@@ -140,7 +186,30 @@ def test_only_choosing_or_clearing_the_entity_reloads_the_integration(monkeypatc
     save(ai_task_entity="ai_task.local_vision", ai_instructions="What do you see?")
     save(ai_task_entity="ai_task.local_vision")
     assert len(reloads) == 1
+    # The speech-to-text entity is read when a recording is transcribed.
+    save(ai_task_entity="ai_task.local_vision", stt_entity="stt.cloud")
+    save(ai_task_entity="ai_task.local_vision", stt_entity="stt.faster_whisper")
+    save(ai_task_entity="ai_task.local_vision")
+    assert len(reloads) == 1
     save()
     assert len(reloads) == 2
     save(snapshot_width=640)
     assert len(reloads) == 3
+
+
+@pytest.mark.parametrize("name", ["strings.json", "translations/de.json", "translations/en.json",
+                                  "translations/es.json", "translations/fr.json", "translations/it.json"])
+def test_every_language_names_the_speech_to_text_entity_and_says_where_the_sound_goes(name: str) -> None:
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
+    options = json.loads((root / name).read_text(encoding="utf-8"))["options"]
+    step = options["step"]["ai"]
+    assert list(step["data"]) == ["ai_task_entity", "ai_instructions", "stt_entity"]
+    assert list(step["data_description"]) == list(step["data"])
+    assert all(step["data"].values()) and all(step["data_description"].values())
+    # The area says that the sound leaves Home Assistant only with an entity, possibly to a cloud.
+    assert "cloud" in step["description"].lower() or "nube" in step["description"].lower()
+    assert step["description"].count(".") >= 6
+    assert options["error"]["stt_entity_missing"]

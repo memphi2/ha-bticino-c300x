@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .capture_transcript import RingTranscriber
 from .config_snapshots import snapshot_options
 from .const import DATA_STREAM_SNAPSHOTS, DOMAIN
 from .media_owner import (
@@ -70,6 +71,7 @@ class StreamSnapshots:
         self.closed = False
         self.journal: VisitorJournal | None = None
         self.describer: VisitorDescriber | None = None
+        self.transcriber: RingTranscriber | None = None
         self.capture = SnapshotCapture(self)
         self._jobs: set[asyncio.Future[Any]] = set()
         self._cancel_retention: Callable[[], None] | None = None
@@ -371,6 +373,8 @@ class StreamSnapshots:
             self.journal.close()
         if self.describer is not None:
             self.describer.close()
+        if self.transcriber is not None:
+            self.transcriber.close()
         self.capture.close()
         self.image = None
         self.latest = None
@@ -384,7 +388,8 @@ class StreamSnapshots:
         self.close()
 
         async def drain() -> None:
-            jobs = [*self._jobs, *(self.describer.tasks if self.describer is not None else ())]
+            jobs = [*self._jobs, *(self.describer.tasks if self.describer is not None else ()),
+                    *(self.transcriber.tasks if self.transcriber is not None else ())]
             if self.capture.task is not None:
                 jobs.append(self.capture.task)
             if jobs:
@@ -429,6 +434,8 @@ async def async_setup_snapshots(hass: Any, entry: BticinoC300XConfigEntry) -> No
             lambda: async_dispatcher_send(hass, SIGNAL_SNAPSHOT_CHANGED, entry.entry_id),
         )
         manager.journal.on_snapshot = manager.describer.snapshot_attached
+    # A recording is transcribed for its caller even while the journal is not readable.
+    manager.transcriber = RingTranscriber(hass, entry, manager.journal)
     managers[entry.entry_id] = manager
 
     def unload() -> None:

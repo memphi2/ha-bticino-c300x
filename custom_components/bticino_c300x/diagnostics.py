@@ -53,7 +53,7 @@ from .doorstation_audio import (
     door_audio_level_db,
 )
 from .entity import entry_config_value, entry_entity_unique_id, entry_video_enabled
-from .entry_config import visitor_ai_configured
+from .entry_config import stt_configured, visitor_ai_configured
 from .entry_types import BticinoC300XConfigEntry
 from .fingerprint import fnv1a64_fingerprint
 from .forwarding import forwarding_state_from_value
@@ -244,6 +244,7 @@ async def async_get_config_entry_diagnostics(
             "alarm_entity_configured": bool(_configured_alarm_entity(entry)),
             "weather_entity_configured": bool(_configured_weather_entity(entry)),
             "visitor_ai_configured": visitor_ai_configured(entry),
+            "stt_configured": stt_configured(entry),
             "action_count": len(actions) if isinstance(actions, dict) else 0,
             "action_ids_configured": bool(actions),
             "dashboard_entity_count": len(dashboard_entities)

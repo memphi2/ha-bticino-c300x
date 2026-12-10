@@ -20,6 +20,7 @@ from .config_snapshots import snapshot_options
 from .const import DATA_STREAM_SNAPSHOTS, DOMAIN, EVENT_AGENT_EVENT_RECEIVED
 from .event_payload import agent_event_key, ring_media_closed
 from .snapshot_identity import describe_snapshot, valid_snapshot
+from .stt_transcribe import transcript_text
 from .visitor_ai import description_text
 from .visitor_press import PressCallers, press_sequence
 
@@ -200,6 +201,30 @@ class VisitorJournal:
         self.changed()
         return True
 
+    def set_transcript(self, key: str, text: str, at: float) -> bool:
+        """Keep what was said in the recording of a visit; also for a visit that is over."""
+        item = self.records.get(key)
+        if (self.closed or item is None or item["clip"] is None or not isinstance(text, str)
+                or transcript_text(text) != text or not item["at"] <= at):
+            return False
+        item["transcript"], item["transcribed_at"] = text, at
+        self.changed()
+        return True
+
+    def clip_visit(self, name: str) -> str | None:
+        """The visit whose recording is the capture file ``name``."""
+        return next((
+            key for key, item in self.records.items()
+            if item["clip"] is not None and item["clip"]["name"] == name
+        ), None)
+
+    def media_transcripts(self) -> dict[str, str]:
+        """What was said in the recording of each transcribed visit, by the recording's name."""
+        return {
+            item["clip"]["name"]: item["transcript"]
+            for item in self.records.values() if item.get("transcript") and item["clip"] is not None
+        }
+
     def described(self) -> dict[str, Any] | None:
         """The latest visit that has a description."""
         return max(
@@ -250,6 +275,9 @@ class VisitorJournal:
                     and key in self.records
                     and (key == self.active or self.records[key]["clip"] is None)):
                 self.records[key]["clip"] = clip
+                # What was said in a replaced recording is not said in this one.
+                for field in ("transcript", "transcribed_at"):
+                    self.records[key].pop(field, None)
             self.prune()
             self.changed()
 
@@ -361,6 +389,13 @@ def _validated_record(raw: Any) -> dict[str, Any] | None:
             and at <= described_at <= time.time() + CLOCK_TOLERANCE):
         # Only a described visit has the two fields.
         described = {"description": description, "described_at": described_at}
+    transcript, transcribed_at = raw.get("transcript"), raw.get("transcribed_at")
+    if (transcript is not None and transcript_text(transcript) == transcript
+            and valid_clip(raw.get("clip")) is not None
+            and (type(transcribed_at) is int or type(transcribed_at) is float)
+            and at <= transcribed_at <= time.time() + CLOCK_TOLERANCE):
+        # Only a visit with a transcribed recording has the two fields.
+        described |= {"transcript": transcript, "transcribed_at": transcribed_at}
     return {
         "id": raw["id"], "at": at, "source": source,
         "outcome": "answered" if raw.get("outcome") == "answered" else "unknown",

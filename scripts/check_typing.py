@@ -140,6 +140,8 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/config_flow_ai.py",
     "custom_components/bticino_c300x/visitor_ai.py",
     "custom_components/bticino_c300x/visitor_description.py",
+    "custom_components/bticino_c300x/stt_transcribe.py",
+    "custom_components/bticino_c300x/capture_transcript.py",
     "custom_components/bticino_c300x/alarm_state.py",
     "custom_components/bticino_c300x/fingerprint.py",
     "custom_components/bticino_c300x/frontend.py",

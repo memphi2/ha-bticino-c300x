@@ -487,3 +487,36 @@ def test_a_described_visit_names_its_description_with_its_image_and_recording(tm
         assert other.name not in json.dumps(items) and "described_at" not in json.dumps(items)
 
     asyncio.run(run())
+
+
+def test_a_transcribed_recording_names_what_was_said_beside_the_description(tmp_path, monkeypatch):
+    async def run():
+        manager, _, request, view = fixture(tmp_path, monkeypatch)
+        manager.journal.event(event())
+        visit = manager.journal.active
+        image = await manager.save(jpeg((40, 32)), "ring")
+        await manager.journal.attach_snapshot(visit, image.name, jpeg((40, 32)))
+        await clip(manager, mode="ring", key=visit)
+        await clip(manager, number=2)
+        before = await listed(view, request)
+        assert len(before) == 3 and all("transcript" not in item for item in before)
+
+        assert manager.journal.set_transcript(visit, "Paket für Sie.", time.time())
+        items = await listed(view, request)
+        # The same items: a transcript changes neither their identity nor their order.
+        assert [{key: item[key] for key in history.PUBLIC_FIELDS} for item in items] == before
+        heard = [item for item in items if "transcript" in item]
+        # Only the recording of the visit, not its image and not another recording.
+        assert [(item["kind"], item["transcript"]) for item in heard] == [("video", "Paket für Sie.")]
+        assert all("description" not in item for item in items)
+
+        assert manager.journal.set_description(visit, "A courier with a parcel.", time.time())
+        items = await listed(view, request)
+        both = [item for item in items if "transcript" in item]
+        assert [(item["description"], item["transcript"]) for item in both] == [
+            ("A courier with a parcel.", "Paket für Sie."),
+        ]
+        assert sorted(item["kind"] for item in items if "description" in item) == ["image", "video"]
+        assert "transcribed_at" not in json.dumps(items)
+
+    asyncio.run(run())

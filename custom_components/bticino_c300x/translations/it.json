@@ -1196,6 +1196,22 @@
           "touch_url": "Per usare i comandi touch cifrati, abilita l’ingresso touch nell’app del renderer e salva senza modificare gli indirizzi rilevati, compreso l’indirizzo HTTPS del touch. Lascia vuoto per la sola visualizzazione."
         }
       },
+      "ha_dashboard_page_foreign": {
+        "title": "Pagina 0: dashboard HA",
+        "description": "L’app del renderer **{addon}** è associata a un altro monitor, quindi i suoi indirizzi non sono compilati. Disattiva la pagina 0 su quel monitor per liberare l’app, oppure inserisci a mano gli indirizzi del flusso e dell’immagine fissa (sola visualizzazione).",
+        "data": {
+          "enabled": "Mostra la pagina dashboard HA",
+          "stream_url": "Indirizzo del flusso",
+          "still_url": "Indirizzo dell'immagine fissa",
+          "touch_url": "Indirizzo tocco"
+        },
+        "data_description": {
+          "enabled": "Disattivata per impostazione predefinita. Attiva, è l'unica pagina del display; le altre pagine mantengono le loro impostazioni.",
+          "stream_url": "Il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+          "still_url": "L'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+          "touch_url": "Per usare i comandi touch cifrati, abilita l’ingresso touch nell’app del renderer e salva senza modificare gli indirizzi rilevati, compreso l’indirizzo HTTPS del touch. Lascia vuoto per la sola visualizzazione."
+        }
+      },
       "dashboard_alarm": {
         "title": "Allarme (Alarmo)",
         "description": "Alarmo gestisce i comandi di allarme e la pagina Allarme del display, che si apre dal pulsante Allarme nella pagina iniziale del {model}. Scegli la centrale di allarme Alarmo e, se vuoi, accanto un'azione rapida nella pagina Allarme.",

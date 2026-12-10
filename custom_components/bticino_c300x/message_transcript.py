@@ -99,12 +99,17 @@ class MessageTranscripts:
         """Start the one transcription of the latest message, unless it is known or was tried."""
 
         entity = stt_entity(self.entry)
-        messages = getattr(getattr(self.entry, "runtime_data", None), "answering_machine_messages", None)
+        runtime = getattr(self.entry, "runtime_data", None)
+        messages = getattr(runtime, "answering_machine_messages", None)
         if (self.closed or entity is None or not getattr(self.hass, "is_running", True)
                 or (self.task is not None and not self.task.done())
                 or not isinstance(messages, dict) or messages.get("available") is False):
             return
-        self._forget_deleted(messages)
+        # Only a list read from the station says what it stores. Before the
+        # first read, and after a subscription snapshot (counters with an empty
+        # item list), the list has no read time: nothing is known to be deleted.
+        if getattr(runtime, "answering_machine_messages_updated_at", None) is not None:
+            self._forget_deleted(messages)
         message = latest_video_message(messages)
         if message is None or not VIDEO_MESSAGE_ID_RE.fullmatch(str(message.get("id"))):
             return

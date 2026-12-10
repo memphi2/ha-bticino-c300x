@@ -7,6 +7,7 @@ import json
 import logging
 import threading
 import time
+from datetime import UTC, datetime
 from fractions import Fraction
 from io import BytesIO
 from types import SimpleNamespace
@@ -15,9 +16,25 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from custom_components.bticino_c300x import media_audio, message_transcript
+from custom_components.bticino_c300x import (
+    media_audio,
+    message_refresh,
+    message_transcript,
+    webhook,
+)
+from custom_components.bticino_c300x._api_normalize import (
+    normalize_answering_machine_messages,
+)
 from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
-from custom_components.bticino_c300x.const import SIGNAL_VIDEO_MESSAGES_CHANGED
+from custom_components.bticino_c300x.const import (
+    CONF_EVENT_WEBHOOK_TOKEN,
+    HEADER_EVENT_TOKEN,
+    SIGNAL_VIDEO_MESSAGES_CHANGED,
+)
+from custom_components.bticino_c300x.data import (
+    C300XEventState,
+    C300XRuntimeResources,
+)
 from custom_components.bticino_c300x.media_audio import message_pcm
 from custom_components.bticino_c300x.message_transcript import (
     MAX_MESSAGES,
@@ -99,6 +116,7 @@ class Lab:
             entry_id="entry-1", title="C300X", options=dict(options), data={"station_id": "station-1"},
             runtime_data=SimpleNamespace(
                 api=self.api, capabilities=SUPPORTED, answering_machine_messages=listing(*messages),
+                answering_machine_messages_updated_at=datetime.now(UTC),
             ),
             async_create_background_task=lambda _hass, work, _name: asyncio.get_running_loop().create_task(work),
             async_on_unload=self.unloads.append,
@@ -150,6 +168,8 @@ class Lab:
                 lab.saved = None
 
         self._in_executor = False
+        self.send = send
+        self.monkeypatch = monkeypatch
         monkeypatch.setattr(message_transcript, "async_transcribe_pcm", transcribe)
         monkeypatch.setattr(message_transcript, "message_pcm", decode)
         monkeypatch.setattr(message_transcript, "async_dispatcher_send", send)
@@ -171,6 +191,57 @@ class Lab:
 
     def messages(self, *messages: dict[str, Any], available: bool = True) -> None:
         self.entry.runtime_data.answering_machine_messages = listing(*messages, available=available)
+        self.entry.runtime_data.answering_machine_messages_updated_at = datetime.now(UTC)
+
+    def station(self, *messages: dict[str, Any]) -> None:
+        """Take the entry to the webhook of the agent, with a station that stores these messages."""
+
+        self.tasks: list[asyncio.Task[Any]] = []
+
+        def create_task(work: Any) -> asyncio.Task[Any]:
+            self.tasks.append(asyncio.get_running_loop().create_task(work))
+            return self.tasks[-1]
+
+        self.hass.async_create_task = create_task
+        self.entry.data[CONF_EVENT_WEBHOOK_TOKEN] = "event-token"
+        self.entry.runtime_data.event_state = C300XEventState()
+        self.entry.runtime_data.resources = C300XRuntimeResources()
+        self.api.async_answering_machine_messages = AsyncMock(
+            side_effect=lambda: normalize_answering_machine_messages(listing(*messages)),
+        )
+        self.stored = len(messages)
+        self.monkeypatch.setattr(webhook, "async_dispatcher_send", self.send)
+        self.monkeypatch.setattr(message_refresh, "async_dispatcher_send", self.send)
+
+    async def snapshot(self) -> None:
+        """The counters the agent sends when Home Assistant registers or renews its subscription."""
+
+        body = json.dumps({
+            "type": "answering_machine.messages_changed", "source": "snapshot",
+            "data": {"voicemail": {"available": True, "total": self.stored, "unread": self.stored, "read": 0}},
+        }).encode()
+
+        async def read(_size: int = -1) -> bytes:
+            return body
+
+        async def chunks(_size: int) -> Any:
+            yield body
+
+        request = SimpleNamespace(
+            method="POST", headers={HEADER_EVENT_TOKEN: "event-token"}, content_length=len(body),
+            content=SimpleNamespace(read=read, iter_chunked=chunks),
+        )
+        response = await webhook._async_handle_agent_event(
+            self.hass, self.entry, self.entry.runtime_data.event_state, request,  # type: ignore[arg-type]
+        )
+        assert response.status == 200
+
+    async def list_read(self) -> None:
+        """The list read the snapshot scheduled."""
+
+        assert self.tasks
+        await asyncio.gather(*self.tasks)
+        self.tasks.clear()
 
     def attributes(self) -> dict[str, Any]:
         return latest_transcript_attributes(self.hass, "entry-1", self.entry.runtime_data.answering_machine_messages)
@@ -325,6 +396,79 @@ def test_a_restart_does_not_transcribe_a_known_message_again(monkeypatch) -> Non
         await settle(restarted)
         assert len(lab.calls) == 2
         assert lab.attributes()["latest_message_transcript"] == "Eine andere Nachricht."
+
+    asyncio.run(run())
+
+
+def test_a_subscription_snapshot_does_not_forget_the_text(monkeypatch) -> None:
+    """The snapshot carries the counters only: its empty item list says nothing about deletions."""
+
+    async def run() -> None:
+        lab = Lab(monkeypatch, message(1), stt_entity=ENTITY)
+        lab.station(message(1))
+        transcripts = await lab.setup()
+        transcripts.check()
+        await settle(transcripts)
+        first = lab.attributes()
+        saved = json.loads(json.dumps(lab.saved))
+        assert first["latest_message_transcript"] == "Hier ist die Post."
+
+        # Home Assistant renews its subscription every few minutes.
+        for _ in range(2):
+            await lab.snapshot()
+            assert lab.entry.runtime_data.answering_machine_messages["messages"] == []
+            assert list(transcripts.records) == ["message_1"] and lab.saved == saved
+            await lab.list_read()
+            await settle(transcripts)
+            assert lab.attributes() == first and lab.saved == saved
+        assert lab.api.async_answering_machine_messages.await_count == 2
+        assert len(lab.calls) == 1 and lab.api.async_answering_machine_message_video.await_count == 1
+
+    asyncio.run(run())
+
+
+def test_a_snapshot_after_a_restart_does_not_transcribe_a_known_message_again(monkeypatch) -> None:
+    async def run() -> None:
+        lab = Lab(monkeypatch, message(1), stt_entity=ENTITY)
+        lab.station(message(1))
+        transcripts = await lab.setup()
+        transcripts.check()
+        await settle(transcripts)
+        first = lab.attributes()
+        for unload in lab.unloads:
+            unload()
+
+        # Loaded again, the agent sends its snapshot for the new subscription before any list is read.
+        lab.entry.runtime_data.answering_machine_messages = {}
+        lab.entry.runtime_data.answering_machine_messages_updated_at = None
+        restarted = await lab.setup()
+        await lab.snapshot()
+        await settle(restarted)
+        await lab.list_read()
+        await settle(restarted)
+        assert len(lab.calls) == 1 and lab.api.async_answering_machine_message_video.await_count == 1
+        assert lab.attributes() == first
+        assert [record["id"] for record in lab.saved["messages"]] == ["message_1"]
+
+    asyncio.run(run())
+
+
+def test_a_message_deleted_on_the_station_is_forgotten_with_the_list_read(monkeypatch) -> None:
+    async def run() -> None:
+        lab = Lab(monkeypatch, message(1), stt_entity=ENTITY)
+        lab.station()
+        transcripts = await lab.setup()
+        transcripts.check()
+        await settle(transcripts)
+        assert list(transcripts.records) == ["message_1"]
+
+        # The station stores nothing any more: the snapshot only counts, the list read tells.
+        await lab.snapshot()
+        assert list(transcripts.records) == ["message_1"]
+        await lab.list_read()
+        await settle(transcripts)
+        assert transcripts.records == {} and lab.saved == {"messages": []}
+        assert len(lab.calls) == 1
 
     asyncio.run(run())
 

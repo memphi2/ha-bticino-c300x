@@ -534,6 +534,28 @@ At most 1,000 images or 128 MiB per station are kept; the oldest go first.
 When an image fails, the station's **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
 
+### Visitor Description
+
+Home Assistant can say in one sentence who or what the visitor image of a
+ring shows. Choose an **AI Task entity** that accepts images under
+**Configure > AI**. Without an entity nothing is described and no image is
+sent. With one, the saved image of each ring is sent to that entity once;
+depending on the entity this is a local model or a cloud service
+([Privacy](../../PRIVACY.md#visitor-image-description)). A ring without a saved image,
+for example with **Save images** off, is not described.
+
+| Where | What you get |
+| --- | --- |
+| **Visitor description** sensor on the indoor station | The sentence of the latest described ring; unknown until the first one. Attributes: `visit_id`, `call_id`, `unit` (the outdoor unit, when the station named it), `described_at` and `media_content_id` of the image, for notifications. The sensor exists while an entity is chosen. |
+| Card | The sentence is written on the visitor image: on the last image the card shows and on the image and recording of that ring in the history. |
+
+The built-in instructions ask for one short sentence in the language of
+Home Assistant that describes only what can be seen and names nobody.
+**Instructions** replaces them with your own text. The answer is cut to one
+line of 255 characters and kept with the ring for as long as its image
+(**Keep images (days)**). The entity has 30 seconds to answer; when it
+fails, nothing is stored and the Home Assistant log names the cause once.
+
 The station card and the card for the identified entrance can both show
 the incoming call, even in separate browsers. The entrance preview is
 video-only until you answer. It stops if the call ends or the station

@@ -7,8 +7,8 @@ device events from the native C300X agent to Home Assistant webhooks and sends
 Home Assistant service requests back to the local agent.
 
 The project maintainers do not operate a service that collects or receives
-device data. Optional speech features can send data to a service you select:
-see [Video and Audio](#video-and-audio).
+device data. Optional speech and image description features can send data to
+a service you select: see [Video and Audio](#video-and-audio).
 
 Opening or refreshing **Devices and functions** requests inventory from the
 local station. The agent returns function types, display names and addresses,
@@ -140,6 +140,19 @@ not store the sound or the text; **Download diagnostics** contains only the
 microphone's state and how the last capture ended. Home Assistant's own
 Assist debug view keeps its recent runs with their text. See
 [Assist Satellite](docs/reference.md#assist-satellite).
+
+### Visitor Image Description
+
+If you choose an AI Task entity under **Configure > AI**, Home Assistant
+sends the saved visitor image of each ring, with the instructions, to that
+entity: a cloud entity sends them to its provider, a local one keeps them in
+your network. Nothing is sent while no entity is chosen, and nothing but the
+image of a ring. The answer, one sentence, is kept with the ring in the
+media-history metadata until the image expires, and shown by the **Visitor
+description** sensor and the card; with the recorder enabled, the sensor's
+history keeps it as long as your Recorder retention.
+**Download diagnostics** says only whether an entity is chosen. See
+[Visitor Description](docs/classe-300x/2-use.md#visitor-description).
 
 ## What Is Not Included
 

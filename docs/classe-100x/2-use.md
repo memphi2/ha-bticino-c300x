@@ -21,6 +21,7 @@ Everything here is **in test** in
 | Wired apartment doorbell | When the agent detects its input | Enable **Floor bell** on the indoor station (disabled by default). This is separate from an outdoor unit's ring. |
 | Door unlock, stair light, activations | Yes | [Activations](../classe-300x/2-use.md#door-stair-light-and-activations) |
 | Visitor images, ring recordings | Yes | [Visitor images](../classe-300x/2-use.md#visitor-images), [Recording a ring](../classe-300x/2-use.md#recording-a-ring) |
+| Visitor description by an AI Task entity | In test | [Visitor description](../classe-300x/2-use.md#visitor-description) |
 | Picture controls | Yes | [below](#picture) |
 | Camera quality | Low stream only | [below](#picture) |
 | Door level, fine adjustment | Yes, in software | [below](#sound) |

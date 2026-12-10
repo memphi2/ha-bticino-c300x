@@ -226,22 +226,23 @@ def _keep_talkback_alive_sync(
                             payload_type=payload_type,
                             stop_event=stop_event,
                         )
-                while fifo.samples and not stop_event.is_set():
-                    fifo_frame = fifo.read(min(_TALKBACK_FRAME_SAMPLES, fifo.samples))
-                    if fifo_frame is None:
-                        break
-                    sequence, timestamp, marker = _send_encoded_talkback_frame(
-                        encoder,
-                        fifo_frame,
-                        sock,
-                        target,
-                        sequence,
-                        timestamp,
-                        ssrc,
-                        marker,
-                        payload_type=payload_type,
-                        stop_event=stop_event,
-                    )
+                missing = -fifo.samples % _TALKBACK_FRAME_SAMPLES
+                if missing and not stop_event.is_set():
+                    # The end of the sound rarely fills a frame. Silence fills
+                    # it: the station takes only packets of full length.
+                    fifo.write(_new_silence_frame(av, missing))
+                sequence, timestamp, marker = _send_ready_talkback_frames(
+                    encoder,
+                    fifo,
+                    sock,
+                    target,
+                    sequence,
+                    timestamp,
+                    ssrc,
+                    marker,
+                    payload_type=payload_type,
+                    stop_event=stop_event,
+                )
         if source is not None and (sequence, timestamp) == announcement_start:
             raise HomeAssistantError("C300X announcement playback never started")
         played = ((timestamp - announcement_start[1]) & 0xFFFFFFFF) / _TALKBACK_SAMPLE_RATE
@@ -285,11 +286,11 @@ def _keep_talkback_alive_sync(
         sock.close()
 
 
-def _new_silence_frame(av_module: Any) -> Any:
+def _new_silence_frame(av_module: Any, samples: int = _TALKBACK_FRAME_SAMPLES) -> Any:
     frame = av_module.AudioFrame(
         format="s16",
         layout="mono",
-        samples=_TALKBACK_FRAME_SAMPLES,
+        samples=samples,
     )
     frame.sample_rate = _TALKBACK_SAMPLE_RATE
     frame.planes[0].update(bytes(frame.planes[0].buffer_size))

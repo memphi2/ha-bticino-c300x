@@ -225,11 +225,13 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
             snprintf(rtsp->base, sizeof(rtsp->base), "%s", value);
         }
         payload_type = c300x_livecam_describe(rtsp, body);
-        if (payload_type < 0 || !c300x_livecam_control_url(rtsp, rtsp->control, sizeof(rtsp->control))) {
+        if (payload_type < 0 || !c300x_livecam_control_url(rtsp, rtsp->control, sizeof(rtsp->control)) ||
+            (rtsp->session_control[0] && !c300x_livecam_control_url(rtsp, rtsp->session_control, sizeof(rtsp->session_control)))) {
             fail(rtsp, payload_type < 0 ? "no_h264_video" : "invalid_response");
         } else if (!c300x_livecam_rtp_init(&rtsp->rtp, payload_type, rtsp->sink, rtsp->context)) {
             fail(rtsp, "out_of_memory");
         } else {
+            if (!rtsp->session_control[0]) strcpy(rtsp->session_control, rtsp->control);
             request(rtsp, SETTING_UP, "SETUP", rtsp->control, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n");
         }
         break;
@@ -245,7 +247,7 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
         if (header(text, "Transport", value, sizeof(value)) && strstr(value, "interleaved=") != NULL) {
             rtsp->channel = atoi(strstr(value, "interleaved=") + 12) & 0xff;
         }
-        request(rtsp, STARTING, "PLAY", rtsp->base, "Range: npt=0.000-\r\n");
+        request(rtsp, STARTING, "PLAY", rtsp->session_control, "Range: npt=0.000-\r\n");
         break;
     case STARTING:
         rtsp->state = STREAMING;
@@ -374,6 +376,6 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
         fail(rtsp, rtsp->state == CONNECTING ? "unreachable" : rtsp->state == STREAMING ? "stalled" : "timeout");
     } else if (rtsp->state == STREAMING && now >= rtsp->keepalive_ms) {
         rtsp->keepalive_ms = now + rtsp->keepalive_interval_ms;
-        request(rtsp, STREAMING, "OPTIONS", rtsp->base, "");
+        request(rtsp, STREAMING, "OPTIONS", rtsp->session_control, "");
     }
 }

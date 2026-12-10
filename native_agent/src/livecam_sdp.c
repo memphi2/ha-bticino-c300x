@@ -14,11 +14,18 @@ int c300x_livecam_describe(struct c300x_livecam_rtsp *rtsp, const char *sdp)
 {
     const char *section = NULL;
     int payload = -1;
-    rtsp->control[0] = rtsp->sets[0] = '\0';
+    int media = 0;
+    rtsp->session_control[0] = rtsp->control[0] = rtsp->sets[0] = '\0';
     for (const char *line = sdp; *line; line = next_line(line)) {
         if (!strncmp(line, "m=", 2)) {
+            media = 1;
             if (payload >= 0) break;
             section = !strncmp(line, "m=video ", 8) ? next_line(line) : NULL;
+        } else if (!media && !strncmp(line, "a=control:", 10)) {
+            size_t len = strcspn(line + 10, "\r\n");
+            if (!len || len >= sizeof(rtsp->session_control)) return -1;
+            memcpy(rtsp->session_control, line + 10, len);
+            rtsp->session_control[len] = '\0';
         } else if (section && !strncmp(line, "a=rtpmap:", 9)) {
             char *end;
             long type = strtol(line + 9, &end, 10);

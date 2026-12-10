@@ -2191,11 +2191,7 @@ function dashboardBack(owner, url) {
 }
 
 function dashboardBackWaited(owner) {
-    if (dashboardBackPending && owner.touchView === dashboardBackView) {
-        dashboardBackDrop()
-        return
-    }
-    if (!dashboardBackRequest || owner.touchView !== dashboardBackView) return
+    if (!(dashboardBackRequest || dashboardBackPending) || owner.touchView !== dashboardBackView) return
     dashboardBackDrop()
     if (owner.shown && owner.touchView === dashboardTouchView) owner.backDone(false)
 }

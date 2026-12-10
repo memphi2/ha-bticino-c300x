@@ -928,6 +928,19 @@ for (const leave of [false, true]) {
     }
 }
 
+// A back waiting behind a release the renderer never answers leaves after 2 s, like an open back.
+{
+    const s = playing();
+    s.press(200, 200);
+    s.touches()[0].answer(204, {});
+    s.lift(200, 200);
+    s.backButton(100);
+    assert.equal(s.touches().length, 2);
+    s.advance(2000);
+    assert.equal(s.left.length, 1, "the waiting back leaves the page");
+    assert.equal(s.touches().length, 2, "nothing is sent after it");
+}
+
 // Without a touch address, or before the stream plays, the press leaves at once.
 for (const [name, make] of [["view only", () => playing([POOL, HALL])], ["starting", () => shown()]]) {
     const s = make();

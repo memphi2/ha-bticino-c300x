@@ -22,6 +22,7 @@ from homeassistant.util import yaml as ha_yaml
 ROOT = Path(__file__).resolve().parents[1]
 BLUEPRINT_DIR = ROOT / "blueprints" / "automation" / "bticino_c300x"
 EVENT = "event.gate_doorbell_ring_event"
+CAMERA = "camera.door_station"
 CALL_ID = "0badc0de-3"
 REPLY_INPUTS = ("quick_reply_1", "quick_reply_2", "quick_reply_3")
 
@@ -46,6 +47,10 @@ class Phone:
         self.called: list[tuple[str, dict[str, Any]]] = []
         # What the next replies end in: an error of the action, else the sentence is said.
         self.reply_errors: list[Exception] = []
+        # What the station camera says of the current call when a reply failed,
+        # and how long after the failure it says so.
+        self.call_after_failure: tuple[str | None, str | None] | None = None
+        self.call_news_delay = 0.0
 
     async def start(self) -> None:
         self.hass = hass = core.HomeAssistant(self._config_dir)
@@ -67,6 +72,8 @@ class Phone:
         async def reply(call: core.ServiceCall) -> dict[str, Any] | None:
             self.called.append((call.service, dict(call.data)))
             if self.reply_errors:
+                if self.call_after_failure is not None:
+                    self.hass.loop.call_later(self.call_news_delay, self.camera_names_call, *self.call_after_failure)
                 raise self.reply_errors.pop(0)
             return {"call_id": call.data["call_id"], "played": True, "duration": 2.1} if call.return_response else None
 
@@ -92,6 +99,12 @@ class Phone:
             "bticino_c300x", "reply_to_call", reply, supports_response=core.SupportsResponse.OPTIONAL,
         )
         hass.services.async_register("tts", "speak", call_action)
+
+    def camera_names_call(self, call_id: str | None, call_state: str | None, state: str = "idle") -> None:
+        """The station camera with the current call, as the doorbell event names that camera."""
+
+        self.hass.states.async_set(EVENT, "2026-12-10T10:00:00.000+00:00", {"call_id": CALL_ID, "camera_entity_id": CAMERA})
+        self.hass.states.async_set(CAMERA, state, {"call_id": call_id, "call_state": call_state})
 
     def alerts(self) -> list[dict[str, Any]]:
         """The notifications the phone shows; commands and clears are not shown."""
@@ -259,7 +272,7 @@ async def tap_sentence(phone: Phone, platform: str, shown: int) -> tuple[dict[st
 
 @pytest.mark.parametrize("platform", ["android", "ios"])
 @pytest.mark.parametrize("error", [
-    # Refused before the call was touched: busy, not ringing, a codec Home Assistant cannot encode.
+    # Refused before the call was touched: busy, a codec Home Assistant cannot encode.
     ServiceValidationError("the station is busy"),
     HomeAssistantError("Home Assistant cannot encode Speex"),
 ])
@@ -269,6 +282,7 @@ def test_a_reply_that_fails_brings_the_alert_back_and_it_can_be_answered(
     blueprint = blueprint_for(platform, "Please wait.")
 
     async def scenario(phone: Phone) -> None:
+        phone.camera_names_call(CALL_ID, "ringing")
         phone.reply_errors = [error]
 
         async def taps(phone: Phone) -> None:
@@ -279,6 +293,7 @@ def test_a_reply_that_fails_brings_the_alert_back_and_it_can_be_answered(
             assert again["message"] == "The reply could not be said. You can still answer."
             assert again["title"] == ring["title"]
             assert again["data"] == ring["data"]
+            assert again["data"]["entity_id"] == CAMERA
             await phone.tap(again["data"]["actions"][0]["action"])
             active = await phone.shown(shown + 2)
             assert active["message"] == "Call active"
@@ -292,10 +307,74 @@ def test_a_reply_that_fails_brings_the_alert_back_and_it_can_be_answered(
 
 
 @pytest.mark.parametrize("platform", ["android", "ios"])
+@pytest.mark.parametrize(("call", "delay"), [
+    # The visitor left or someone hung up: the station has no current call.
+    ((None, None), 0.0),
+    # The end of the call reaches Home Assistant after the action refused.
+    ((None, None), 0.5),
+    # Answered at the station or in the manufacturer's app, or by the reply
+    # itself, which failed after its answer and hangs up.
+    ((CALL_ID, "answered"), 0.0),
+    # The next ring is the current call already.
+    (("0badc0de-4", "ringing"), 0.0),
+])
+def test_a_reply_that_fails_because_the_call_is_over_brings_no_alert_back(
+    tmp_path: Path, platform: str, call: tuple[str | None, str | None], delay: float,
+) -> None:
+    blueprint = blueprint_for(platform, "Please wait.")
+
+    async def scenario(phone: Phone) -> None:
+        phone.camera_names_call(CALL_ID, "ringing")
+        phone.reply_errors = [ServiceValidationError("the call is not ringing")]
+        phone.call_after_failure, phone.call_news_delay = call, delay
+
+        async def taps(phone: Phone) -> None:
+            await tap_sentence(phone, platform, 1)
+
+        # The automation ends by itself: nothing is left to answer.
+        await phone.run_automation(blueprint, taps)
+        assert [name for name, _data in phone.called] == ["reply_to_call"]
+        assert len(phone.alerts()) == (2 if platform == "android" else 1)
+        assert all(alert["message"] != "The reply could not be said. You can still answer." for alert in phone.alerts())
+        # Cleared when the sentence was tapped, as at any end of a call.
+        assert phone.cleared() == [phone.alerts()[0]["data"]["tag"]]
+        assert phone.notified[-1]["message"] == "clear_notification"
+
+    with_phone(tmp_path, scenario)
+
+
+@pytest.mark.parametrize("platform", ["android", "ios"])
+@pytest.mark.parametrize("camera_state", [None, "unavailable"])
+def test_a_reply_that_fails_brings_the_alert_back_while_the_call_is_not_known(
+    tmp_path: Path, platform: str, camera_state: str | None,
+) -> None:
+    """Without the station camera, or while the agent is away, nothing says the call is over."""
+
+    blueprint = blueprint_for(platform, "Please wait.")
+
+    async def scenario(phone: Phone) -> None:
+        if camera_state is not None:
+            phone.camera_names_call(None, None, camera_state)
+        phone.reply_errors = [HomeAssistantError("the agent does not answer")]
+
+        async def taps(phone: Phone) -> None:
+            _ring, shown = await tap_sentence(phone, platform, 1)
+            again = await phone.shown(shown + 1)
+            assert again["message"] == "The reply could not be said. You can still answer."
+            await phone.tap(again["data"]["actions"][1]["action"])
+
+        await phone.run_automation(blueprint, taps)
+        assert [name for name, _data in phone.called] == ["reply_to_call", "hangup_call"]
+
+    with_phone(tmp_path, scenario)
+
+
+@pytest.mark.parametrize("platform", ["android", "ios"])
 def test_after_a_failed_reply_the_sentence_can_be_tried_again(tmp_path: Path, platform: str) -> None:
     blueprint = blueprint_for(platform, "Please wait.")
 
     async def scenario(phone: Phone) -> None:
+        phone.camera_names_call(CALL_ID, "ringing")
         phone.reply_errors = [HomeAssistantError("the station is busy")]
 
         async def taps(phone: Phone) -> None:
@@ -317,6 +396,7 @@ def test_an_alert_that_came_back_and_nobody_touches_is_cleared_at_its_timeout(tm
     blueprint = blueprint_for(platform, "Please wait.", timeout=1)
 
     async def scenario(phone: Phone) -> None:
+        phone.camera_names_call(CALL_ID, "ringing")
         phone.reply_errors = [HomeAssistantError("the station is busy")]
 
         async def taps(phone: Phone) -> None:

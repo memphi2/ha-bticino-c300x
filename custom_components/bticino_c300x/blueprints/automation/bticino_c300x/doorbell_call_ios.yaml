@@ -69,7 +69,7 @@ blueprint:
         text:
     reply_failed_message:
       name: Reply failed message
-      description: Text of the alert when Home Assistant could not say the sentence, for example because someone else is in the call. The alert comes back with it, so that you can still answer.
+      description: Text of the alert when Home Assistant could not say the sentence and the visitor still rings, for example because the station is busy. The alert comes back with it, so that you can still answer. It does not come back when the call is over or was answered.
       default: The reply could not be said. You can still answer.
       selector:
         text:
@@ -401,9 +401,20 @@ action:
                   data:
                     call_id: "{{ call_id }}"
                     message: "{{ quick_replies[wait.trigger.id | replace('quick_reply_', '') | int - 1] }}"
-                # A refused or failed reply returns nothing.
+                # A refused or failed reply returns nothing. The alert comes back for it
+                # only while the visitor still rings: the station camera names the
+                # current call. The end of a call can arrive a moment after the action
+                # failed; without that camera the call counts as ringing.
+                - wait_template: >-
+                    {{ reply_result is not none
+                       or (camera_entity != ''
+                           and states(camera_entity) not in ['unknown', 'unavailable']
+                           and (state_attr(camera_entity, 'call_id') != call_id
+                                or state_attr(camera_entity, 'call_state') != 'ringing')) }}
+                  timeout: 2
+                  continue_on_timeout: true
                 - variables:
-                    reply_failed_round: "{{ repeat.index if reply_result is none else 0 }}"
+                    reply_failed_round: "{{ 0 if wait.completed else repeat.index }}"
           # Ring timeout, or the door was opened before anyone reacted: clear the
           # alert. On a door unlock the Ring Call itself is deliberately left alone --
           # opening the door does not decide whether someone still wants to talk to
@@ -414,8 +425,8 @@ action:
                 message: clear_notification
                 data:
                   tag: "{{ ring_tag }}"
-      # A sentence that could not be said must not end the alert: the visitor
-      # still waits, so the alert comes back and its buttons work again.
+      # A sentence that could not be said must not end the alert while the
+      # visitor still rings: the alert comes back and its buttons work again.
       until:
         - condition: template
           value_template: "{{ reply_failed_round != repeat.index }}"

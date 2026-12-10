@@ -47,7 +47,8 @@ def _blueprint(filename: str) -> dict[str, Any]:
 def _alert_steps(data: dict[str, Any]) -> list[Any]:
     """The steps of a phone alert: its variables and one round of the alert.
 
-    The round repeats while a quick reply of it could not be said.
+    The round repeats while a quick reply of it could not be said and its
+    call still rings.
     """
 
     variables, loop = data["action"]
@@ -56,6 +57,39 @@ def _alert_steps(data: dict[str, Any]) -> list[Any]:
         {"condition": "template", "value_template": "{{ reply_failed_round != repeat.index }}"},
     ]
     return [variables, *loop["repeat"]["sequence"]]
+
+
+def _steps_below(node: Any) -> list[dict[str, Any]]:
+    """Every step of a script, also those inside its choose, if and repeat."""
+
+    if isinstance(node, list):
+        return [step for item in node for step in _steps_below(item)]
+    if not isinstance(node, dict):
+        return []
+    return [node, *(step for value in node.values() for step in _steps_below(value))]
+
+
+@pytest.mark.parametrize("filename", ["doorbell_call_android.yaml", "doorbell_call_ios.yaml"])
+def test_a_failed_quick_reply_repeats_the_alert_only_for_a_call_that_still_rings(filename: str) -> None:
+    """Runs in tests/test_blueprint_quick_replies.py; here the one place that decides it."""
+
+    steps = _steps_below(_alert_steps(_blueprint(filename)))
+    reply = next(step for step in steps if step.get("service") == "bticino_c300x.reply_to_call")
+    assert reply["continue_on_error"] is True and reply["response_variable"] == "reply_result"
+    waits = [step for step in steps if "wait_template" in step]
+    assert len(waits) == 1
+    # A said reply, or a call the station camera no longer names as ringing, ends
+    # the wait; the wait is bounded, so the round always ends.
+    assert " ".join(waits[0]["wait_template"].split()) == (
+        "{{ reply_result is not none or (camera_entity != ''"
+        " and states(camera_entity) not in ['unknown', 'unavailable']"
+        " and (state_attr(camera_entity, 'call_id') != call_id"
+        " or state_attr(camera_entity, 'call_state') != 'ringing')) }}"
+    )
+    assert waits[0]["timeout"] == 2 and waits[0]["continue_on_timeout"] is True
+    failed = [step["variables"] for step in steps if "reply_failed_round" in step.get("variables", {})]
+    assert failed[-1] == {"reply_failed_round": "{{ 0 if wait.completed else repeat.index }}"}
+    assert [variables["reply_failed_round"] for variables in failed[:-1]] == [0]
 
 
 # Call actions name the unit and the call they belong to (docs/dev/multi-outdoor-units.md).

@@ -115,8 +115,8 @@ up. This takes about ten seconds and needs no microphone.
   one more button of the alert. Android shows three buttons, so **Reply**
   takes the place of **Open** and shows the sentences; a tap on the
   notification itself still opens the dashboard. If the sentence could not
-  be said, the alert comes back with the **Reply failed message**, so you
-  can still answer.
+  be said and the visitor still rings, the alert comes back with the
+  **Reply failed message**, so you can still answer.
 - **Automations:** `bticino_c300x.reply_to_call` with `message`
   ([Reference](../reference.md#actions)).
 

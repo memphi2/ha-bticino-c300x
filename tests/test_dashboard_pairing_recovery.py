@@ -172,6 +172,33 @@ def test_cancellation_releases_first_claim_before_next_session(renderer, during)
     asyncio.run(run())
 
 
+def test_cancelled_release_write_keeps_assignment_retryable(renderer):
+    async def run():
+        renderer.options.update(touch_station=ID, touch_psk="key", media_psk="media")
+        previous = renderer.options.copy()
+        written, ack = asyncio.Event(), asyncio.Event()
+
+        async def hold(slug, payload):
+            renderer.set_options(slug, payload)
+            renderer.addons.set_addon_options.side_effect = renderer.set_options
+            written.set()
+            await ack.wait()
+
+        renderer.addons.set_addon_options.side_effect = hold
+        task = asyncio.create_task(p.release_touch(renderer.hass, TARGET))
+        async with asyncio.timeout(3):
+            await written.wait()
+            task.cancel()
+            ack.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert renderer.options == previous
+        await p.release_touch(renderer.hass, TARGET)
+        renderer.addons.restart_addon.assert_awaited_once()
+
+    asyncio.run(run())
+
+
 def test_rollback_failure_does_not_log_credentials_or_mask_original_error(renderer, caplog):
     async def run():
         derived = p.touch_psk(ADMIN, ID, URL)

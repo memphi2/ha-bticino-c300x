@@ -376,6 +376,15 @@ def test_only_addresses_the_client_can_use_are_taken(reader: Path, tmp_path: Pat
     assert result.stdout.strip() == f"valid={valid}"
 
 
+def test_parameters_come_from_selected_payload(reader, camera, tmp_path):
+    camera.description = sdp(sets=True).replace("RTP/AVP 96", "RTP/AVP 96 97").replace(
+        "a=rtpmap:96", "a=rtpmap:97 H264/90000\r\na=rtpmap:96"
+    ).replace("a=control:trackID=0", "a=fmtp:97 sprop-parameter-sets=Z2JhZA==,aGJhZA==\r\na=control:trackID=0")
+    camera.stream = [interleaved(0, rtp(1, SLICE)), None]
+    _, units = read(reader, camera.url(), tmp_path)
+    assert units == START + SPS + START + PPS + START + SLICE
+
+
 def test_single_packet_helpers_match_the_format() -> None:
     """The stand-in camera's own packets: twelve header bytes, then the unit."""
 

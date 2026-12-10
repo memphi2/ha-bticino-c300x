@@ -110,6 +110,7 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
 def test_live_camera_modules_have_separate_budgets() -> None:
     limits = {
         "livecam_rtsp.c": (17_000, 480),
+        "livecam_sdp.c": (2_500, 70),
         "livecam_request.c": (2_000, 55),
         "livecam_rtp.c": (4_000, 125),
         "livecam_player.c": (5_500, 150),

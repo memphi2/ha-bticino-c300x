@@ -437,11 +437,11 @@ test("the time of a video is written like the time in an image and has no plate"
   const stage = template.slice(template.indexOf('<div class="stage">'), template.indexOf('<div class="toolbar"'));
   assert.match(stage, /<time class="stamp" hidden>/);
   for (const rule of [/\.stamp \{[^}]*\}/, /\.info \{[^}]*\}/]) assert.doesNotMatch(template.match(rule)[0], /background/);
-  assert.match(template, /\.stamp, \.info, \.elapsed \{ color: #fff; text-shadow:/);
+  assert.match(template, /\.stamp, \.info, \.elapsed, \.caption \{ color: #fff; text-shadow:/);
   // The bar of a video ends above the line of the time.
   assert.match(template, /\.toolbar\[data-dated\] \{ bottom: calc\(var\(--c300x-stamp-size\) \* 1\.5 \+ 8px\); \}/);
   // Time and bar share one size, also where the browser has no container units.
-  assert.match(template, /\.stamp, \.toolbar, \.nav \{ --c300x-stamp-size: 12px; \}\n\s*@supports \(width: 1cqw\) \{ \.stamp, \.toolbar, \.nav \{ --c300x-stamp-size: max\(10px, 2\.5cqw\); \} \}/);
+  assert.match(template, /\.stamp, \.toolbar, \.nav, \.caption \{ --c300x-stamp-size: 12px; \}\n\s*@supports \(width: 1cqw\) \{ \.stamp, \.toolbar, \.nav, \.caption \{ --c300x-stamp-size: max\(10px, 2\.5cqw\); \} \}/);
   // A narrow card keeps the seek bar usable.
   assert.match(template, /@container \(max-width: 340px\) \{ \.timeline:not\(\[hidden\]\) ~ \.buttons \.volume \{ display: none; \} \}/);
   assert.match(template, /@container \(max-width: 280px\) \{ \.elapsed \{ display: none; \}/);
@@ -530,4 +530,82 @@ test("the controls keep the open saved item when the card is moved", async (t) =
   c.connectedCallback();
   assert.equal(c.browsing, true);
   assert.equal(c.history.active, true);
+});
+
+test("what a visitor image shows is written on it, for the still and for saved items", async (t) => {
+  const described = { ...item("a", "image", 40), description: "A courier with a parcel." };
+  const s = harness(t, [described, item("b", "video", 20)]), c = s.controls, caption = c.nodes.caption;
+  await tick();
+  assert.equal(caption.hidden, true);
+  assert.equal(caption.textContent, "");
+  // Told about the still, the card shows it only while the still shows.
+  s.configure({ caption: "Two children." });
+  assert.equal(caption.hidden, true);
+  s.configure({ caption: "Two children.", still: true });
+  assert.equal(caption.hidden, false);
+  assert.equal(caption.textContent, "Two children.");
+  assert.equal(caption.title, "Two children.");
+  assert.equal(caption.getAttribute("data-raised"), null);
+  // The bar of a stream that already has sound lies under it.
+  s.configure({ caption: "Two children.", still: true, hasAudio: true });
+  assert.equal(caption.getAttribute("data-raised"), "");
+  for (const value of [undefined, null, 7, { text: "x" }]) {
+    s.configure({ caption: value, still: true });
+    assert.equal(caption.hidden, true);
+  }
+  // A saved item says what it shows itself, not what the still shows.
+  s.configure({ caption: "Two children.", still: true });
+  await c.history.step(1);
+  assert.equal(caption.textContent, "A courier with a parcel.");
+  assert.equal(caption.hidden, false);
+  assert.equal(caption.getAttribute("data-raised"), null);
+  await c.history.step(1);
+  assert.equal(c.isVideo, true);
+  assert.equal(caption.hidden, true);
+  assert.equal(caption.textContent, "");
+  // The description of a recording sits above its bar.
+  s.items = [described, { ...item("b", "video", 20), description: "The courier leaves." }];
+  s.callback({ entry_id: "entry" });
+  await c.history.listPromise;
+  assert.equal(caption.textContent, "The courier leaves.");
+  assert.equal(caption.getAttribute("data-raised"), "");
+  c.clearMedia();
+  assert.equal(caption.textContent, "Two children.");
+  const template = readFileSync(new URL("../../custom_components/bticino_c300x/frontend/c300x-media-controls-template.js", import.meta.url), "utf8");
+  const stage = template.slice(template.indexOf('<div class="stage">'), template.indexOf('<div class="toolbar"'));
+  assert.match(stage, /<p class="caption" hidden><\/p>/);
+  // Text only, at most two lines, never in the way of a tap on the picture.
+  assert.match(template, /\.caption \{[^}]*-webkit-line-clamp: 2;[^}]*\}/);
+  assert.doesNotMatch(template.match(/\.caption \{[^}]*\}/)[0], /pointer-events|background/);
+  assert.doesNotMatch(readFileSync(new URL("../../custom_components/bticino_c300x/frontend/c300x-media-controls.js", import.meta.url), "utf8"), /innerHTML = (?!MEDIA_CONTROLS_TEMPLATE)/);
+});
+
+test("the card names the description of the image its still shows, not of another one", async () => {
+  const { C300XCardMedia } = await import("../../custom_components/bticino_c300x/frontend/c300x-card-media.js");
+  const attributes = { stream_snapshots: true, snapshot_latest: "one.jpg", snapshot_captured_at: 100.5,
+    snapshot_description: "A courier with a parcel." };
+  const entity = { state: "idle", attributes };
+  const card = { shadowRoot: new Node(), _config: {}, _lifecycle: {}, _cameraEntity: () => entity,
+    _isHomeCallMode: () => false, _entryId: () => "entry", _resolvedCameraEntityId: () => "camera.door",
+    _sourceRole: () => "media", _webrtc: {}, _snapshotEl: { hidden: false }, _snapshotUrl: "blob:one", _snapshotCapturedAt: 100.5 };
+  const media = new C300XCardMedia(card);
+  let config;
+  media.controls.configure = (value) => { config = value; };
+  media.configure();
+  assert.equal(config.still, true);
+  assert.equal(config.caption, "A courier with a parcel.");
+  // The camera already names a newer image; the still is the older one.
+  attributes.snapshot_captured_at = 200;
+  media.configure();
+  assert.equal(config.caption, "");
+  attributes.snapshot_captured_at = 100.5;
+  for (const value of [null, undefined, 7]) {
+    attributes.snapshot_description = value;
+    media.configure();
+    assert.equal(config.caption, "");
+  }
+  attributes.snapshot_description = "A courier with a parcel.";
+  card._snapshotUrl = "";
+  media.configure();
+  assert.equal(config.caption, "");
 });

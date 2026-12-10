@@ -112,18 +112,6 @@ camera snapshots as sensitive local data.
 Stored video and voice-message playback uses a RAM-only cache in Home Assistant
 for up to 30 seconds. It is not written to the device or disk.
 
-Transcription is off until you choose a speech-to-text entity in the
-integration's **AI** settings. With one chosen, Home Assistant hands the
-recorded audio of a ring recording, and the sound of a new answering-machine
-video message, to that entity: a cloud service receives the audio at its
-provider, a local engine keeps it in your network. Nothing is sent without a
-chosen entity. The recording stays on disk; the transcript is kept with the
-recording's metadata, in the visitor history and, for the latest video
-message, as an attribute of the voicemail sensor. A strict phrase decision
-also writes the transcript and the expected phrase to a decision JSON file
-(normally `analysis/decision.json`). These files and any backups can reveal
-what was said at the door.
-
 Speech and other sounds for the device's speaker are made in Home Assistant.
 The text of a spoken notification goes to the text-to-speech engine selected
 in Home Assistant: a cloud engine sends it to its provider, a local engine
@@ -158,6 +146,25 @@ description** sensor and the card; with the recorder enabled, the sensor's
 history keeps it as long as your Recorder retention.
 **Download diagnostics** says only whether an entity is chosen. See
 [Visitor Description](docs/classe-300x/2-use.md#visitor-description).
+
+### Transcription
+
+If you choose a speech-to-text entity under **Configure > AI**, Home
+Assistant hands the recorded audio of each ring recording with sound, and
+the sound of a new answering-machine video message, to that entity: a cloud
+service receives the audio at its provider, a local engine keeps it in your
+network. Nothing is sent without a chosen entity, and at most the first two
+minutes of a recording or message. The recording stays on disk. The
+transcript, at most 500 characters, is kept in the recording's metadata
+file, with the ring in the visitor history until its image expires, and for
+video messages in Home Assistant's storage until the message is deleted on
+the station; the voicemail sensor (**Video messages**) shows the one of the
+latest message as an attribute that the Recorder does not keep. A strict
+phrase decision also writes the transcript and the expected phrase to a
+decision JSON file (normally `analysis/decision.json`). These files and any
+backups can reveal what was said at the door. **Download diagnostics** says
+only whether an entity is chosen. See
+[Transcription](docs/classe-300x/2-use.md#transcription).
 
 ## What Is Not Included
 

@@ -556,6 +556,30 @@ line of 255 characters and kept with the ring for as long as its image
 (**Keep images (days)**). The entity has 30 seconds to answer; when it
 fails, nothing is stored and the Home Assistant log names the cause once.
 
+### Transcription
+
+Home Assistant can write down what a visitor said. Choose a
+**Speech-to-text entity** under **Configure > AI**, for example Whisper or
+Home Assistant Cloud. Without an entity nothing is transcribed and no sound
+is sent; with one, the sound goes to that entity, which is a local engine or
+a cloud service ([Privacy](../../PRIVACY.md#transcription)). The language is
+the one of Home Assistant, or the closest one the entity supports.
+
+| What is transcribed | Where you find the text |
+| --- | --- |
+| A [ring recording](#recording-a-ring) with sound | On the recording in the card's history, in quotation marks; in the response of `capture_doorbell_call` as `transcript` for your own notification. |
+| A new answering-machine video message | Attributes `latest_message_transcript` and `latest_message_transcribed_at` of the **Video messages** sensor. |
+
+Each recording and each message is transcribed once, also across restarts
+of Home Assistant; messages that were already on the station when you
+choose the entity are not transcribed, except the latest one. The text is
+cut to 500 characters and at most the first two minutes are used. The entity
+has 60 seconds. When nothing was said, no text is stored; when the entity
+fails, the Home Assistant log names the cause once.
+
+The **BTicino strict phrase decision** blueprint compares this text of the
+latest ring recording with a phrase you set.
+
 The station card and the card for the identified entrance can both show
 the incoming call, even in separate browsers. The entrance preview is
 video-only until you answer. It stops if the call ends or the station
@@ -574,7 +598,8 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
 4. **Include audio** is on by default and **answers the call** to record
    sound. Turn it off for video only.
 
-MP4 files go to `/media/c300x/` and show up in the card's history. For a
+MP4 files go to `/media/c300x/` and show up in the card's history, with
+what was said when a [speech-to-text entity](#transcription) is chosen. For a
 clip, the image retention setting does not delete the file; manage recordings
 in Home Assistant. For recording without a ring and all action fields, see
 [Recording](../reference.md#recording-clips).

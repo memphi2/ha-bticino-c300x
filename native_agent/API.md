@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.4.0`
+- Current agent version: `3.4.1`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -3703,7 +3703,7 @@ requests to Home Assistant require an active display bridge.
 | `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. Page 0 binds `X-C300X-Touch-View` here and repeats it on keepalive and stop. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |
-| `POST` | `/ui/dashboard-touch` | Only on loopback while the bound `ha_dashboard` page is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, and `X-C300X-Gesture: <view>/<finger>`. No query or Origin. |
+| `POST` | `/ui/dashboard-touch` | Only on loopback while the bound `ha_dashboard` page is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, and `X-C300X-Gesture: <view>/<finger>`. No query or Origin. Body is a finger event or `{"type":"back"}`. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3897,6 +3897,18 @@ renderer acknowledged down, the relay ends that finger with one ordinary
 It waits for an in-flight down or move result, never releases an unconfirmed
 down, and never repeats an attempted up. A lost connection is not reopened
 to finish a gesture on a possibly different renderer.
+
+The round back button sends `{"type":"back"}` (no coordinates) with the same
+headers and a positive finger number. It is a new input, never part of a
+finger: a held finger or a busy relay refuses it with `409`, and it does not
+use the down numbering. The relay sends `{"type":"back"}` to the renderer.
+The renderer answers `204` when its browser went back one page, or `409` with
+an empty body (`Content-Length: 0`, connection kept) when there is nowhere to
+go back. The route then returns `200 {"ok":true,"back":true}` or
+`200 {"ok":true,"back":false}`; on `false` the display leaves Page 0. Any
+other renderer reply, or an empty `409` to a finger event, is a renderer
+failure (`502`) and closes the TLS connection. Invalid data gives `400`; a
+stopped/foreign view or failed request guard gives `403`.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -105,7 +106,20 @@ static int again(ssize_t result,int64_t end)
     return (result==-28 || result==-52) && ready(tls.record_get_direction(peer.session)?POLLOUT:POLLIN,end);
 }
 
-int c300x_touch_post(const char *url,const char *id,const char *key,const char *body,int same_peer)
+/* A refusal is exactly one 409 head with an empty body, so the connection stays usable. */
+static int empty_refusal(const char *res,const char *head_end,size_t used)
+{
+    if (strncmp(res,"HTTP/1.1 409 ",13) || (size_t)(head_end+4-res)!=used) return 0;
+    for (const char *p=strstr(res,"\r\n");p && p<head_end;p=strstr(p+2,"\r\n")) {
+        if (strncasecmp(p+2,"content-length:",15)) continue;
+        const char *v=p+17+strspn(p+17," \t");
+        return v[0]=='0' && v[1]=='\r';
+    }
+    return 0;
+}
+
+/* Returns 1 for 204; with refusable also 2 for an empty 409; 0 (and disconnects) otherwise. */
+int c300x_touch_post(const char *url,const char *id,const char *key,const char *body,int same_peer,int refusable)
 {
     struct sockaddr_in addr;
     char req[512],res[2048];
@@ -146,10 +160,12 @@ int c300x_touch_post(const char *url,const char *id,const char *key,const char *
         ssize_t n=tls.record_recv(peer.session,res+used,sizeof(res)-1-used);
         if (n<=0) { if (again(n,end)) continue; goto fail; }
         used+=(size_t)n; res[used]=0;
-        if (!strstr(res,"\r\n\r\n")) continue;
-        if (strncmp(res,"HTTP/1.1 204 ",13)) goto fail;
+        const char *head_end=strstr(res,"\r\n\r\n");
+        if (!head_end) continue;
+        int result=!strncmp(res,"HTTP/1.1 204 ",13) ? 1 : refusable && empty_refusal(res,head_end,used) ? 2 : 0;
+        if (!result) goto fail;
         peer.last=now_ms();
-        return 1;
+        return result;
     }
 fail:
     c300x_touch_disconnect(); return 0;

@@ -209,6 +209,36 @@ async def async_foreign_renderer_name(hass: HomeAssistant, agent_host: str, stat
     return None
 
 
+async def async_owned_renderer(hass: HomeAssistant, station_id: str) -> RendererAddon | None:
+    """This station's verified renderer app, running or stopped, to release its pairing."""
+    if not station_id or not is_hassio(hass):
+        return None
+
+    from homeassistant.components.hassio import (
+        HassioNotReadyError,
+        SupervisorError,
+        get_addons_list,
+        get_supervisor_client,
+    )
+
+    try:
+        addons = get_addons_list(hass)
+    except HassioNotReadyError:
+        return None
+    client = get_supervisor_client(hass)
+    for addon in addons:
+        slug = str(addon.get("slug", ""))
+        if not slug.endswith(RENDERER_SLUG_SUFFIX):
+            continue
+        try:
+            info = await client.addons.addon_info(slug)
+            if (info.options or {}).get("touch_station") == station_id and await async_is_project_renderer(client, slug, info):
+                return RendererAddon(str(info.name or slug), "", {}, False, slug, station_id)
+        except SupervisorError:
+            continue
+    return None
+
+
 async def _async_assigned_renderer(
     client: Any, addons: list[dict[str, Any]], host: str, station_id: str,
 ) -> RendererAddon | None:

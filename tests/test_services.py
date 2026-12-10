@@ -395,6 +395,10 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
                 "media_player_entity_id": "media_player.living_room",
             },
             SERVICE_WRITE_TEXT_MEMO: {"text": "hello", "read": "yes"},
+            "reply_to_call": {
+                "call_id": "0badc0de-3", "message": "Back in five minutes.",
+                "tts_engine": "tts.piper", "language": "en",
+            },
         }
 
         documented_services = set(_services_yaml().keys())

@@ -2123,6 +2123,30 @@
     "ring_call_not_active": {
       "message": "Home Assistant ist mit diesem klingelnden Anruf nicht verbunden und kann ihn daher weder annehmen noch auflegen; die Station klingelt weiter. An die Station wurde nichts gesendet."
     },
+    "reply_call_not_ringing": {
+      "message": "Es klingelt kein Türruf, also gibt es niemanden, dem geantwortet werden kann. An die Station wurde nichts gesendet."
+    },
+    "call_reply_busy": {
+      "message": "Der Anruf ist belegt: Eine Antwort oder eine Klingelaufnahme läuft, oder jemand spricht mit dem Besucher. An die Station wurde nichts gesendet."
+    },
+    "reply_media_not_ready": {
+      "message": "Die Medien-Einrichtung der Station ist nicht bereit, daher kann Home Assistant nicht an der Außenstelle sprechen. Siehe den Sensor Medien-Bereitschaft. An die Station wurde nichts gesendet."
+    },
+    "reply_speech_unavailable": {
+      "message": "Die Sprachausgabe konnte die Antwort nicht erzeugen. Wähle unter Sprachausgabe in den Einstellungen eine Engine und eine Sprache oder gib sie in tts_engine und language an. Der Anruf wurde nicht angenommen."
+    },
+    "reply_language_unsupported": {
+      "message": "Die Sprachausgabe-Engine kann die Sprache {language} nicht sprechen. Wähle unter Sprachausgabe in den Einstellungen eine andere oder gib sie in language an. Der Anruf wurde nicht angenommen."
+    },
+    "reply_codec_unavailable": {
+      "message": "Dieses Home Assistant kann {codec} nicht kodieren, den Audio-Codec der Station, und kann daher nicht an der Außenstelle sprechen. Der Anruf wurde nicht angenommen."
+    },
+    "reply_talkback_not_ready": {
+      "message": "Der Anruf wurde angenommen, aber die Station hat den Tonweg zur Außenstelle nicht rechtzeitig geöffnet. Es wurde nichts gesagt und der Anruf wurde beendet."
+    },
+    "reply_not_played": {
+      "message": "Die Antwort konnte an der Außenstelle nicht abgespielt werden. Der Anruf wurde beendet."
+    },
     "unknown_unit": {
       "message": "Die Station hat keine solche Außenstelle."
     },
@@ -2805,6 +2829,28 @@
         "call_id": {
           "name": "Ruf-ID",
           "description": "Der Anruf, der aufgelegt werden soll, aus dem Attribut call_id eines Klingelereignisses oder Anrufsensors. Schlägt fehl, wenn dieser Anruf nicht mehr der aktuelle ist."
+        }
+      }
+    },
+    "reply_to_call": {
+      "name": "Auf Anruf antworten",
+      "description": "Nimmt einen klingelnden Anruf an, sagt mit Sprachausgabe einen Satz an der Außenstelle und legt auf. Der Satz wird erzeugt, bevor der Anruf angenommen wird: Gelingt das nicht, klingelt der Anruf weiter. Ein angenommener Anruf wird immer beendet, auch wenn der Satz nicht abgespielt werden konnte. Gibt zurück, ob der Satz abgespielt wurde und wie viele Sekunden er dauerte.",
+      "fields": {
+        "call_id": {
+          "name": "Ruf-ID",
+          "description": "Der Anruf, auf den geantwortet wird, aus dem Attribut call_id eines Klingelereignisses oder Anrufsensors. Schlägt fehl, wenn dieser Anruf nicht mehr der aktuelle ist. Ohne Angabe wird der aktuelle Anruf genommen."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Satz für den Besucher, höchstens 200 Zeichen."
+        },
+        "tts_engine": {
+          "name": "Sprachausgabe-Engine",
+          "description": "Die Engine, die den Satz spricht. Ohne Angabe: die unter Sprachausgabe in den Einstellungen gewählte Engine, sonst die Standard-Engine von Home Assistant."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Die Sprache des Satzes. Ohne Angabe: die unter Sprachausgabe in den Einstellungen gewählte Sprache, sonst die der Engine."
         }
       }
     },

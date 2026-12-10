@@ -2123,6 +2123,30 @@
     "ring_call_not_active": {
       "message": "Home Assistant n'est pas relié à cet appel qui sonne : il ne peut ni le prendre ni raccrocher, et la station continue de sonner. Rien n'a été envoyé à la station."
     },
+    "reply_call_not_ringing": {
+      "message": "Aucun appel de sonnette ne sonne : il n'y a personne à qui répondre. Rien n'a été envoyé à la station."
+    },
+    "call_reply_busy": {
+      "message": "L'appel est occupé : une réponse ou un enregistrement de sonnerie est en cours, ou quelqu'un parle au visiteur. Rien n'a été envoyé à la station."
+    },
+    "reply_media_not_ready": {
+      "message": "La configuration média de la station n'est pas prête : Home Assistant ne peut pas parler au poste extérieur. Voir le capteur Disponibilité média. Rien n'a été envoyé à la station."
+    },
+    "reply_speech_unavailable": {
+      "message": "La synthèse vocale n'a pas pu produire la réponse. Choisissez un moteur et une langue sous Synthèse vocale dans les paramètres, ou indiquez-les dans tts_engine et language. L'appel n'a pas été pris."
+    },
+    "reply_language_unsupported": {
+      "message": "Le moteur de synthèse vocale ne peut pas parler la langue {language}. Choisissez-en une autre sous Synthèse vocale dans les paramètres ou indiquez-la dans language. L'appel n'a pas été pris."
+    },
+    "reply_codec_unavailable": {
+      "message": "Ce Home Assistant ne peut pas encoder {codec}, le codec audio de la station : il ne peut pas parler au poste extérieur. L'appel n'a pas été pris."
+    },
+    "reply_talkback_not_ready": {
+      "message": "L'appel a été pris, mais la station n'a pas ouvert à temps la voie audio vers le poste extérieur. Rien n'a été dit et l'appel a été terminé."
+    },
+    "reply_not_played": {
+      "message": "La réponse n'a pas pu être diffusée au poste extérieur. L'appel a été terminé."
+    },
     "unknown_unit": {
       "message": "La station n'a pas ce poste extérieur."
     },
@@ -2805,6 +2829,28 @@
         "call_id": {
           "name": "ID d'appel",
           "description": "L'appel à raccrocher, tiré de l'attribut call_id d'un événement de sonnette ou d'un capteur d'appel. Échoue si cet appel n'est plus l'appel en cours."
+        }
+      }
+    },
+    "reply_to_call": {
+      "name": "Répondre à l'appel",
+      "description": "Prend un appel qui sonne, dit une phrase au poste extérieur par synthèse vocale et raccroche. La phrase est produite avant de prendre l'appel : si elle ne peut pas l'être, l'appel continue de sonner. Un appel pris est toujours terminé, même si la phrase n'a pas pu être diffusée. Indique en retour si la phrase a été diffusée et combien de secondes elle a duré.",
+      "fields": {
+        "call_id": {
+          "name": "ID d'appel",
+          "description": "L'appel auquel répondre, tiré de l'attribut call_id d'un événement de sonnette ou d'un capteur d'appel. Échoue si cet appel n'est plus l'appel en cours. Sans lui, l'appel en cours est pris."
+        },
+        "message": {
+          "name": "Message",
+          "description": "La phrase pour le visiteur, 200 caractères au plus."
+        },
+        "tts_engine": {
+          "name": "Moteur de synthèse vocale",
+          "description": "Le moteur qui dit la phrase. Sans lui : le moteur choisi sous Synthèse vocale dans les paramètres, sinon le moteur par défaut de Home Assistant."
+        },
+        "language": {
+          "name": "Langue",
+          "description": "La langue de la phrase. Sans elle : la langue choisie sous Synthèse vocale dans les paramètres, sinon celle du moteur."
         }
       }
     },

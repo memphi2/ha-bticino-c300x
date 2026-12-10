@@ -28,6 +28,10 @@ ATTR_DECISION_PATH = "decision_path"
 ATTR_UNLOCK_ON_MATCH = "unlock_on_match"
 ATTR_READ = "read"
 ATTR_TEXT = "text"
+ATTR_MESSAGE = "message"
+ATTR_TTS_ENGINE = "tts_engine"
+ATTR_LANGUAGE = "language"
+MAX_REPLY_MESSAGE = 200
 
 
 def boolean_service_value(value: Any) -> bool:
@@ -93,6 +97,17 @@ def text_memo_text(value: Any) -> str:
         return normalize_text_memo_text(value)
     except C300XAgentApiResponseError as err:
         raise vol.Invalid(str(err)) from err
+
+
+def reply_message(value: Any) -> str:
+    """One sentence to say to a visitor: a line of 1 to 200 printable characters."""
+
+    if not isinstance(value, str):
+        raise vol.Invalid("the message is not text")
+    message = " ".join("".join(char if char.isprintable() else " " for char in value).split())
+    if not message or len(message) > MAX_REPLY_MESSAGE:
+        raise vol.Invalid(f"the message needs 1 to {MAX_REPLY_MESSAGE} characters")
+    return message
 
 
 def _service_string(value: Any) -> str:

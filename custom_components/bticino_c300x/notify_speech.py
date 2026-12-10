@@ -51,6 +51,46 @@ def engine_language(hass: HomeAssistant, engine: str | None, language: str) -> s
     return found[0] if found else None
 
 
+class SpeechUnavailableError(Exception):
+    """Text-to-speech cannot say a message.
+
+    ``language`` names a language the engine cannot speak; else the cause is
+    the engine's own error.
+    """
+
+    def __init__(self, language: str | None = None) -> None:
+        super().__init__(language)
+        self.language = language
+
+
+def speech_media_id(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, message: str, *,
+    engine: str | None = None, language: str | None = None,
+) -> str:
+    """The media source of the spoken message.
+
+    An engine named in the call speaks in the language of the call or its
+    own; otherwise the engine and language of the settings are used, and
+    without any, Home Assistant's default engine.
+    """
+
+    if engine is None:
+        saved_engine, saved_language = speech_settings(entry)
+        engine, language = saved_engine, language or saved_language
+    if language is not None:
+        spoken = engine_language(hass, engine, language)
+        if spoken is None:
+            raise SpeechUnavailableError(language)
+        language = spoken
+    try:
+        # Loaded only when used: text-to-speech is an optional part of Home Assistant.
+        from homeassistant.components import tts  # noqa: PLC0415
+
+        return tts.generate_media_source_id(hass, message, engine=engine, language=language)
+    except (HomeAssistantError, KeyError, ImportError) as err:
+        raise SpeechUnavailableError from err
+
+
 def prepare_speech(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, message: str, *,
     engine: str | None = None, language: str | None = None,
@@ -76,28 +116,19 @@ def prepare_speech(
         raise ServiceValidationError("The C300X speaker entity is missing or disabled")
     if state.state == STATE_UNAVAILABLE:
         raise ServiceValidationError("The C300X speaker is unavailable; nothing was shown or spoken")
-    if engine is None:
-        saved_engine, saved_language = speech_settings(entry)
-        engine, language = saved_engine, language or saved_language
-    if language is not None:
-        spoken = engine_language(hass, engine, language)
-        if spoken is None:
-            raise ServiceValidationError(
-                f"The text-to-speech engine cannot speak the language {language!r}; "
-                "choose another under Speech in the C300X settings or name it in language"
-            )
-        language = spoken
     try:
-        # Loaded only when used: text-to-speech is an optional part of Home Assistant.
-        from homeassistant.components import tts  # noqa: PLC0415
-
-        media_id = tts.generate_media_source_id(hass, message, engine=engine, language=language)
-    except (HomeAssistantError, KeyError, ImportError) as err:
+        media_id = speech_media_id(hass, entry, message, engine=engine, language=language)
+    except SpeechUnavailableError as err:
+        if err.language is not None:
+            raise ServiceValidationError(
+                f"The text-to-speech engine cannot speak the language {err.language!r}; "
+                "choose another under Speech in the C300X settings or name it in language"
+            ) from err
         raise ServiceValidationError(
-            f"The text-to-speech engine cannot say the C300X notification ({err}); "
+            f"The text-to-speech engine cannot say the C300X notification ({err.__cause__}); "
             "choose an engine and language under Speech in the C300X settings "
             "or name them in tts_engine and language"
-        ) from err
+        ) from err.__cause__
     return Speech(entity_id, media_id)
 
 

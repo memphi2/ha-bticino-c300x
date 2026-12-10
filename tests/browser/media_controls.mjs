@@ -130,6 +130,23 @@ try {
         if (!visible(node)) continue;
         if (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) failures.push(`clipped: ${selector}`);
       }
+      // What the picture shows: the whole sentence is on the saved item that has
+      // one, on the picture, at most two lines, clear of every control and text.
+      const caption = root.querySelector(".caption"), described = lab.controls.history.selected?.description;
+      // A very small card has no free line above the bar of a recording.
+      const room = !lab.controls.isVideo || lab.controls.getBoundingClientRect().width >= 200;
+      if ((!!described && room) !== visible(caption) || (described && caption.textContent !== described)) failures.push("caption shown");
+      if (visible(caption)) {
+        const r = caption.getBoundingClientRect(), css = getComputedStyle(caption);
+        if (r.left < media.left || r.right > media.right || r.top < media.top || r.bottom > media.bottom) failures.push("caption bounds");
+        if (r.height > 2 * parseFloat(css.lineHeight) + 1 || r.height < parseFloat(css.fontSize)) failures.push(`caption lines: ${r.height}px`);
+        if (css.pointerEvents !== "none") failures.push("caption takes taps");
+        for (const other of [...controls.filter((node) => !node.classList.contains("expand")),
+          ...[".stamp", ".toolbar", ".info"].map((selector) => root.querySelector(selector)).filter(visible)]) {
+          const s = other.getBoundingClientRect();
+          if (r.left < s.right - 1 && r.right > s.left + 1 && r.top < s.bottom - 1 && r.bottom > s.top + 1) failures.push(`caption overlap: ${other.className}`);
+        }
+      }
       for (const selector of [".row-action", ".home-action", ".mic-action", ".door-action", ".light-action", ".title", ".secondary"]) {
         const node = lab.card.shadowRoot.querySelector(selector), r = node.getBoundingClientRect();
         if (selector === ".mic-action" && !visible(node)) continue;

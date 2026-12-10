@@ -370,3 +370,24 @@ test("metadata authorization failure clears existing file instead of retaining s
   assert.deepEqual(s.history.items, []);
   assert.equal(s.history.error, "unavailable");
 });
+
+test("an item keeps the description of its visit only as bounded plain text", async (t) => {
+  const a = item("a", "image", 40), b = item("b", "video", 30), c = item("c", "image", 20);
+  const items = historyItems({ items: [
+    { ...a, description: "A courier with a parcel." }, { ...b, description: "x".repeat(256) },
+    { ...c, description: { html: "<b>" } }] });
+  assert.deepEqual(items, [{ ...a, description: "A courier with a parcel." }, b, c]);
+  for (const description of ["", null, 7, ["text"]]) assert.deepEqual(historyItems({ items: [{ ...a, description }] }), [a]);
+  // A description that arrives later belongs to the same file: it stays open.
+  assert.equal(mediaKey(a), mediaKey({ ...a, description: "A courier with a parcel." }));
+  const s = harness(t, [a, b]);
+  await tick();
+  await s.history.step(1);
+  assert.equal(s.history.selected.description, undefined);
+  const url = s.history.url;
+  s.items = [{ ...a, description: "A courier with a parcel." }, b];
+  s.subscriptions[0].callback({ entry_id: "entry" });
+  await s.history.listPromise;
+  assert.equal(s.history.selected.description, "A courier with a parcel.");
+  assert.equal(s.history.url, url);
+});

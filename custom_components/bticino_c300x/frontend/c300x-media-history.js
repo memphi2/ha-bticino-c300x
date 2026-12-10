@@ -43,7 +43,9 @@ export function historyItems(data, now = Date.now()) {
     if (seen.has(item.id)) throw new Error("duplicate");
     seen.add(item.id);
     return true;
-  }).map(({ id, kind, at, expires_at, revision }) => ({ id, kind, at, expires_at, revision }))
+  }).map(({ id, kind, at, expires_at, revision, description }) => ({ id, kind, at, expires_at, revision,
+    // What the AI Task said the visit's image shows; plain text, shown as it is.
+    ...(typeof description === "string" && description && description.length <= 255 ? { description } : {}) }))
     .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 }
 

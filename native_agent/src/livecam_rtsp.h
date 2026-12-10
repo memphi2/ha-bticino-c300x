@@ -25,6 +25,10 @@ struct c300x_livecam_rtsp {
     char auth[200];             /* the header line that carries them, or "" */
     char base[C300X_LIVECAM_URL_LEN + 40];
     char control[2 * C300X_LIVECAM_URL_LEN + 48];
+    char outgoing[2 * C300X_LIVECAM_URL_LEN + 560];
+    size_t sent, outgoing_len;
+    short write_events;
+    long long write_deadline;
     char session[64];
     char sets[512];
     unsigned char *in;

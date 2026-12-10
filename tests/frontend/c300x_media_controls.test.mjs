@@ -569,6 +569,14 @@ test("what a visitor image shows is written on it, for the still and for saved i
   await c.history.listPromise;
   assert.equal(caption.textContent, "The courier leaves.");
   assert.equal(caption.getAttribute("data-raised"), "");
+  // What was said in the recording comes first, in quotation marks and as text only.
+  s.items = [described, { ...item("b", "video", 20), description: "The courier leaves.", transcript: "A parcel for <b>you</b>." }];
+  s.callback({ entry_id: "entry" });
+  await c.history.listPromise;
+  assert.equal(caption.textContent, "\u201cA parcel for <b>you</b>.\u201d");
+  assert.equal(caption.title, caption.textContent);
+  assert.equal(caption.children?.length ?? 0, 0);
+  assert.equal(caption.getAttribute("data-raised"), "");
   c.clearMedia();
   assert.equal(caption.textContent, "Two children.");
   const template = readFileSync(new URL("../../custom_components/bticino_c300x/frontend/c300x-media-controls-template.js", import.meta.url), "utf8");

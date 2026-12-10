@@ -132,7 +132,9 @@ try {
       }
       // What the picture shows: the whole sentence is on the saved item that has
       // one, on the picture, at most two lines, clear of every control and text.
-      const caption = root.querySelector(".caption"), described = lab.controls.history.selected?.description;
+      const caption = root.querySelector(".caption"), shown = lab.controls.history.selected;
+      // The words said in a recording come before what its picture shows.
+      const described = shown?.transcript ? `\u201c${shown.transcript}\u201d` : shown?.description;
       // A very small card has no free line above the bar of a recording.
       const room = !lab.controls.isVideo || lab.controls.getBoundingClientRect().width >= 200;
       if ((!!described && room) !== visible(caption) || (described && caption.textContent !== described)) failures.push("caption shown");

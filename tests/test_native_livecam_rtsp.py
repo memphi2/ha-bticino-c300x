@@ -45,7 +45,7 @@ def build_reader(directory: Path, sanitize: bool, ca: Path | None = None) -> Pat
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
          "-D_POSIX_C_SOURCE=200809L", *flags, str(NATIVE / "test/livecam_rtsp_test.c"),
-         *override, str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary)],
+         *override, str(agent_archive(sanitize=sanitize)), "-Wl,--wrap=send", "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -70,6 +70,16 @@ def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3, *,
                                  "UBSAN_OPTIONS": "halt_on_error=1"})
     assert result.returncode == 0, result.stderr
     return result.stdout.strip(), out.read_bytes()
+
+
+def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_RTSP_BACKPRESSURE", "1")
+    said, units = read(reader, camera.url(), tmp_path, seconds=1)
+    assert said == "error= dropped=0"
+    assert units == PICTURE
+    assert camera.methods()[:4] == ["DESCRIBE", "SETUP", "PLAY", "OPTIONS"]
+    for seq, request in enumerate(camera.requests[:4], 1):
+        assert f"CSeq: {seq}\r\n" in request
 
 
 def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_path: Path) -> None:

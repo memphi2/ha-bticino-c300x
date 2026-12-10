@@ -1,4 +1,5 @@
 #include "livecam_rtsp.h"
+#include "livecam_request.h"
 #include "livecam_tls.h"
 #include "livecam_url.h"
 #include "media_base64.h"
@@ -38,24 +39,13 @@ int c300x_livecam_rtsp_active(const struct c300x_livecam_rtsp *rtsp)
     return rtsp->state != IDLE;
 }
 
-static ssize_t write_request(struct c300x_livecam_rtsp *rtsp, const char *request, size_t size)
-{
-    return rtsp->tls ? c300x_livecam_tls_write(rtsp->tls, request, size)
-        : send(rtsp->fd, request, size, MSG_NOSIGNAL | MSG_DONTWAIT);
-}
-
 void c300x_livecam_rtsp_close(struct c300x_livecam_rtsp *rtsp)
 {
     const char *error = rtsp->error;
     unsigned long dropped = rtsp->dropped + rtsp->rtp.dropped;
 
     if (rtsp->fd >= 0) {
-        if (rtsp->session[0] != '\0') {
-            char request[sizeof(rtsp->base) + 512];
-            int len = snprintf(request, sizeof(request), "TEARDOWN %s RTSP/1.0\r\nCSeq: %d\r\nSession: %s\r\n%s\r\n",
-                rtsp->base, ++rtsp->cseq, rtsp->session, rtsp->auth);
-            if (len > 0 && (size_t)len < sizeof(request)) (void)write_request(rtsp, request, (size_t)len);
-        }
+        c300x_livecam_teardown(rtsp);
         c300x_livecam_tls_close(rtsp->tls);
         close(rtsp->fd);
     }
@@ -72,24 +62,23 @@ static void fail(struct c300x_livecam_rtsp *rtsp, const char *error)
     c300x_livecam_rtsp_close(rtsp);
 }
 
-/* A request is far smaller than the connection's empty send buffer. */
 static void request(struct c300x_livecam_rtsp *rtsp, int state, const char *method, const char *url,
     const char *more)
 {
-    char text[sizeof(rtsp->control) + 512];
-    int len = snprintf(text, sizeof(text), "%s %s RTSP/1.0\r\nCSeq: %d\r\nUser-Agent: c300x-agent\r\n%s%s%s%s%s\r\n",
+    if (rtsp->outgoing_len) { fail(rtsp, "invalid_response"); return; }
+    int len = snprintf(rtsp->outgoing, sizeof(rtsp->outgoing), "%s %s RTSP/1.0\r\nCSeq: %d\r\nUser-Agent: c300x-agent\r\n%s%s%s%s%s\r\n",
         method, url, ++rtsp->cseq, rtsp->auth, rtsp->session[0] != '\0' ? "Session: " : "", rtsp->session,
         rtsp->session[0] != '\0' ? "\r\n" : "", more);
 
-    if (len <= 0 || (size_t)len >= sizeof(text)
-        || write_request(rtsp, text, (size_t)len) != len) {
+    if (len <= 0 || (size_t)len >= sizeof(rtsp->outgoing)) {
         fail(rtsp, "send_failed");
         return;
     }
-    if (state != STREAMING) {
-        rtsp->deadline_ms = c300x_monotonic_ms() + STEP_MS;
-    }
+    rtsp->outgoing_len = (size_t)len;
+    rtsp->write_deadline = c300x_monotonic_ms() + STEP_MS;
+    if (state != STREAMING) rtsp->deadline_ms = rtsp->write_deadline;
     rtsp->state = state;
+    if (!c300x_livecam_flush(rtsp)) fail(rtsp, "send_failed");
 }
 
 int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
@@ -158,8 +147,11 @@ int c300x_livecam_rtsp_prepare(const struct c300x_livecam_rtsp *rtsp, struct pol
     if (rtsp->state == IDLE) {
         return -1;
     }
-    if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
     left = rtsp->deadline_ms - c300x_monotonic_ms();
+    if (rtsp->outgoing_len) {
+        fd->events = rtsp->write_events;
+        if (rtsp->write_deadline < rtsp->deadline_ms) left = rtsp->write_deadline - c300x_monotonic_ms();
+    } else if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
     return left <= 0 ? 0 : left < 1000 ? (int)left : 1000;
 }
 
@@ -381,6 +373,10 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
     if (rtsp->state == IDLE) {
         return;
     }
+    if (rtsp->outgoing_len) {
+        if (now >= rtsp->write_deadline || (ready && !c300x_livecam_flush(rtsp))) fail(rtsp, "send_failed");
+        return;
+    }
     if (rtsp->state == CONNECTING) {
         int error = 0;
         socklen_t len = sizeof(error);
@@ -395,7 +391,7 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
         }
     } else if (rtsp->state != HANDSHAKING && (ready != 0 || c300x_livecam_tls_pending(rtsp->tls))) {
         /* A camera's burst does not hold the agent's other work up. */
-        for (int round = 0; round < 8 && rtsp->state != IDLE; round++) {
+        for (int round = 0; round < 8 && rtsp->state != IDLE && !rtsp->outgoing_len; round++) {
             unsigned char *data = rtsp->in + rtsp->in_used;
             size_t length = IN_SIZE - 1 - rtsp->in_used;
             ssize_t size = rtsp->tls ? c300x_livecam_tls_read(rtsp->tls, data, length)

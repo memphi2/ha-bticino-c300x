@@ -97,6 +97,10 @@ It is off until you enable it.
 4. On the station, tap **Home Assistant**. The still picture appears first,
    then the live dashboard. Swipe sideways to change views if you configured
    more than one. Turn off Page 0 to return to your saved tile pages.
+5. A round back button shows at the bottom left when the page opens and for
+   3 seconds after each touch. Tap it to go one page back in the dashboard;
+   when there is no page to go back to, or the dashboard is view-only, the tap
+   leaves Page 0. Hold it to leave Page 0 at once.
 
 For touch, use the Supervisor-managed renderer at **800 × 480**. The
 integration configures encrypted touch when you save Page 0. With the matching

@@ -16,6 +16,7 @@ struct c300x_livecam_rtsp {
     int channel;                /* the connection's channel that carries the video */
     long long deadline_ms;      /* of the step under way, or for the next packet */
     long long keepalive_ms;
+    int keepalive_interval_ms;
     const char *error;          /* why it ended, "" while it runs */
     unsigned long dropped;      /* pictures of the ended stream that were not passed on */
     unsigned short port;
@@ -25,6 +26,11 @@ struct c300x_livecam_rtsp {
     char auth[200];             /* the header line that carries them, or "" */
     char base[C300X_LIVECAM_URL_LEN + 40];
     char control[2 * C300X_LIVECAM_URL_LEN + 48];
+    char session_control[2 * C300X_LIVECAM_URL_LEN + 48];
+    char outgoing[2 * C300X_LIVECAM_URL_LEN + 560];
+    size_t sent, outgoing_len;
+    short write_events;
+    long long write_deadline;
     char session[64];
     char sets[512];
     unsigned char *in;
@@ -37,6 +43,9 @@ struct c300x_livecam_rtsp {
 /* RTSP or RTSPS with an IPv4 address: a name
  * would have the agent's loop wait for a name server. */
 int c300x_livecam_url_valid(const char *url);
+int c300x_livecam_describe(struct c300x_livecam_rtsp *rtsp, const char *sdp);
+int c300x_livecam_control_peer(const struct c300x_livecam_rtsp *rtsp, const char *url);
+int c300x_livecam_control_url(const struct c300x_livecam_rtsp *rtsp, char *control, size_t capacity);
 void c300x_livecam_rtsp_init(struct c300x_livecam_rtsp *rtsp);
 int c300x_livecam_rtsp_open(struct c300x_livecam_rtsp *rtsp, const char *url,
     c300x_livecam_nal_fn sink, void *context);

@@ -2013,6 +2013,7 @@ var DASHBOARD_TOUCH_MOVE = 40
 var DASHBOARD_TOUCH_WAIT = 2000
 var DASHBOARD_TOUCH_HOLD = 2400
 var DASHBOARD_TOUCH_QUEUE = 16
+var DASHBOARD_BACK_WAIT = 2000
 var dashboardTouchRequest = null
 var dashboardTouchSent = 0
 var dashboardTouchMoved = 0
@@ -2039,6 +2040,7 @@ function dashboardTouchReset() {
     dashboardTouchView = ""
     dashboardTouchFinger = 0
     if (pending) pending.abort()
+    dashboardBackDrop()
 }
 
 function dashboardNow() {
@@ -2070,7 +2072,7 @@ function reserveDashboardGesture() {
 function dashboardTouch(owner, url, type, x, y) {
     if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
     if (type === "down") {
-        if (dashboardTouchTarget || !reserveDashboardGesture()) return
+        if (dashboardTouchTarget || dashboardBackPending || dashboardBackRequest || !reserveDashboardGesture()) return
         dashboardTouchFinger++
         dashboardTouchTarget = url
     }
@@ -2087,7 +2089,14 @@ function dashboardTouch(owner, url, type, x, y) {
 
 function dashboardTouchPump() {
     var now = dashboardNow()
-    if (dashboardTouchQueue.length === 0) return
+    if (dashboardTouchQueue.length === 0) {
+        if (dashboardBackPending && !dashboardTouchRequest && !dashboardTouchTarget) {
+            var pending = dashboardBackPending
+            dashboardBackPending = null
+            dashboardBack(pending.owner, pending.url)
+        }
+        return
+    }
     if (dashboardTouchRequest && now - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
     if (dashboardTouchQueue[0].type === "move" && dashboardTouchQueue.length === 1 && now - dashboardTouchMoved < DASHBOARD_TOUCH_MOVE) return
     dashboardTouchSend(dashboardTouchQueue.shift())
@@ -2122,4 +2131,99 @@ function dashboardTouchSend(next) {
     request.setRequestHeader("X-C300X-Gesture", next.gesture)
     request.setRequestHeader("Content-Type", "application/json")
     request.send(next.body)
+}
+
+var dashboardBackRequest = null
+var dashboardBackPending = null
+var dashboardBackView = ""
+
+function dashboardBackDrop() {
+    var request = dashboardBackRequest
+    dashboardBackRequest = null
+    dashboardBackPending = null
+    dashboardBackView = ""
+    if (request) {
+        request.onreadystatechange = function() {}
+        if (request.readyState < 4) request.abort()
+    }
+}
+
+function dashboardBack(owner, url) {
+    if (dashboardBackRequest || dashboardBackPending) return
+    if (!owner.playing || !url || !dashboardTouchView || owner.touchView !== dashboardTouchView) {
+        owner.backDone(false)
+        return
+    }
+    var view = dashboardTouchView
+    if (dashboardTouchRequest || dashboardTouchTarget || dashboardTouchQueue.length) {
+        dashboardBackPending = {owner: owner, url: url}
+        dashboardBackView = view
+        owner.backWait.interval = DASHBOARD_BACK_WAIT
+        owner.backWait.restart()
+        return
+    }
+    var request = new XMLHttpRequest()
+    request.onreadystatechange = function() {
+        if (request.readyState !== 4 || dashboardBackRequest !== request) return
+        dashboardBackDrop()
+        owner.backWait.stop()
+        if (!owner.shown || owner.touchView !== view || dashboardTouchView !== view) return
+        var data = null
+        try { data = JSON.parse(request.responseText) } catch (error) {}
+        owner.backDone(request.status === 200 && !!data && data.ok === true && data.back === true)
+    }
+    dashboardBackRequest = request
+    dashboardBackView = view
+    owner.backWait.interval = DASHBOARD_BACK_WAIT
+    owner.backWait.restart()
+    try {
+        request.open("POST", BASE_URL + "/ui/dashboard-touch", true)
+        request.setRequestHeader("X-C300X-UI", "1")
+        request.setRequestHeader("X-C300X-Touch-URL", url)
+        request.setRequestHeader("X-C300X-Gesture", view + "/" + (++dashboardTouchFinger))
+        request.setRequestHeader("Content-Type", "application/json")
+        request.send('{"type":"back"}')
+    } catch (error) {
+        dashboardBackDrop()
+        owner.backWait.stop()
+        owner.backDone(false)
+    }
+}
+
+function dashboardBackWaited(owner) {
+    if (!(dashboardBackRequest || dashboardBackPending) || owner.touchView !== dashboardBackView) return
+    dashboardBackDrop()
+    if (owner.shown && owner.touchView === dashboardTouchView) owner.backDone(false)
+}
+
+function dashboardRoundKeys(x, y, wide, high, width, height) {
+    var left = Math.floor(x)
+    var top = Math.floor(y)
+    var size = Math.round(Math.min(wide, high))
+    var middleX = 2 * left + size
+    var middleY = 2 * top + size
+    var keys = []
+    var from = 0
+    var start = -1
+    var end = -1
+    for (var row = 0; row <= height; row++) {
+        var a = -1
+        var b = -1
+        var away = Math.max(0, 2 * row - middleY, middleY - 2 * row - 2)
+        if (row < height && away < size) {
+            var square = size * size - away * away
+            var half = Math.floor(Math.sqrt(square))
+            if (half * half < square) half++
+            a = Math.max(0, Math.floor((middleX - half) / 2))
+            b = Math.min(width, Math.ceil((middleX + half) / 2))
+        }
+        if (row < height && a === start && b === end) continue
+        if (row > from && start < 0) keys.push([0, from, width, row - from])
+        if (row > from && start > 0) keys.push([0, from, start, row - from])
+        if (row > from && start >= 0 && end < width) keys.push([end, from, width - end, row - from])
+        from = row
+        start = a
+        end = b
+    }
+    return keys
 }

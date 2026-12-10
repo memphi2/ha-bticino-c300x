@@ -162,6 +162,16 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
     assert _shown(_open(entry)[1]) == saved
 
 
+def test_secure_renderer_needs_no_plain_still_port(supervisor):
+    from custom_components.bticino_c300x.ha_dashboard_renderer import renderer_addresses
+
+    info = SimpleNamespace(network={"8565/tcp": None, "8566/tcp": 8566, "8567/tcp": 8567},
+                           options={"touch_enabled": True}, schema=[{"name": "media_psk"}])
+    assert renderer_addresses(HOST, info)["still_url"] == f"https://{HOST}:8567/still"
+    info.schema = []
+    assert renderer_addresses(HOST, info) == {}
+
+
 def test_saved_plain_picture_pair_can_discover_its_secure_renderer(supervisor):
     identity = "c300x-001122334455"
     supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
@@ -614,3 +624,91 @@ def test_changed_renderer_never_saves_unconfirmed_touch(supervisor, change):
     result = _step(flow, "ha_dashboard_page_renderer", values)
     assert result["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
     assert CONF_HA_DASHBOARD_PAGE not in entry.options
+
+
+IDENTITY = "c300x-001122334455"
+
+
+def test_a_renderer_owned_by_another_monitor_is_named_instead_of_an_empty_form(supervisor):
+    from custom_components.bticino_c300x.const import CONF_STATION_ID
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True, "touch_station": "c300x-abcdef123456"}}
+    entry = _entry()
+    entry.data[CONF_STATION_ID] = IDENTITY
+    _flow_unused, form = _open(entry)
+    assert form["step_id"] == "ha_dashboard_page_foreign"
+    assert form["description_placeholders"] == {"addon": "C300X Dashboard Renderer"}
+    assert _shown(form) == {"enabled": False, "stream_url": None, "still_url": None, "touch_url": None}
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_leaving_touch_gives_the_renderer_back(supervisor, monkeypatch, enabled):
+    from custom_components.bticino_c300x.const import CONF_STATION_ID
+
+    slug = "f2ff750e_c300x_dashboard"
+    paired = {"touch_enabled": True, "touch_station": IDENTITY, "touch_psk": "x" * 64}
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": dict(paired), "schema": [{"name": "touch_psk"}]}
+    module = sys.modules["homeassistant.components.hassio"]
+    addons = module.get_supervisor_client(None).addons
+    addons.set_addon_options = AsyncMock(side_effect=lambda _slug, payload: supervisor.infos[slug].update(options=payload.config))
+    addons.restart_addon = AsyncMock()
+    monkeypatch.setattr(module, "get_supervisor_client", lambda _: SimpleNamespace(addons=addons, store=supervisor))
+    monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}})
+    entry.data[CONF_STATION_ID] = IDENTITY
+    flow = _flow(entry)
+    _step(flow, "dashboard_page_list")
+    form = _step(flow, "ha_dashboard_page")
+    assert form["step_id"] == "ha_dashboard_page_renderer"
+    result = _step(flow, "ha_dashboard_page_renderer", {**VIEW_ONLY, "enabled": enabled})
+    assert result["step_id"] == "dashboard_page_list"
+    addons.restart_addon.assert_awaited_once_with(slug)
+    assert supervisor.infos[slug]["options"] == {"touch_enabled": True}
+
+
+def test_disabling_display_patch_releases_renderer(monkeypatch):
+    release = AsyncMock()
+    monkeypatch.setattr("custom_components.bticino_c300x.dashboard_pairing.release_owned_renderer", release)
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}})
+    entry.data[CONF_STATION_ID] = IDENTITY
+    flow = _flow(entry)
+    result = _step(flow, "dashboard", {"device_ui_enabled": False})
+    assert result["type"] == "menu"
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == {"enabled": False}
+    release.assert_awaited_once_with(flow.hass, IDENTITY)
+
+
+def test_a_stopped_renderer_is_given_back_too(supervisor, monkeypatch):
+    from custom_components.bticino_c300x.const import CONF_STATION_ID
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True, "touch_station": IDENTITY, "touch_psk": "x" * 64},
+                              "schema": [{"name": "touch_psk"}]}
+    module = sys.modules["homeassistant.components.hassio"]
+    addons = module.get_supervisor_client(None).addons
+    addons.set_addon_options = AsyncMock(side_effect=lambda _slug, payload: supervisor.infos[slug].update(options=payload.config))
+    addons.restart_addon = AsyncMock()
+    monkeypatch.setattr(module, "get_supervisor_client", lambda _: SimpleNamespace(addons=addons, store=supervisor))
+    monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}})
+    entry.data[CONF_STATION_ID] = IDENTITY
+    flow = _flow(entry)
+    _step(flow, "dashboard_page_list")
+    form = _step(flow, "ha_dashboard_page")
+    # The user stops the app, then turns Page 0 off.
+    listed = supervisor.addons_list
+    supervisor.addons_list = _NotReady()
+    refused = _step(flow, form["step_id"], {**VIEW_ONLY, "enabled": False})
+    assert refused["errors"] == {"base": "dashboard_release_failed"}
+    assert entry.options[CONF_HA_DASHBOARD_PAGE]["touch_url"] == MANAGED_TOUCH
+    addons.set_addon_options.assert_not_awaited()
+    supervisor.addons_list = listed
+    supervisor.addons_list[0]["state"] = "stopped"
+    result = _step(flow, form["step_id"], {**VIEW_ONLY, "enabled": False})
+    assert result["step_id"] == "dashboard_page_list"
+    assert supervisor.infos[slug]["options"] == {"touch_enabled": True}
+    addons.restart_addon.assert_not_awaited()

@@ -160,12 +160,14 @@ async def async_sync_live_cameras(hass: Any, entry: Any, *, restarted: bool = Fa
     def current() -> bool:
         return getattr(entry, "runtime_data", None) is runtime
 
-    if not current():
-        return
     # Forget first: the agent has a fixed number of places.
     for name in sorted(known - set(wanted)):
+        if not current():
+            return
         await api.async_set_live_camera(name, "")
     for name, url in wanted.items():
+        if not current():
+            return
         if send_all or name not in known:
             from .ha_dashboard_page import (
                 HA_DASHBOARD_CAMERA,

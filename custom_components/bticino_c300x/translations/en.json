@@ -1196,6 +1196,22 @@
           "touch_url": "For encrypted touch, enable Touch input in the renderer app and save with its detected addresses unchanged, including the HTTPS touch address. Leave empty for view-only use."
         }
       },
+      "ha_dashboard_page_foreign": {
+        "title": "Page 0: HA dashboard",
+        "description": "The renderer app **{addon}** is paired with another monitor, so its addresses are not filled in. Turn Page 0 off on that monitor to release the renderer, or enter the stream and still picture addresses by hand for a view-only display.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "For encrypted touch, enable Touch input in the renderer app and save with its detected addresses unchanged, including the HTTPS touch address. Leave empty for view-only use."
+        }
+      },
       "dashboard_alarm": {
         "title": "Alarm (Alarmo)",
         "description": "Alarmo drives the alarm commands and the Alarm page of the display, which opens from the Alarm button on the home page of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarm page.",
@@ -1480,6 +1496,7 @@
       "dashboard_agent_update": "The station agent cannot pair encrypted pictures yet. Run the agent update in Repairs, then save again.",
       "dashboard_media_downgrade": "The renderer already shows encrypted pictures. Use its https picture address, then save again.",
       "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
+      "dashboard_release_failed": "Could not release the renderer. Check Supervisor and try saving again.",
       "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
       "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",

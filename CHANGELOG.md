@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.4.1 - 2026-12-10
+
+Changes:
+
+- **Back button on the dashboard page:** a short press on the round back
+  button over the Home Assistant dashboard goes back one page in the
+  dashboard, for example from the Energy panel to the view you came from.
+  On the first page it leaves the dashboard page as before; holding the
+  button leaves it at once. Going back needs the C300X Dashboard Renderer
+  0.1.5 or later. The button is now a clean circle over the dashboard.
+- **Moving the renderer to another monitor:** turn off Page 0 and save to
+  release the renderer. This is required when the still picture uses HTTPS.
+  To keep Page 0 active in view-only mode with an HTTP still picture,
+  clear the touch address and save instead.
+  If the app is still paired with a different monitor, the Page 0 form now
+  names it instead of showing empty addresses. Removing the integration
+  releases the renderer too. Releasing also removes the
+  encryption of the renderer's picture: until you pair the app with a
+  monitor again or stop it, it serves its stream and still picture
+  unencrypted on your network, as before the first pairing.
+
+Fixed:
+
+- **Ring alert on the phone:** the Android and iOS call blueprints also
+  clear the ring alert when the door was opened while the alert was still
+  being delivered.
+- **Camera tiles on the station display:** cameras whose RTSP session runs
+  out after 20 seconds or less keep the view instead of dropping it, a slow
+  connection to the camera no longer restarts the view, cameras that offer
+  several H.264 formats show the selected format's picture, and cameras that
+  name their video track with a path from the root (for example
+  `/tracks/video`) start the view.
+
 ## v3.4.0 - 2026-12-09
 
 New:

@@ -1974,6 +1974,11 @@ Page {
         global.clearScreenForVde(0, bottom, width, height - bottom)
     }
 
+    function revealRound(item) {
+        var keys = Api.dashboardRoundKeys(item.x, item.y, item.width, item.height, width, height)
+        for (var i = 0; i < keys.length; i++) global.clearScreenForVde(keys[i][0], keys[i][1], keys[i][2], keys[i][3])
+    }
+
     Item {
         id: streamView
         property string camera: Api.dashboardStream(dashboardPages, currentPageIndex, "camera")
@@ -1992,6 +1997,7 @@ Page {
         property real sentX: 0
         property real sentY: 0
         property alias tick: streamTick
+        property alias backWait: streamBackWait
         property bool backShown: false
         onWantedChanged: wanted ? open() : leave()
         onCameraChanged: if (shown) { leave(); open() }
@@ -2024,11 +2030,12 @@ Page {
         }
 
         function reveal() {
-            if (backShown) page.revealAround(streamBackButton)
+            if (backShown) page.revealRound(streamBackButton)
             else global.clearScreenForVde(0, 0, page.width, page.height)
         }
 
         function showBack() {
+            if (!backShown) streamRound.restart()
             backShown = true
             streamBack.interval = 3000
             streamBack.restart()
@@ -2042,6 +2049,15 @@ Page {
             } else if (playing) {
                 reveal()
             }
+        }
+
+        function back() {
+            Api.dashboardBack(streamView, touch)
+        }
+
+        function backDone(went) {
+            if (went) showBack()
+            else page.backClicked()
         }
 
         function press(x, y) {
@@ -2142,21 +2158,26 @@ Page {
             width: 44
             height: 44
             radius: 22
-            color: "#73000000"
+            smooth: true
+            color: "#1e1e1e"
             border.width: 1
-            border.color: "#40ffffff"
+            border.color: "#8c8c8c"
             visible: streamView.backShown
 
             Image {
                 anchors.centerIn: parent
-                anchors.horizontalCenterOffset: -2
+                anchors.horizontalCenterOffset: -1
+                smooth: true
                 source: streamBackMouse.pressed ? "images/arrow-left_icon_p.svg" : "images/arrow-left_icon.svg"
             }
 
             BeepingMouseArea {
                 id: streamBackMouse
+                property bool held: false
                 anchors.fill: parent
-                onClicked: page.backClicked()
+                onPressedChanged: if (pressed) held = false
+                onPressAndHold: { held = true; page.backClicked() }
+                onClicked: if (!held) streamView.back()
             }
         }
 
@@ -2166,6 +2187,19 @@ Page {
             property bool due: false
             onTriggered: due = true
             onRunningChanged: if (!running && due) { due = false; streamView.backTick() }
+        }
+
+        Timer {
+            id: streamRound
+            interval: 100
+            repeat: false
+            onTriggered: if (streamView.playing && streamView.backShown) streamView.reveal()
+        }
+
+        Timer {
+            id: streamBackWait
+            repeat: false
+            onTriggered: Api.dashboardBackWaited(streamView)
         }
 
         Timer {

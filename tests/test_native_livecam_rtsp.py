@@ -34,7 +34,8 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
 def reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return build_reader(tmp_path_factory.mktemp("livecam-rtsp"), request.param)
+    directory = tmp_path_factory.mktemp("livecam-rtsp")
+    return build_reader(directory, request.param, directory / "no-system-trust.pem")
 
 
 def build_reader(directory: Path, sanitize: bool, ca: Path | None = None) -> Path:
@@ -44,7 +45,7 @@ def build_reader(directory: Path, sanitize: bool, ca: Path | None = None) -> Pat
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
          "-D_POSIX_C_SOURCE=200809L", *flags, str(NATIVE / "test/livecam_rtsp_test.c"),
-         *override, str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary)],
+         *override, str(agent_archive(sanitize=sanitize)), "-Wl,--wrap=send", "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stderr
@@ -71,6 +72,44 @@ def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3, *,
     return result.stdout.strip(), out.read_bytes()
 
 
+def test_blocked_options_poll(reader, camera, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_RTSP_BACKPRESSURE", "1")
+    monkeypatch.setenv("TEST_OPTIONS_POLL", "1")
+    said, _ = read(reader, camera.url(), tmp_path, seconds=2)
+    assert int(said.splitlines()[0].removeprefix("pending_wait=")) > 0
+
+
+def test_short_writes_and_backpressure_keep_the_stream(reader, camera, tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_RTSP_BACKPRESSURE", "1")
+    said, units = read(reader, camera.url(), tmp_path, seconds=1)
+    assert said == "error= dropped=0"
+    assert units == PICTURE
+    assert camera.methods()[:4] == ["DESCRIBE", "SETUP", "PLAY", "OPTIONS"]
+    for seq, request in enumerate(camera.requests[:4], 1):
+        assert f"CSeq: {seq}\r\n" in request
+
+
+# Dahua-type cameras keep the stream selection in the base query; a base
+# without a trailing slash still keeps its last segment.
+@pytest.mark.parametrize("base,ref,path", [
+    ("/cam/realmonitor?channel=1&subtype=0/", "trackID=0", "/cam/realmonitor?channel=1&subtype=0/trackID=0"),
+    ("/Streaming/Channels/101", "trackID=1", "/Streaming/Channels/101/trackID=1"),
+])
+def test_relative_track_follows_the_base(reader, camera, tmp_path, base, ref, path):
+    camera.description = sdp(control=ref)
+    camera.content_base = f"rtsp://127.0.0.1:{camera.port}{base}"
+    camera.stream.append(None)
+    read(reader, camera.url(), tmp_path)
+    assert camera.requests[1].split()[1] == f"rtsp://127.0.0.1:{camera.port}{path}"
+
+
+def test_absolute_track_path(reader, camera, tmp_path):
+    camera.description = sdp(control="/tracks/video")
+    camera.stream.append(None)
+    read(reader, camera.url(), tmp_path)
+    assert camera.requests[1].split()[1] == f"rtsp://127.0.0.1:{camera.port}/tracks/video"
+
+
 def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_path: Path) -> None:
     camera.stream.append(None)
 
@@ -86,6 +125,7 @@ def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_p
     # The video's own address below the one the camera named, on this connection.
     assert setup.startswith(f"SETUP rtsp://127.0.0.1:{camera.port}/front/trackID=0 RTSP/1.0\r\n")
     assert "Transport: RTP/AVP/TCP;unicast;interleaved=0-1" in setup
+    # Without a session address the stream is played at the base, as in 3.4.0.
     assert play.startswith(f"PLAY rtsp://127.0.0.1:{camera.port}/front/ RTSP/1.0\r\n")
     assert "Session: 4711\r\n" in play
 
@@ -177,6 +217,12 @@ def test_rtsps_delivers_video_only_after_certificate_verification(tls_reader, pe
             assert said.startswith("error=tls_certificate_invalid" if peer != "plaintext" else "error=timeout")
     finally:
         camera.stop()
+
+
+def test_keepalives_follow_session_timeout(reader, camera, tmp_path):
+    camera.session_timeout = 2
+    read(reader, camera.url(), tmp_path, seconds=3)
+    assert camera.methods().count("OPTIONS") >= 2
 
 
 def test_other_channels_padding_and_extensions_do_not_reach_the_picture(
@@ -343,6 +389,25 @@ def test_only_addresses_the_client_can_use_are_taken(reader: Path, tmp_path: Pat
                             text=True, timeout=20, check=False)
 
     assert result.stdout.strip() == f"valid={valid}"
+
+
+@pytest.mark.parametrize("aggregate,path", [("", "front/"), ("a=control:/session\r\n", "session"),
+                                            ("a=control:*\r\n", "front/")])
+def test_session_control_target(reader, camera, tmp_path, aggregate, path):
+    camera.description = sdp().replace("m=audio", aggregate + "m=audio")
+    read(reader, camera.url(), tmp_path, seconds=1)
+    assert camera.closed.wait(2)
+    expected = f"rtsp://127.0.0.1:{camera.port}/{path}"
+    assert [r.split()[1] for r in camera.requests if r.startswith(("PLAY ", "TEARDOWN "))] == [expected, expected]
+
+
+def test_parameters_come_from_selected_payload(reader, camera, tmp_path):
+    camera.description = sdp(sets=True).replace("RTP/AVP 96", "RTP/AVP 96 97").replace(
+        "a=rtpmap:96", "a=rtpmap:97 H264/90000\r\na=rtpmap:96"
+    ).replace("a=control:trackID=0", "a=fmtp:97 sprop-parameter-sets=Z2JhZA==,aGJhZA==\r\na=control:trackID=0")
+    camera.stream = [interleaved(0, rtp(1, SLICE)), None]
+    _, units = read(reader, camera.url(), tmp_path)
+    assert units == START + SPS + START + PPS + START + SLICE
 
 
 def test_single_packet_helpers_match_the_format() -> None:

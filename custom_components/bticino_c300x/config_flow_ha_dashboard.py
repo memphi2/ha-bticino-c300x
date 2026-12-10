@@ -35,7 +35,10 @@ from .ha_dashboard_page import (
     normalize_ha_dashboard_page,
     valid_address,
 )
-from .ha_dashboard_renderer import async_renderer_addon
+from .ha_dashboard_renderer import (
+    async_foreign_renderer_name,
+    async_renderer_addon,
+)
 from .live_cameras import (
     LIVE_CAMERAS_MAX,
     entry_live_camera_supported,
@@ -48,6 +51,7 @@ _LOGGER = logging.getLogger(__name__)
 
 HA_DASHBOARD_STEP = "ha_dashboard_page"
 HA_DASHBOARD_RENDERER_STEP = "ha_dashboard_page_renderer"
+HA_DASHBOARD_FOREIGN_STEP = "ha_dashboard_page_foreign"
 
 
 def ha_dashboard_schema(values: dict[str, Any]) -> vol.Schema:
@@ -135,6 +139,10 @@ class HaDashboardPageSteps:
                 self._ha_dashboard_form = (
                     HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
                 )
+            elif renderer is None and not assigned_only:
+                other = await async_foreign_renderer_name(self.hass, host, identity)
+                if other:
+                    self._ha_dashboard_form = (HA_DASHBOARD_FOREIGN_STEP, {"addon": other})
         else:
             values, errors = ha_dashboard_input(self._dashboard_options, user_input)
             if not errors:
@@ -188,9 +196,13 @@ class HaDashboardPageSteps:
                     page = normalize_ha_dashboard_page(values)
                     self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = page
                     result = cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
-                    if result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page:
+                    if (result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page
+                            and (not assigned_only or page.get(TOUCH_URL_KEY))):
                         clear_touch_repair(self.hass, self._config_entry)
-                    return result
+                    if (result.get("errors") or {}).get("base") != "dashboard_release_failed":
+                        return result
+                    self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = saved
+                    errors["base"] = "dashboard_release_failed"
         step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
             step_id=step_id,
@@ -199,5 +211,6 @@ class HaDashboardPageSteps:
             description_placeholders=placeholders,
         ))
 
-    # The prefilled form has its own translated description.
+    # The prefilled forms have their own translated description.
+    async_step_ha_dashboard_page_foreign = async_step_ha_dashboard_page
     async_step_ha_dashboard_page_renderer = async_step_ha_dashboard_page

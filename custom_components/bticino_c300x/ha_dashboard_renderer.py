@@ -67,15 +67,13 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
     network = info.network or {}
     rtsp_port = _host_port(network, _RTSP_PORT)
     http_port = _host_port(network, _HTTP_PORT)
-    if rtsp_port is None or http_port is None:
-        # Both picture ports must be reachable from the station.
+    if rtsp_port is None:
         return {}
     options = info.options or {}
     path = options.get("rtsp_path")
     path = path if isinstance(path, str) and _RTSP_PATH_RE.fullmatch(path) else _DEFAULT_RTSP_PATH
     addresses = {
         STREAM_URL_KEY: f"rtsp://{host}:{rtsp_port}/{path}",
-        STILL_URL_KEY: f"http://{host}:{http_port}/still",
     }
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if supports_station_touch(options) and touch_port is not None:
@@ -87,6 +85,10 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
             return {}
         addresses[STREAM_URL_KEY] = f"rtsps://{host}:{rtsp_port}/{path}"
         addresses[STILL_URL_KEY] = f"https://{host}:{still_port}/still"
+    elif http_port is not None:
+        addresses[STILL_URL_KEY] = f"http://{host}:{http_port}/still"
+    else:
+        return {}
     return addresses
 
 
@@ -171,6 +173,66 @@ async def async_renderer_addon(
         elif rank == best_rank:
             best = None
     return best
+
+
+async def async_foreign_renderer_name(hass: HomeAssistant, agent_host: str, station_id: str) -> str | None:
+    """Name a running renderer app that another station owns, for the form's hint."""
+    if not station_id or not is_hassio(hass):
+        return None
+
+    from homeassistant.components.hassio import (
+        HassioNotReadyError,
+        SupervisorError,
+        get_addons_list,
+        get_supervisor_client,
+    )
+
+    try:
+        addons = get_addons_list(hass)
+    except HassioNotReadyError:
+        return None
+    host = await _async_host_address(hass, agent_host)
+    if host is None:
+        return None
+    client = get_supervisor_client(hass)
+    for addon in addons:
+        slug = str(addon.get("slug", ""))
+        if not slug.endswith(RENDERER_SLUG_SUFFIX) or addon.get("state") != "started":
+            continue
+        try:
+            info = await client.addons.addon_info(slug)
+            if not await async_is_project_renderer(client, slug, info):
+                continue
+        except SupervisorError:
+            continue
+        owner = (info.options or {}).get("touch_station")
+        if owner and owner != station_id and info.state == "started" and renderer_addresses(host, info):
+            return str(info.name or slug)
+    return None
+
+
+async def async_owned_renderer(hass: HomeAssistant, station_id: str) -> RendererAddon | None:
+    """This station's verified renderer app, running or stopped, to release its pairing."""
+    if not station_id or not is_hassio(hass):
+        return None
+
+    from homeassistant.components.hassio import get_addons_list, get_supervisor_client
+
+    addons = get_addons_list(hass)
+    client = get_supervisor_client(hass)
+    match = None
+    for addon in addons:
+        slug = str(addon.get("slug", ""))
+        if not slug.endswith(RENDERER_SLUG_SUFFIX):
+            continue
+        info = await client.addons.addon_info(slug)
+        if (info.options or {}).get("touch_station") == station_id and await async_is_project_renderer(
+            client, slug, info, raise_if_unavailable=True,
+        ):
+            if match is not None:
+                raise ValueError("renderer assignment is ambiguous")
+            match = RendererAddon(str(info.name or slug), "", {}, False, slug, station_id)
+    return match
 
 
 async def _async_assigned_renderer(

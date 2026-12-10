@@ -28,7 +28,9 @@ def test_removal_attempts_all_cleanups_and_preserves_errors(monkeypatch, failed)
     monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", removers[2])
     monkeypatch.setattr(repair_issues, "async_clear_entry_repair_issues", lambda *_: None)
     hass = SimpleNamespace(data={})
-    entry = SimpleNamespace(entry_id="one")
+    release = AsyncMock()
+    monkeypatch.setattr("custom_components.bticino_c300x.dashboard_pairing.release_owned_renderer", release)
+    entry = SimpleNamespace(entry_id="one", data={"station_id": "c300x-123456abcdef"})
 
     if errors:
         with pytest.raises(ExceptionGroup) as caught:
@@ -39,6 +41,7 @@ def test_removal_attempts_all_cleanups_and_preserves_errors(monkeypatch, failed)
         asyncio.run(integration.async_remove_entry(hass, entry))
     for remove in removers:
         remove.assert_awaited_once_with(hass, entry.entry_id)
+    release.assert_awaited_once_with(hass, "c300x-123456abcdef")
 
 
 @pytest.mark.parametrize("stage,prior_failure", [("journal", False), ("name", False), ("name", True)])

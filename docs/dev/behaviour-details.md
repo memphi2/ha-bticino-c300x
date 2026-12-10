@@ -789,6 +789,11 @@ a second capture on the same device is rejected while one runs.
 - `on_demand` needs idle media with no other camera client; close your live
   view first. A call that starts while the recording connects can make it fail
   or record ring video. `announcement_path` is rejected.
+- An announcement needs a station that runs the PCMU audio codec (firmware
+  `3.0.6` always; `1.7.x` and `2.0.2` with **Audio codec** set to **PCMU**).
+  Home Assistant sends it in the station's codec and cannot encode Speex: on
+  a station that runs Speex, the Classe 100X included, the announcement is
+  not played and the action ends with an error.
 - Unloading the integration or a replacement call cancels a capture.
 
 ## Recording: Files and Response
@@ -1035,6 +1040,16 @@ opened the door; the call itself goes on.
   the app may ask once to display over other apps.
 - **iOS:** a critical notification. **Answer** opens the dashboard with the same
   marker and calls `bticino_c300x.answer_call` for this call.
+- **Quick replies:** a sentence button clears the alert and calls
+  `bticino_c300x.reply_to_call` for this call. When the action is refused or
+  fails (station busy, call not ringing, a station that runs Speex), the
+  alert comes back with the **Reply failed message** and the same buttons, so
+  the call can still be answered. Quick replies need the PCMU audio codec:
+  firmware `3.0.6` always runs it, `1.7.x` and `2.0.2` with **Configure >
+  Video and audio > Audio codec** set to **PCMU**. Home Assistant cannot
+  encode Speex, so the Classe 100X has no quick replies. The station camera's
+  attribute `quick_reply_supported` says whether a reply can be spoken; the
+  card shows its reply buttons only then.
 
 ### Doorbell Notification
 

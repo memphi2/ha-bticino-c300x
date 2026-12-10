@@ -28,6 +28,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
 | Visitor images, ring recordings | Yes | In test |
 | Audio codec setting | `1.7.x` and `2.0.2`; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
+| [Quick replies](classe-300x/2-use.md#quick-replies) (`reply_to_call`), announcement in a ring recording (`announcement_path`) | With the PCMU audio codec: `3.0.6` always; `1.7.x` and `2.0.2` with **Audio codec** set to **PCMU** | No; the station's codec is Speex |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
 | Fine adjustment | Yes | In test |
 | Ringer volume | Yes | In test; after the display activation |
@@ -254,7 +255,7 @@ equipment (or their entities) are refused.
 | `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. For about a minute after an outdoor unit did not answer the station, a new start of that unit is refused with "The outdoor unit did not answer the station's request for its picture", and nothing is sent to the station. | `audio` |
 | `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
-| `reply_to_call` | Answers the ringing call, says `message` to the visitor at the outdoor unit with text-to-speech and hangs up ([Quick replies](classe-300x/2-use.md#quick-replies)). Returns `call_id`, `played` and `duration` (seconds of speech). The sentence is made before the call is answered: without a ringing call, without a usable text-to-speech engine or while the station is busy, the call is refused and keeps ringing. After the answer the call is always hung up, also when the sentence could not be played. One reply per station at a time, and not during a ring recording. | `message` (required, up to 200 characters), `call_id`, `tts_engine`, `language` |
+| `reply_to_call` | Answers the ringing call, says `message` to the visitor at the outdoor unit with text-to-speech and hangs up ([Quick replies](classe-300x/2-use.md#quick-replies)). Returns `call_id`, `played` and `duration` (seconds of speech). The sentence is made before the call is answered: without a ringing call, without a usable text-to-speech engine or while the station is busy, the call is refused and keeps ringing. The station must run the PCMU audio codec: Home Assistant cannot encode Speex, so a station that runs Speex is refused the same way (`reply_codec_unavailable`). After the answer the call is always hung up, also when the sentence could not be played. One reply per station at a time, and not during a ring recording. | `message` (required, up to 200 characters), `call_id`, `tts_engine`, `language` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
 | `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
@@ -323,6 +324,12 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 | --- | --- | --- |
 | `ring` (default) | A ringing Ring Call. | With `include_audio` (on by default) or `announcement_path` the call is answered first. |
 | `on_demand` | No ring; the camera must be free. | Never answers or hangs up. |
+
+`announcement_path` needs a station that runs the PCMU audio codec
+([Audio codec](classe-300x/2-use.md#audio-codec)): Home Assistant sends the
+announcement in the station's codec and cannot encode Speex. On a station
+that runs Speex the announcement is not played and the action ends with an
+error.
 
 ```yaml
 - action: bticino_c300x.capture_doorbell_call

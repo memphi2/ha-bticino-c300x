@@ -2142,14 +2142,16 @@ Page {
             width: 44
             height: 44
             radius: 22
-            color: "#73000000"
+            smooth: true
+            color: streamBackMouse.pressed ? "#b3000000" : "#8c000000"
             border.width: 1
-            border.color: "#40ffffff"
+            border.color: "#73ffffff"
             visible: streamView.backShown
 
             Image {
                 anchors.centerIn: parent
-                anchors.horizontalCenterOffset: -2
+                anchors.horizontalCenterOffset: -1
+                smooth: true
                 source: streamBackMouse.pressed ? "images/arrow-left_icon_p.svg" : "images/arrow-left_icon.svg"
             }
 

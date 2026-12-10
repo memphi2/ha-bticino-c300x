@@ -669,6 +669,18 @@ def test_leaving_touch_gives_the_renderer_back(supervisor, monkeypatch, enabled)
     assert supervisor.infos[slug]["options"] == {"touch_enabled": True}
 
 
+def test_disabling_display_patch_releases_renderer(monkeypatch):
+    release = AsyncMock()
+    monkeypatch.setattr("custom_components.bticino_c300x.dashboard_pairing.release_owned_renderer", release)
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}})
+    entry.data[CONF_STATION_ID] = IDENTITY
+    flow = _flow(entry)
+    result = _step(flow, "dashboard", {"device_ui_enabled": False})
+    assert result["type"] == "menu"
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == {"enabled": False}
+    release.assert_awaited_once_with(flow.hass, IDENTITY)
+
+
 def test_a_stopped_renderer_is_given_back_too(supervisor, monkeypatch):
     from custom_components.bticino_c300x.const import CONF_STATION_ID
 

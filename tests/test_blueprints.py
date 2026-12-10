@@ -493,6 +493,10 @@ def test_ring_capture_blueprint_calls_capture_without_analysis() -> None:
     assert action[0]["target"] == CALL_TARGET
     assert action[0]["data"]["wav_output_dir"] == "{{ capture_file_dir }}"
     assert "output_path" not in action[0]["data"]
+    # The capture action transcribes with the entity of the AI settings; the text must not deny it.
+    description = data["blueprint"]["description"]
+    assert "speech-to-text entity" in description and "No transcription" not in description
+    assert "No decision is run." in description
 
 
 def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:

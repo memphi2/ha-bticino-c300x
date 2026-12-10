@@ -1,6 +1,6 @@
-import { C300XMediaHistory } from "./c300x-media-history.js?v=d15d3c14de765f03";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=d15d3c14de765f03";
-import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=d15d3c14de765f03";
+import { C300XMediaHistory } from "./c300x-media-history.js?v=11e95efa63ca2cfb";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=11e95efa63ca2cfb";
+import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=11e95efa63ca2cfb";
 
 const boundedVolume = (value) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 const time = (value) => {
@@ -210,7 +210,9 @@ export class C300XMediaControls extends HTMLElement {
     n.status.hidden = !n.status.textContent;
     n.info.hidden = !n.mode.textContent && !n.status.textContent;
     // A saved item says what it shows itself; the still, what the card was told about it.
-    const caption = this.browsing ? h.selected.description || "" : c.still ? c.caption : "";
+    // A recording with speech shows the words, in quotation marks; otherwise what the picture shows.
+    const said = this.browsing && h.selected.transcript;
+    const caption = said ? `\u201c${said}\u201d` : this.browsing ? h.selected.description || "" : c.still ? c.caption : "";
     n.caption.textContent = n.caption.title = caption;
     n.caption.hidden = !caption;
     n.stamp.hidden = !this.isVideo;

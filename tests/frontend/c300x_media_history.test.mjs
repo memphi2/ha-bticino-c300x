@@ -390,4 +390,11 @@ test("an item keeps the description of its visit only as bounded plain text", as
   await s.history.listPromise;
   assert.equal(s.history.selected.description, "A courier with a parcel.");
   assert.equal(s.history.url, url);
+  // What was said in a recording is kept the same way, up to the 500 characters the integration stores.
+  const said = "x".repeat(500);
+  assert.deepEqual(historyItems({ items: [{ ...b, transcript: said, description: "The courier leaves." },
+    { ...a, transcript: "x".repeat(501) }, { ...c, transcript: { html: "<b>" } }] }),
+  [a, { ...b, description: "The courier leaves.", transcript: said }, c]);
+  for (const transcript of ["", null, 7, ["text"]]) assert.deepEqual(historyItems({ items: [{ ...b, transcript }] }), [b]);
+  assert.equal(mediaKey(b), mediaKey({ ...b, transcript: "Hello." }));
 });

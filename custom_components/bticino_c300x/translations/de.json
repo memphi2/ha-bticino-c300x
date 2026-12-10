@@ -1012,14 +1012,16 @@
       },
       "ai": {
         "title": "KI",
-        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und auf der Karte unter dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet.",
+        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und auf der Karte unter dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet. Auch was ein Besucher in einer Klingelaufnahme sagt, kann aufgeschrieben werden. Dafür wird der Ton der Aufnahme an die Spracherkennungs-Entität gesendet, die du hier wählst; auch das kann ein Cloud-Dienst sein. Ohne diese Entität wird kein Ton gesendet.",
         "data": {
           "ai_task_entity": "AI-Task-Entität",
-          "ai_instructions": "Anweisungen"
+          "ai_instructions": "Anweisungen",
+          "stt_entity": "Spracherkennungs-Entität"
         },
         "data_description": {
           "ai_task_entity": "Eine AI-Task-Entität von Home Assistant, die Bilder annimmt. Leer lassen, um die Beschreibung auszuschalten.",
-          "ai_instructions": "Was die Entität zum Bild gefragt wird. Leer lassen für die eingebauten Anweisungen: ein kurzer Satz in der Sprache von Home Assistant, ohne zu raten, wer eine Person ist."
+          "ai_instructions": "Was die Entität zum Bild gefragt wird. Leer lassen für die eingebauten Anweisungen: ein kurzer Satz in der Sprache von Home Assistant, ohne zu raten, wer eine Person ist.",
+          "stt_entity": "Eine Spracherkennungs-Entität (Speech-to-text) von Home Assistant. Sie schreibt den Ton von Klingelaufnahmen in der Sprache von Home Assistant auf. Leer lassen, um die Transkription auszuschalten."
         }
       },
       "device_activations": {
@@ -1088,7 +1090,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
-          "ai": "AI-Task-Entität, die das Besucherbild nach einem Klingeln beschreibt.",
+          "ai": "Entitäten, die das Besucherbild nach einem Klingeln beschreiben und Aufnahmen transkribieren.",
           "display": "Display-Patch, Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1112,7 +1114,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
-          "ai": "AI-Task-Entität, die das Besucherbild nach einem Klingeln beschreibt.",
+          "ai": "Entitäten, die das Besucherbild nach einem Klingeln beschreiben und Aufnahmen transkribieren.",
           "display": "Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1542,7 +1544,8 @@
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
       "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen.",
       "ai_task_entity_missing": "Diese AI-Task-Entität gibt es nicht.",
-      "ai_instructions_too_long": "Die Anweisungen sind zu lang (höchstens 1000 Zeichen)."
+      "ai_instructions_too_long": "Die Anweisungen sind zu lang (höchstens 1000 Zeichen).",
+      "stt_entity_missing": "Diese Spracherkennungs-Entität gibt es nicht."
     }
   },
   "entity": {

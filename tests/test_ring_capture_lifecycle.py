@@ -614,3 +614,28 @@ def test_the_ring_is_hung_up_before_the_clip_unit_is_proven(capture, hangup_fail
         api.async_hangup_doorbell_call.assert_awaited_once()
 
     asyncio.run(run())
+
+
+def test_the_transcript_is_waited_for_outside_the_capture_lock(capture, monkeypatch):
+    """A slow speech-to-text entity never keeps the next capture out."""
+
+    use_case, entry, _bus, recording, _status = capture
+    seen = []
+
+    async def with_transcript(hass, transcribed_entry, metadata):
+        seen.append((hass is use_case._hass, transcribed_entry is entry, dict(metadata),
+                     ring_capture._capture_lock(entry.entry_id).locked(),
+                     entry.runtime_data.resources.ring_capture_task))
+        return {**metadata, "transcript": "Paket für Sie.", "transcribed_at": 1.0}
+
+    monkeypatch.setattr(ring_capture, "async_with_transcript", with_transcript)
+
+    result = asyncio.run(use_case.capture())
+
+    assert result == {"capture_id": "test", "transcript": "Paket für Sie.", "transcribed_at": 1.0}
+    assert seen == [(True, True, {"capture_id": "test"}, False, None)]
+    # A failed recording has nothing to transcribe.
+    recording.side_effect = ValueError("recording failed")
+    with pytest.raises(ValueError, match="recording failed"):
+        asyncio.run(use_case.capture())
+    assert len(seen) == 1

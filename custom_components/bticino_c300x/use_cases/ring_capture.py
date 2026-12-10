@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from ..camera_media.capture_binding import RingCaptureBinding, bind_ring_capture
 from ..camera_media.capture_lifecycle import RingCaptureCallGuard
 from ..camera_media.session_lifecycle import media_owner_stopping, media_stop_scope
+from ..capture_transcript import async_with_transcript
 from ..doorstation_audio import async_ensure_doorstation_audio_level
 from ..entry_locks import entry_lock
 from ..exceptions import home_assistant_error, service_validation_error
@@ -51,7 +52,16 @@ class RingCaptureUseCase:
         self._hass = hass
         self._entry = entry
 
-    async def capture(
+    async def capture(self, **options: Any) -> dict[str, Any]:
+        """Capture a clip and, with a speech-to-text entity chosen, say what was said in it.
+
+        The options are those of ``record``. The transcription waits outside
+        the capture lock: the next capture can start meanwhile.
+        """
+
+        return await async_with_transcript(self._hass, self._entry, await self.record(**options))
+
+    async def record(
         self,
         *,
         capture_mode: str = "ring",

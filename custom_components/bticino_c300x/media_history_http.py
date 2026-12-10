@@ -90,12 +90,14 @@ class C300XMediaHistoryView(HomeAssistantView):
                 items = recheck(items)
                 if media_id is None:
                     # A visit's image and recording carry what the AI Task said it shows.
+                    # A recording also carries what was said in it.
                     described = journal.media_descriptions() if journal is not None else {}
+                    heard = journal.media_transcripts() if journal is not None else {}
                     payload: dict[str, Any] = {"items": [
-                        {key: item[key] for key in PUBLIC_FIELDS} | (
-                            {"description": text}
-                            if (text := described.get(item["identity"]["name"])) else {}
-                        ) for item in items
+                        {key: item[key] for key in PUBLIC_FIELDS} | {
+                            field: text for field, texts in (("description", described), ("transcript", heard))
+                            if (text := texts.get(item["identity"]["name"]))
+                        } for item in items
                     ]}
                     if scope is not None:
                         payload["scope"] = {scope.key: scope.value}

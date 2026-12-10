@@ -20,7 +20,6 @@ from uuid import uuid4
 
 from homeassistant.exceptions import HomeAssistantError
 
-from .audio_codec_cache import cached_audio_codec, remember_audio_codec
 from .call_sync import entry_call_registry
 from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
@@ -51,7 +50,6 @@ from .capture_artifacts import (
     reserve_capture_output,
 )
 from .const import (
-    CONF_AGENT_HOST,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
     DEFAULT_VIDEO_PORT,
@@ -59,10 +57,15 @@ from .const import (
     DOMAIN,
 )
 from .entry_config import entry_config_value
-from .error_text import compact_error_text
 from .json_io import async_write_json_file
 from .ring_talkback import (
     async_keep_talkback_alive_when_ready as _async_keep_talkback_alive_when_ready,
+)
+from .talkback_session import (
+    agent_host as _agent_host,
+)
+from .talkback_session import (
+    async_talkback_codec_is_pcmu as _async_talkback_codec_is_pcmu,
 )
 from .value_parsing import optional_mapping
 
@@ -329,61 +332,6 @@ def _output_signature(path: Path) -> tuple[int, int, int] | None:
 def _unlink_quietly(path: Path) -> None:
     with contextlib.suppress(OSError):
         path.unlink()
-
-
-def _normalized_audio_codec(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    codec = value.strip().lower()
-    if codec in {"pcmu", "speex"}:
-        return codec
-    if codec.startswith("pcmu/"):
-        return "pcmu"
-    if codec.startswith("speex/"):
-        return "speex"
-    return None
-
-
-def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
-    bridge = optional_mapping(status.get("bridge"))
-    for value in (
-        bridge.get("device_audio_codec"),
-        status.get("device_audio_codec"),
-        bridge.get("running_audio_codec"),
-        status.get("running_audio_codec"),
-        bridge.get("talkback_codec"),
-        status.get("talkback_codec"),
-    ):
-        codec = _normalized_audio_codec(value)
-        if codec is not None:
-            return codec
-    return None
-
-
-async def _async_talkback_codec_is_pcmu(
-    entry: Any,
-    status: Mapping[str, Any],
-) -> bool:
-    codec = _status_talkback_codec(status) or cached_audio_codec(entry)
-    if codec is None:
-        api = getattr(getattr(entry, "runtime_data", None), "api", None)
-        status_fn = getattr(api, "async_audio_codec_status", None)
-        if not callable(status_fn):
-            raise HomeAssistantError("C300X talkback codec is unknown")
-        try:
-            refreshed = await status_fn()
-        except Exception as err:  # noqa: BLE001
-            raise HomeAssistantError(
-                f"C300X talkback codec is unknown: {compact_error_text(err)}"
-            ) from err
-        if isinstance(refreshed, Mapping):
-            codec = _normalized_audio_codec(
-                refreshed.get("running_state")
-            )
-    if codec is None:
-        raise HomeAssistantError("C300X talkback codec is unknown")
-    remember_audio_codec(entry, codec)
-    return codec == "pcmu"
 
 
 def _capture_metadata_path(work_dir: Path) -> Path:
@@ -775,13 +723,6 @@ def _rtsp_url_from_status(
         entry, status, include_audio=include_audio, capture_mode=capture_mode
     )
     return f"rtsp://{host}:{port}{path}"
-
-
-def _agent_host(entry: Any) -> str:
-    host = str(entry_config_value(entry, CONF_AGENT_HOST, "") or "").strip()
-    if not host:
-        raise HomeAssistantError("C300X agent host is not configured")
-    return host
 
 
 def _agent_host_for_socket(host: str) -> str:

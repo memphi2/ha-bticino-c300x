@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=11e95efa63ca2cfb";
+} from "./c300x-translations.js?v=af9fb5ca9e36afc7";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,10 +10,10 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=11e95efa63ca2cfb";
+} from "./c300x-entity-resolver.js?v=af9fb5ca9e36afc7";
 
-import { stationUnits } from "./c300x-unit-route.js?v=11e95efa63ca2cfb";
-import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=11e95efa63ca2cfb";
+import { stationUnits } from "./c300x-unit-route.js?v=af9fb5ca9e36afc7";
+import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=af9fb5ca9e36afc7";
 
 const types = ["station","outdoor_unit","audio_unit","camera","intercom","actuator"];
 
@@ -153,6 +153,7 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         selector: { boolean: {} },
       },
       { name: "show_picture_controls", selector: { boolean: {} } },
+      { name: "quick_replies", selector: { text: { multiple: true } } },
       ...["door_unlock", "stair_light"].flatMap(key => {
         const options = this._actionOptions(key);
         return options.length || this._config[`${key}_entity`]
@@ -243,6 +244,9 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         delete nextConfig[key];
       }
     }
+    const replies = (Array.isArray(nextConfig.quick_replies) ? nextConfig.quick_replies : [])
+      .filter(text => typeof text === "string" && text.trim());
+    if (replies.length) nextConfig.quick_replies = replies; else delete nextConfig.quick_replies;
     if (nextConfig.mode === "doorbell_call") {
       delete nextConfig.ringback_tone;
       delete nextConfig.ringback_volume;

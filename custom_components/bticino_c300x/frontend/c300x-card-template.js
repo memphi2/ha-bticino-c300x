@@ -352,7 +352,44 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           text-overflow: ellipsis;
           white-space: nowrap;
         }
+        .quick-replies {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 8px 16px 0;
+        }
+        .quick-replies[hidden] {
+          display: none;
+        }
+        .quick-reply {
+          max-width: 100%;
+          min-height: 32px;
+          padding: 4px 12px;
+          border: 1px solid var(--divider-color, rgba(127, 127, 127, .4));
+          border-radius: 16px;
+          background: none;
+          color: var(--primary-text-color);
+          font: inherit;
+          font-size: 14px;
+          line-height: 20px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+        .quick-reply:focus-visible {
+          outline: 2px solid var(--primary-color);
+          outline-offset: 2px;
+        }
+        .quick-reply:disabled {
+          opacity: .5;
+          cursor: default;
+        }
         @container (max-width: 420px) {
+          .quick-replies {
+            padding-inline: 12px;
+            gap: 6px;
+          }
           .body {
             padding-inline: 12px;
             gap: 6px;
@@ -417,6 +454,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           <c300x-media-controls></c300x-media-controls>
           <c300x-picture-controls hidden></c300x-picture-controls>
         </div>
+        <div class="quick-replies" hidden></div>
         <div class="body">
           <div class="row-actions">
             <button class="device-action details-action" type="button" disabled hidden>

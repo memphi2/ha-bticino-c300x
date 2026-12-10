@@ -1196,6 +1196,22 @@
           "touch_url": "Für verschlüsselte Touch-Eingaben aktiviere die Touch-Eingabe in der Renderer-App und übernimm alle erkannten Adressen unverändert, auch die HTTPS-Touch-Adresse. Zum reinen Anzeigen leer lassen."
         }
       },
+      "ha_dashboard_page_foreign": {
+        "title": "Seite 0: HA-Dashboard",
+        "description": "Die Renderer-App **{addon}** ist mit einem anderen Monitor gekoppelt, deshalb sind ihre Adressen nicht eingetragen. Schalte Seite 0 an diesem Monitor aus, um die App freizugeben, oder trage die Stream- und die Standbild-Adresse von Hand ein (nur Anzeige).",
+        "data": {
+          "enabled": "HA-Dashboard-Seite zeigen",
+          "stream_url": "Stream-Adresse",
+          "still_url": "Standbild-Adresse",
+          "touch_url": "Touch-Adresse"
+        },
+        "data_description": {
+          "enabled": "Standardmäßig aus. Eingeschaltet ist sie die einzige Seite des Displays; die anderen Seiten behalten ihre Einstellungen.",
+          "stream_url": "Der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
+          "still_url": "Das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
+          "touch_url": "Für verschlüsselte Touch-Eingaben aktiviere die Touch-Eingabe in der Renderer-App und übernimm alle erkannten Adressen unverändert, auch die HTTPS-Touch-Adresse. Zum reinen Anzeigen leer lassen."
+        }
+      },
       "dashboard_alarm": {
         "title": "Alarm (Alarmo)",
         "description": "Alarmo steuert die Alarm-Befehle und die Alarm-Seite des Displays, die sich über den Button Alarm auf der Startseite des {model} öffnet. Wähle die Alarmo-Alarmzentrale und, wenn du magst, daneben eine Schnellaktion auf der Alarm-Seite.",

@@ -35,7 +35,7 @@ from .ha_dashboard_page import (
     normalize_ha_dashboard_page,
     valid_address,
 )
-from .ha_dashboard_renderer import async_renderer_addon
+from .ha_dashboard_renderer import async_foreign_renderer_name, async_renderer_addon
 from .live_cameras import (
     LIVE_CAMERAS_MAX,
     entry_live_camera_supported,
@@ -48,6 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 
 HA_DASHBOARD_STEP = "ha_dashboard_page"
 HA_DASHBOARD_RENDERER_STEP = "ha_dashboard_page_renderer"
+HA_DASHBOARD_FOREIGN_STEP = "ha_dashboard_page_foreign"
 
 
 def ha_dashboard_schema(values: dict[str, Any]) -> vol.Schema:
@@ -135,6 +136,10 @@ class HaDashboardPageSteps:
                 self._ha_dashboard_form = (
                     HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
                 )
+            elif renderer is None and not assigned_only:
+                other = await async_foreign_renderer_name(self.hass, host, identity)
+                if other:
+                    self._ha_dashboard_form = (HA_DASHBOARD_FOREIGN_STEP, {"addon": other})
         else:
             values, errors = ha_dashboard_input(self._dashboard_options, user_input)
             if not errors:
@@ -190,6 +195,8 @@ class HaDashboardPageSteps:
                     result = cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
                     if result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page:
                         clear_touch_repair(self.hass, self._config_entry)
+                        if assigned_only and not page.get(TOUCH_URL_KEY):
+                            await self._release_renderer(host, identity)
                     return result
         step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
@@ -199,5 +206,16 @@ class HaDashboardPageSteps:
             description_placeholders=placeholders,
         ))
 
-    # The prefilled form has its own translated description.
+    async def _release_renderer(self: Any, host: str, identity: str) -> None:
+        """Free the renderer app once the page no longer uses touch; failing leaves it paired."""
+        try:
+            renderer = await async_renderer_addon(self.hass, host, station_id=identity, assigned_only=True)
+            if renderer is not None:
+                await pairing.release_touch(self.hass, pairing.Target(host, identity, renderer))
+        except Exception as err:
+            # Supervisor errors can include the entire submitted config.
+            _LOGGER.debug("Could not release the renderer: %s", type(err).__name__)
+
+    # The prefilled forms have their own translated description.
+    async_step_ha_dashboard_page_foreign = async_step_ha_dashboard_page
     async_step_ha_dashboard_page_renderer = async_step_ha_dashboard_page

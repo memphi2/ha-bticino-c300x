@@ -173,6 +173,42 @@ async def async_renderer_addon(
     return best
 
 
+async def async_foreign_renderer_name(hass: HomeAssistant, agent_host: str, station_id: str) -> str | None:
+    """Name a running renderer app that another station owns, for the form's hint."""
+    if not station_id or not is_hassio(hass):
+        return None
+
+    from homeassistant.components.hassio import (
+        HassioNotReadyError,
+        SupervisorError,
+        get_addons_list,
+        get_supervisor_client,
+    )
+
+    try:
+        addons = get_addons_list(hass)
+    except HassioNotReadyError:
+        return None
+    host = await _async_host_address(hass, agent_host)
+    if host is None:
+        return None
+    client = get_supervisor_client(hass)
+    for addon in addons:
+        slug = str(addon.get("slug", ""))
+        if not slug.endswith(RENDERER_SLUG_SUFFIX) or addon.get("state") != "started":
+            continue
+        try:
+            info = await client.addons.addon_info(slug)
+            if not await async_is_project_renderer(client, slug, info):
+                continue
+        except SupervisorError:
+            continue
+        owner = (info.options or {}).get("touch_station")
+        if owner and owner != station_id and info.state == "started" and renderer_addresses(host, info):
+            return str(info.name or slug)
+    return None
+
+
 async def _async_assigned_renderer(
     client: Any, addons: list[dict[str, Any]], host: str, station_id: str,
 ) -> RendererAddon | None:

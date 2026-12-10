@@ -1196,6 +1196,22 @@
           "touch_url": "Pour utiliser le tactile chiffré, activez la saisie tactile dans l’application de rendu et enregistrez sans modifier les adresses détectées, y compris l’adresse HTTPS du tactile. Laissez ce champ vide pour un simple affichage."
         }
       },
+      "ha_dashboard_page_foreign": {
+        "title": "Page 0 : tableau de bord HA",
+        "description": "L’application de rendu **{addon}** est associée à un autre moniteur, ses adresses ne sont donc pas renseignées. Désactivez la page 0 sur ce moniteur pour libérer l’application, ou saisissez à la main les adresses du flux et de l’image fixe (affichage seul).",
+        "data": {
+          "enabled": "Afficher la page de tableau de bord HA",
+          "stream_url": "Adresse du flux",
+          "still_url": "Adresse de l'image fixe",
+          "touch_url": "Adresse tactile"
+        },
+        "data_description": {
+          "enabled": "Désactivée par défaut. Activée, c'est la seule page de l'écran ; les autres pages gardent leurs réglages.",
+          "stream_url": "Le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
+          "still_url": "L'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
+          "touch_url": "Pour utiliser le tactile chiffré, activez la saisie tactile dans l’application de rendu et enregistrez sans modifier les adresses détectées, y compris l’adresse HTTPS du tactile. Laissez ce champ vide pour un simple affichage."
+        }
+      },
       "dashboard_alarm": {
         "title": "Alarme (Alarmo)",
         "description": "Alarmo pilote les commandes d'alarme et la page Alarme de l'écran, qui s'ouvre depuis le bouton Alarme de la page d'accueil du {model}. Choisissez la centrale d'alarme Alarmo et, si vous le souhaitez, une action rapide à côté sur la page Alarme.",

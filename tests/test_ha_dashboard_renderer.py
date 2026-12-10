@@ -614,3 +614,46 @@ def test_changed_renderer_never_saves_unconfirmed_touch(supervisor, change):
     result = _step(flow, "ha_dashboard_page_renderer", values)
     assert result["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
     assert CONF_HA_DASHBOARD_PAGE not in entry.options
+
+
+IDENTITY = "c300x-001122334455"
+
+
+def test_a_renderer_owned_by_another_monitor_is_named_instead_of_an_empty_form(supervisor):
+    from custom_components.bticino_c300x.const import CONF_STATION_ID
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True, "touch_station": "c300x-abcdef123456"}}
+    entry = _entry()
+    entry.data[CONF_STATION_ID] = IDENTITY
+    _flow_unused, form = _open(entry)
+    assert form["step_id"] == "ha_dashboard_page_foreign"
+    assert form["description_placeholders"] == {"addon": "C300X Dashboard Renderer"}
+    assert _shown(form) == {"enabled": False, "stream_url": None, "still_url": None, "touch_url": None}
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_leaving_touch_gives_the_renderer_back(supervisor, monkeypatch, enabled):
+    from custom_components.bticino_c300x.const import CONF_STATION_ID
+
+    slug = "f2ff750e_c300x_dashboard"
+    paired = {"touch_enabled": True, "touch_station": IDENTITY, "touch_psk": "x" * 64}
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": dict(paired), "schema": [{"name": "touch_psk"}]}
+    module = sys.modules["homeassistant.components.hassio"]
+    addons = module.get_supervisor_client(None).addons
+    addons.set_addon_options = AsyncMock(side_effect=lambda _slug, payload: supervisor.infos[slug].update(options=payload.config))
+    addons.restart_addon = AsyncMock()
+    monkeypatch.setattr(module, "get_supervisor_client", lambda _: SimpleNamespace(addons=addons, store=supervisor))
+    monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}})
+    entry.data[CONF_STATION_ID] = IDENTITY
+    flow = _flow(entry)
+    _step(flow, "dashboard_page_list")
+    form = _step(flow, "ha_dashboard_page")
+    assert form["step_id"] == "ha_dashboard_page_renderer"
+    result = _step(flow, "ha_dashboard_page_renderer", {**VIEW_ONLY, "enabled": enabled})
+    assert result["step_id"] == "dashboard_page_list"
+    addons.restart_addon.assert_awaited_once_with(slug)
+    assert supervisor.infos[slug]["options"] == {"touch_enabled": True}

@@ -1196,6 +1196,22 @@
           "touch_url": "Para usar el control táctil cifrado, activa la entrada táctil en la aplicación del renderizador y guarda sin cambiar las direcciones detectadas, incluida la dirección HTTPS del control táctil. Deja el campo vacío para solo ver el panel."
         }
       },
+      "ha_dashboard_page_foreign": {
+        "title": "Página 0: panel de HA",
+        "description": "La aplicación del renderizador **{addon}** está emparejada con otro monitor, por eso sus direcciones no se han rellenado. Desactiva la página 0 en ese monitor para liberar la aplicación, o introduce a mano las direcciones de la transmisión y de la imagen fija (solo visualización).",
+        "data": {
+          "enabled": "Mostrar la página de panel de HA",
+          "stream_url": "Dirección de la transmisión",
+          "still_url": "Dirección de la imagen fija",
+          "touch_url": "Dirección táctil"
+        },
+        "data_description": {
+          "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
+          "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
+          "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
+          "touch_url": "Para usar el control táctil cifrado, activa la entrada táctil en la aplicación del renderizador y guarda sin cambiar las direcciones detectadas, incluida la dirección HTTPS del control táctil. Deja el campo vacío para solo ver el panel."
+        }
+      },
       "dashboard_alarm": {
         "title": "Alarma (Alarmo)",
         "description": "Alarmo gestiona los comandos de alarma y la página Alarma de la pantalla, que se abre con el botón Alarma de la página de inicio del {model}. Elige el panel de alarma de Alarmo y, si quieres, una acción rápida junto a él en la página Alarma.",

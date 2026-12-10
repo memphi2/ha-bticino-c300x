@@ -89,17 +89,6 @@ ring blueprints need their **Doorbell** input selected again.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).
 
-### In Your Dashboards
-
-<p align="center">
-  <img src="docs/images/readme/ha-dashboard-tiles-en.webp" alt="Home Assistant dashboard with Classe 300X tiles: device temperature and CPU, stair light, forwarding, video messages, ringer volume and mute, door unlock, text memos and answering machine" width="640">
-</p>
-
-**Illustrative view:** the station's entities on a Home Assistant dashboard
-in dark mode, drawn at 800×480, the size of the station's display, as seen on
-a test station. Use them like any other entity: show the ringer volume,
-switch forwarding, press the stair light or build automations on them.
-
 ### On the Station Display
 
 <p align="center">
@@ -114,6 +103,14 @@ All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 On the Classe 300X, [Page 0](docs/classe-300x/3-display.md#home-assistant-dashboard-page-0)
 can show a live Home Assistant dashboard instead of the built-in tile pages.
 It uses the separate [C300X Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard).
+
+<p align="center">
+  <img src="docs/images/readme/ha-dashboard-tiles-en.webp" alt="The alternative display, Page 0: a Home Assistant dashboard in dark mode at 800×480 with tiles for device temperature and CPU, stair light, forwarding, video messages, ringer volume and mute, door unlock, text memos and answering machine" width="640">
+</p>
+
+**Illustrative view:** the alternative display. Page 0 shows a dashboard you
+choose at 800×480, the size of the Classe 300X display; here a small test
+dashboard in dark mode. Turn Page 0 off to return to the built-in pages.
 
 [![Add the C300X Dashboard Renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
 

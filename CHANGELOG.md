@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.4.1 - 2026-12-10
+
+Changes:
+
+- **Back button on the dashboard page:** a short press on the round back
+  button over the Home Assistant dashboard goes back one page in the
+  dashboard, for example from the Energy panel to the view you came from.
+  On the first page it leaves the dashboard page as before; holding the
+  button leaves it at once. Going back needs the C300X Dashboard Renderer
+  0.1.5 or later. The button is now a clean circle over the dashboard.
+- **Moving the renderer to another monitor:** turning Page 0 off, or
+  clearing its touch address, frees the renderer app for another monitor.
+  If the app is still paired with a different monitor, the Page 0 form now
+  names it instead of showing empty addresses.
+
 ## v3.4.0 - 2026-12-09
 
 New:

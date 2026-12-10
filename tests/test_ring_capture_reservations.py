@@ -26,22 +26,12 @@ def analysis(root, capture_id):
                 "capture_id": capture_id,
                 "created_at": datetime.now(UTC).isoformat(),
                 "raw_wav_path": str(wav),
-            }
-        )
-    )
-    result = base / f"{capture_id}.json"
-    result.write_text(
-        json.dumps(
-            {
-                "capture_id": capture_id,
-                "capture_path": str(capture),
-                "wav_path": str(wav),
                 "transcript": "open",
             }
         )
     )
     return {
-        "result_path": str(result),
+        "capture_path": str(capture),
         "decision_path": str(base / f"{capture_id}.decision.json"),
         "expected_phrase": "open",
     }

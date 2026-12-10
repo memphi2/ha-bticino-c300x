@@ -2471,7 +2471,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title} : Événement de sonnette et ouverture de porte sur le poste extérieur par défaut",
-      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez chaque automatisation créée depuis un blueprint de sonnette (Doorbell notification, Ring Call Android ou iOS phone alert, Ring capture, Ring capture and Wyoming transcription) et sélectionnez sa nouvelle entrée Doorbell. Sinon, elle ne s’exécute pas.\n2. Vérifiez vos autres automatisations. Le guide de migration 3.1 explique comment remplacer les anciens filtres et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
+      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez chaque automatisation créée depuis un blueprint de sonnette (Doorbell notification, Ring Call Android ou iOS phone alert, Ring capture) et sélectionnez sa nouvelle entrée Doorbell. Sinon, elle ne s’exécute pas.\n2. Vérifiez vos autres automatisations. Le guide de migration 3.1 explique comment remplacer les anciens filtres et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
     }
   },
   "selector": {
@@ -2810,7 +2810,7 @@
     },
     "capture_doorbell_call": {
       "name": "Enregistrer la vidéo de la sonnette",
-      "description": "Enregistre une courte vidéo dans Home Assistant depuis un appel entrant ou à la demande lorsque les médias sont libres.",
+      "description": "Enregistre une courte vidéo dans Home Assistant depuis un appel entrant ou à la demande lorsque les médias sont libres. Avec une entité de reconnaissance vocale choisie dans les paramètres IA, la réponse d'un enregistrement de sonnerie avec son contient aussi ce qui a été dit (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Mode d’enregistrement",
@@ -2846,59 +2846,21 @@
         }
       }
     },
-    "run_ring_wyoming_analysis": {
-      "name": "Transcrire l'audio de sonnette avec Wyoming Whisper",
-      "description": "Transcrit un fichier WAV brut existant d'un appel de sonnette avec un service Wyoming Whisper local et écrit un résultat JSON. Par défaut, /config/c300x/latest.capture.json et son latest.raw.wav ; sans métadonnées de capture, le *.raw.wav le plus récent directement sous /config/c300x/.",
+    "evaluate_ring_analysis": {
+      "name": "Évaluer l'analyse de sonnette",
+      "description": "Compare ce qu'un visiteur a dit dans un enregistrement de sonnerie avec une phrase exacte et, si demandé, ouvre la porte uniquement en cas de correspondance. Le texte provient de la transcription intégrée de l'enregistrement (entité de reconnaissance vocale dans les paramètres IA) ; cette action n'envoie aucun son.",
       "fields": {
-        "wyoming_host": {
-          "name": "Hôte Wyoming",
-          "description": "Nom d'hôte ou adresse IP du service Wyoming Whisper, par exemple core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Port Wyoming",
-          "description": "Port TCP de Wyoming Whisper."
+        "expected_phrase": {
+          "name": "Phrase attendue",
+          "description": "Phrase exacte à laquelle la transcription de l'enregistrement doit correspondre, sans tenir compte des majuscules et minuscules."
         },
         "capture_path": {
           "name": "Chemin des métadonnées de capture",
-          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/latest.capture.json s'il existe."
-        },
-        "wav_path": {
-          "name": "Chemin du WAV",
-          "description": "Chemin facultatif d'un fichier WAV mono sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, le WAV brut des métadonnées de capture, normalement /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Chemin du résultat",
-          "description": "Chemin JSON facultatif sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Vide sélectionne analysis/result.json à côté des métadonnées de capture, ou /config/c300x/analysis/result.json pour un fichier WAV seul. Ne partagez pas de chemins personnalisés entre plusieurs appareils."
-        },
-        "language": {
-          "name": "Langue",
-          "description": "Indication de langue facultative pour Whisper, par exemple de ou en."
-        },
-        "expected_phrase": {
-          "name": "Phrase attendue",
-          "description": "Phrase facultative comparée exactement à la transcription."
-        }
-      }
-    },
-    "evaluate_ring_analysis": {
-      "name": "Évaluer l'analyse de sonnette",
-      "description": "Évalue le résultat JSON d'une transcription locale de sonnette et, si demandé, ouvre la porte uniquement lorsque la phrase correspond exactement. Ce service n'exécute pas d'IA lui-même.",
-      "fields": {
-        "result_path": {
-          "name": "Chemin du résultat",
-          "description": "Chemin du résultat JSON sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/analysis/result.json."
+          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/, tel que capture_doorbell_call le renvoie dans metadata_path. Par défaut, /config/c300x/latest.capture.json, l'enregistrement le plus récent."
         },
         "decision_path": {
           "name": "Chemin de la décision",
           "description": "Chemin JSON de la décision sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/analysis/decision.json."
-        },
-        "capture_path": {
-          "name": "Chemin des métadonnées de capture",
-          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, le capture_path enregistré dans le JSON du résultat."
-        },
-        "expected_phrase": {
-          "name": "Phrase attendue",
-          "description": "Phrase prononcée exacte à faire correspondre lorsque le JSON du résultat ne fournit pas phrase_match."
         },
         "unlock_on_match": {
           "name": "Ouvrir en cas de correspondance",

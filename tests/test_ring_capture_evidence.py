@@ -121,6 +121,14 @@ def test_a_ring_recording_keeps_its_unit_only_while_the_display_shows_it(tmp_pat
     asyncio.run(run())
 
 
+def _heard(metadata: dict[str, Any]) -> str:
+    """Keep what the visitor said with the recording, as its transcription does; return the metadata path."""
+
+    path = Path(metadata["metadata_path"])
+    path.write_text(json.dumps({**json.loads(path.read_text()), "transcript": "Open the door"}))
+    return str(path)
+
+
 @pytest.mark.parametrize("frame", [None, "own_unit", "camera"])
 def test_the_ring_analysis_opens_only_the_door_of_a_proven_recording(tmp_path, monkeypatch, frame):
     """A single-unit ring as captured still opens its door; a display switch refuses, with its reason."""
@@ -128,15 +136,10 @@ def test_the_ring_analysis_opens_only_the_door_of_a_proven_recording(tmp_path, m
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", frame)
-        result = Path(hass.config.path("c300x", "analysis", "result.json"))
-        await asyncio.to_thread(result.parent.mkdir, parents=True, exist_ok=True)
-        await asyncio.to_thread(result.write_text, json.dumps({
-            "capture_id": metadata["capture_id"], "capture_path": metadata["metadata_path"],
-            "wav_path": metadata["raw_wav_path"], "transcript": "open the door", "phrase_match": True,
-        }))
         unlock = entry.runtime_data.api.async_unlock_recorded_ring
         evaluate = RingAnalysisUseCase(hass).evaluate(
-            result_path=str(result), decision_path=str(result.with_name("decision.json")),
+            capture_path=await asyncio.to_thread(_heard, metadata),
+            decision_path=hass.config.path("c300x", "analysis", "decision.json"),
             expected_phrase="open the door", unlock_on_match=True, unlock_entry=entry,
         )
         if frame == "camera":
@@ -168,15 +171,10 @@ def test_a_recording_without_its_rings_record_names_no_unit(tmp_path, monkeypatc
 async def _refusal(hass: Any, entry: Any, metadata: dict[str, Any]) -> str | None:
     """The ring analysis' translated refusal of a recording that matched its phrase, None when it opened."""
 
-    result = Path(hass.config.path("c300x", "analysis", "result.json"))
-    await asyncio.to_thread(result.parent.mkdir, parents=True, exist_ok=True)
-    await asyncio.to_thread(result.write_text, json.dumps({
-        "capture_id": metadata["capture_id"], "capture_path": metadata["metadata_path"],
-        "wav_path": metadata["raw_wav_path"], "transcript": "open the door", "phrase_match": True,
-    }))
     try:
         await RingAnalysisUseCase(hass).evaluate(
-            result_path=str(result), decision_path=str(result.with_name("decision.json")),
+            capture_path=await asyncio.to_thread(_heard, metadata),
+            decision_path=hass.config.path("c300x", "analysis", "decision.json"),
             expected_phrase="open the door", unlock_on_match=True, unlock_entry=entry,
         )
     except ServiceValidationError as refused:

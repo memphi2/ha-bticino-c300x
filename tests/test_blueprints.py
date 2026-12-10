@@ -76,7 +76,6 @@ def test_blueprints_are_valid_automation_blueprints() -> None:
         "doorbell_call_android.yaml",
         "doorbell_call_ios.yaml",
         "ring_capture.yaml",
-        "ring_capture_wyoming.yaml",
         "strict_phrase_decision.yaml",
     }
 
@@ -141,7 +140,6 @@ DOORBELL_BLUEPRINTS = (
     "doorbell_call_android.yaml",
     "doorbell_call_ios.yaml",
     "ring_capture.yaml",
-    "ring_capture_wyoming.yaml",
 )
 
 
@@ -184,7 +182,7 @@ def test_doorbell_blueprints_trigger_on_a_doorbell_event_entity() -> None:
 
 def test_doorbell_blueprints_find_the_station_sensors_through_the_unit() -> None:
     for filename in ("doorbell_call_android.yaml", "doorbell_call_ios.yaml",
-                     "ring_capture.yaml", "ring_capture_wyoming.yaml"):
+                     "ring_capture.yaml"):
         variables = _blueprint(filename)["variables"]
         assert variables["doorbell_device"] == "{{ device_id(doorbell_event) }}"
         assert variables["c300x_device"] == "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
@@ -486,28 +484,6 @@ def test_ring_capture_blueprint_calls_capture_without_analysis() -> None:
     assert "output_path" not in action[0]["data"]
 
 
-def test_wyoming_blueprint_captures_then_transcribes_latest_files() -> None:
-    data = _blueprint("ring_capture_wyoming.yaml")
-    inputs = data["blueprint"]["input"]
-    services = [action["service"] for action in data["action"]]
-    capture_data = data["action"][0]["data"]
-    analysis_data = data["action"][1]["data"]
-
-    assert "media_readiness_entity" not in inputs
-    assert "media_user_ok" in data["variables"]["media_readiness_entity"]
-    assert data["action"][0]["target"] == CALL_TARGET
-    assert services == [
-        "bticino_c300x.capture_doorbell_call",
-        "bticino_c300x.run_ring_wyoming_analysis",
-    ]
-    assert "include_audio" not in data["blueprint"]["input"]
-    assert capture_data["include_audio"] is True
-    assert data["action"][0]["response_variable"] == "capture"
-    assert analysis_data["capture_path"] == "{{ capture.metadata_path }}"
-    assert analysis_data["wav_path"] == "{{ capture.raw_wav_path }}"
-    assert analysis_data["result_path"] == "{{ result_path }}"
-
-
 def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
     data = _blueprint("strict_phrase_decision.yaml")
     trigger = data["trigger"][0]
@@ -515,8 +491,14 @@ def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
 
     assert trigger == {"platform": "state", "entity_id": "decision_trigger"}
     assert action["service"] == "bticino_c300x.evaluate_ring_analysis"
-    assert action["data"]["result_path"] == "result_path"
-    assert action["data"]["capture_path"] == "capture_path"
+    # The phrase is compared with the transcript the capture kept; no result file of another tool.
+    assert action["data"] == {
+        "expected_phrase": "expected_phrase", "capture_path": "capture_path",
+        "decision_path": "decision_path", "unlock_on_match": "unlock_on_match",
+    }
+    assert "result_path" not in data["blueprint"]["input"]
+    assert data["blueprint"]["input"]["capture_path"]["default"] == "/config/c300x/latest.capture.json"
+    assert "speech-to-text entity" in data["blueprint"]["description"]
     assert action["data"]["unlock_on_match"] == "unlock_on_match"
     # The station opens the door of the unit that called; a unit opens its own.
     assert action["target"] == {"device_id": "door"}
@@ -917,7 +899,6 @@ def test_call_blueprints_say_the_floor_bell_cannot_be_used() -> None:
         "doorbell_call_android.yaml": "nothing to answer",
         "doorbell_call_ios.yaml": "nothing to answer",
         "ring_capture.yaml": "nothing to record",
-        "ring_capture_wyoming.yaml": "nothing to record",
     }
     for directory in (BLUEPRINT_DIR, PACKAGED_BLUEPRINT_DIR):
         for path in directory.glob("*.yaml"):

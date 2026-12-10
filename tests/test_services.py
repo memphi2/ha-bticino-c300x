@@ -33,7 +33,6 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     SERVICE_PLAY_LATEST_VIDEO_MESSAGE,
     SERVICE_PLAY_LATEST_VOICE_MEMO,
     SERVICE_RUN_ACTION,
-    SERVICE_RUN_RING_WYOMING_ANALYSIS,
     SERVICE_START_HOME_CALL,
     SERVICE_STOP_HOME_CALL,
     SERVICE_WRITE_TEXT_MEMO,
@@ -381,17 +380,7 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
                 "wav_output_dir": "/config/c300x",
                 "announcement_path": "/config/www/c300x/announce.wav",
             },
-            SERVICE_RUN_RING_WYOMING_ANALYSIS: {
-                "wyoming_host": "core-whisper",
-                "wyoming_port": "10300",
-                "capture_path": "/config/c300x/latest.capture.json",
-                "wav_path": "/config/c300x/latest.raw.wav",
-                "result_path": "/config/c300x/analysis/result.json",
-                "language": "de",
-                "expected_phrase": "open",
-            },
             SERVICE_EVALUATE_RING_ANALYSIS: {
-                "result_path": "/config/c300x/analysis/result.json",
                 "decision_path": "/config/c300x/analysis/decision.json",
                 "capture_path": "/config/c300x/latest.capture.json",
                 "expected_phrase": "open",
@@ -792,9 +781,6 @@ def test_latest_media_services_call_media_player() -> None:
 def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
     calls: list[tuple[str, dict[str, Any]]] = []
 
-    async def _wyoming(_hass: Any, **kwargs: Any) -> None:
-        calls.append(("wyoming", kwargs))
-
     async def _evaluate(_hass: Any, **kwargs: Any) -> Any:
         calls.append(("evaluate", kwargs))
         return types.SimpleNamespace(
@@ -806,7 +792,6 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         calls.append(("unlock", {"args": args, **kwargs}))
         return {"ok": True}
 
-    monkeypatch.setattr(ring_analysis_use_cases, "async_run_wyoming_ring_analysis", _wyoming)
     monkeypatch.setattr(ring_analysis_use_cases, "async_mark_ring_capture_used", AsyncMock(return_value=True))
     monkeypatch.setattr(ring_analysis_use_cases, "async_evaluate_ring_analysis", _evaluate)
 
@@ -815,23 +800,9 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         hass = _FakeHass([entry])
 
         await async_setup_services(hass)  # type: ignore[arg-type]
-        await hass.services.handlers[(DOMAIN, SERVICE_RUN_RING_WYOMING_ANALYSIS)](
-            types.SimpleNamespace(
-                data={
-                    "wyoming_host": "localhost",
-                    "wyoming_port": 10300,
-                    "capture_path": "/config/c300x/latest.capture.json",
-                    "wav_path": "/config/c300x/latest.raw.wav",
-                    "result_path": "/config/c300x/result.json",
-                    "language": "de",
-                    "expected_phrase": "open",
-                }
-            )
-        )
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
                     "decision_path": "/config/c300x/decision.json",
                     "capture_path": "/config/c300x/latest.capture.json",
                     "expected_phrase": "open",
@@ -843,29 +814,15 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
     asyncio.run(_run())
 
     assert calls[0] == (
-        "wyoming",
-        {
-            "wyoming_host": "localhost",
-            "wyoming_port": 10300,
-            "capture_path": "/config/c300x/latest.capture.json",
-            "wav_path": "/config/c300x/latest.raw.wav",
-            "result_path": "/config/c300x/result.json",
-            "language": "de",
-            "expected_phrase": "open",
-        },
-    )
-    assert calls[1] == (
         "evaluate",
         {
-            "result_path": "/config/c300x/result.json",
             "decision_path": "/config/c300x/decision.json",
             "capture_path": "/config/c300x/latest.capture.json",
             "expected_phrase": "open",
-            "require_capture": True,
         },
     )
-    assert calls[2][0] == "unlock"
-    assert calls[2][1]["args"] == ("21", "00000001-1", 1)
+    assert calls[1][0] == "unlock"
+    assert calls[1][1]["args"] == ("21", "00000001-1", 1)
 
 
 def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> None:  # noqa: ANN001
@@ -889,7 +846,6 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
                     "decision_path": "/config/c300x/decision.json",
                     "capture_path": "/config/c300x/latest.capture.json",
                     "expected_phrase": "open",
@@ -904,11 +860,9 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
                 "decision_path": "/config/c300x/decision.json",
                 "capture_path": "/config/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -939,7 +893,6 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
                     "decision_path": "/config/c300x/decision.json",
                     "capture_path": "/config/c300x/latest.capture.json",
                     "expected_phrase": "open",
@@ -954,11 +907,9 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
                 "decision_path": "/config/c300x/decision.json",
                 "capture_path": "/config/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -986,7 +937,7 @@ def test_unbound_ring_capture_cannot_reserve_or_unlock(monkeypatch, invalid):
     monkeypatch.setattr(device_action_use_cases, "async_unlock_door", legacy)
     with pytest.raises(HomeAssistantError):
         asyncio.run(ring_analysis_use_cases.RingAnalysisUseCase(_FakeHass([entry])).evaluate(
-            unlock_on_match=True, unlock_entry=entry))
+            expected_phrase="open", unlock_on_match=True, unlock_entry=entry))
     reserve.assert_not_awaited()
     legacy.assert_not_awaited()
     guarded.assert_not_awaited()
@@ -1023,7 +974,6 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
                     "decision_path": "/config/c300x/decision.json",
                     "capture_path": "/config/c300x/latest.capture.json",
                     "expected_phrase": "open",
@@ -1037,11 +987,9 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
     assert calls[0] == (
         "evaluate",
         {
-            "result_path": "/config/c300x/result.json",
             "decision_path": "/config/c300x/decision.json",
             "capture_path": "/config/c300x/latest.capture.json",
             "expected_phrase": "open",
-            "require_capture": True,
         },
     )
     assert calls[1] == ("mark", {"capture_id": "capture-1"})
@@ -1080,7 +1028,6 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
             await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
                 types.SimpleNamespace(
                     data={
-                        "result_path": "/config/c300x/result.json",
                         "decision_path": "/config/c300x/decision.json",
                         "capture_path": "/config/c300x/latest.capture.json",
                         "expected_phrase": "open",
@@ -1099,11 +1046,9 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
                 "decision_path": "/config/c300x/decision.json",
                 "capture_path": "/config/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -1118,7 +1063,7 @@ def test_ring_analysis_use_case_requires_entry_for_matching_unlock(monkeypatch) 
     async def _run() -> None:
         try:
             await ring_analysis_use_cases.RingAnalysisUseCase(_FakeHass([])).evaluate(
-                unlock_on_match=True,
+                expected_phrase="open", unlock_on_match=True,
             )
         except SERVICE_VALIDATION_ERROR as err:
             assert _translation_key(err) == "entry_id_required"
@@ -1386,38 +1331,15 @@ def test_ring_capture_and_analysis_service_schemas_accept_documented_fields() ->
             "announcement_path": "/config/www/c300x/announce.wav",
         }
 
-        wyoming_schema = hass.services.schemas[(DOMAIN, SERVICE_RUN_RING_WYOMING_ANALYSIS)]
-        assert wyoming_schema(
-            {
-                "wyoming_host": "core-whisper",
-                "wyoming_port": "10300",
-                "capture_path": "/config/c300x/latest.capture.json",
-                "wav_path": "/config/c300x/latest.raw.wav",
-                "result_path": "/config/c300x/analysis/result.json",
-                "language": "de",
-                "expected_phrase": "open",
-            }
-        ) == {
-            "wyoming_host": "core-whisper",
-            "wyoming_port": 10300,
-            "capture_path": "/config/c300x/latest.capture.json",
-            "wav_path": "/config/c300x/latest.raw.wav",
-            "result_path": "/config/c300x/analysis/result.json",
-            "language": "de",
-            "expected_phrase": "open",
-        }
-
         evaluate_schema = hass.services.schemas[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)]
         assert evaluate_schema(
             {
-                "result_path": "/config/c300x/analysis/result.json",
                 "decision_path": "/config/c300x/analysis/decision.json",
                 "capture_path": "/config/c300x/latest.capture.json",
                 "expected_phrase": "open",
                 "unlock_on_match": "false",
             }
         ) == {
-            "result_path": "/config/c300x/analysis/result.json",
             "decision_path": "/config/c300x/analysis/decision.json",
             "capture_path": "/config/c300x/latest.capture.json",
             "expected_phrase": "open",

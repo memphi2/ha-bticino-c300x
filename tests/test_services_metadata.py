@@ -29,7 +29,7 @@ def test_services_target_devices_or_entities_instead_of_entry_ids() -> None:
             fields = action["fields"]
             assert {key for key, field in fields.items() if field["required"]} == {"entity_id", "unit", "call_id"}
             assert fields["entity_id"]["selector"]["entity"]["filter"] == [{"integration": "bticino_c300x", "domain": "button"}]
-        elif name != "run_ring_wyoming_analysis":
+        else:
             # hassfest refuses filters on a target's device; the entity filter also offers the devices.
             assert "\n  target:\n    entity:\n      integration: bticino_c300x\n" in text, name
             assert "\n    device:\n" not in text, name
@@ -51,11 +51,19 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "\n    include_audio:\n" in sections["capture_doorbell_call"]
     assert "\n    wav_output_dir:\n" in sections["capture_doorbell_call"]
     assert "\n    announcement_path:\n" in sections["capture_doorbell_call"]
-    assert "run_ring_wyoming_analysis" in sections
-    assert "\n    wyoming_host:\n" in sections["run_ring_wyoming_analysis"]
-    assert "\n    wav_path:\n" in sections["run_ring_wyoming_analysis"]
-    assert "/config/c300x/analysis/result.json" in _texts("run_ring_wyoming_analysis")
+    # The response of a ring recording names what was said, once a speech-to-text entity is chosen.
+    assert "transcript" in _strings()["capture_doorbell_call"]["description"]
+    # The Wyoming action is gone: the transcription is built in.
+    assert "run_ring_wyoming_analysis" not in sections
+    assert "run_ring_wyoming_analysis" not in _strings()
+    assert "wyoming" not in "".join(sections.values()).lower()
     assert "evaluate_ring_analysis" in sections
+    decision = yaml.safe_load(sections["evaluate_ring_analysis"])["evaluate_ring_analysis"]["fields"]
+    assert list(decision) == ["expected_phrase", "capture_path", "decision_path", "unlock_on_match"]
+    assert {key for key, field in decision.items() if field["required"]} == {"expected_phrase"}
+    assert list(_strings()["evaluate_ring_analysis"]["fields"]) == list(decision)
+    assert "/config/c300x/latest.capture.json" in _texts("evaluate_ring_analysis")
+    assert "result.json" not in _texts("evaluate_ring_analysis")
     assert "\n    unlock_on_match:\n" in sections["evaluate_ring_analysis"]
     assert "\n    lock_id:\n" not in sections["evaluate_ring_analysis"]
     # It opens the unit the recording names; a target of another unit is refused.
@@ -144,7 +152,7 @@ def test_every_action_is_named_and_described_in_every_language() -> None:
     """services.yaml holds the schema; every text is in strings.json and translated."""
 
     actions = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
-    assert len(actions) == 18
+    assert len(actions) == 17
     for name, action in actions.items():
         assert not {"name", "description"} & set(action), name
         for field, schema in (action.get("fields") or {}).items():

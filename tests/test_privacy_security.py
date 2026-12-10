@@ -73,10 +73,13 @@ def test_repository_security_and_privacy_docs_cover_required_topics() -> None:
     assert (ROOT / "NOTICE").exists()
 
 
-def test_privacy_discloses_optional_wyoming_audio_and_analysis_files() -> None:
+def test_privacy_discloses_optional_speech_to_text_audio_and_transcript_files() -> None:
     privacy = " ".join((ROOT / "PRIVACY.md").read_text().lower().split())
-    for topic in ("wyoming", "recorded audio", "unencrypted tcp", "transcript", "expected phrase", "result.json"):
-        assert topic in privacy
+    for topic in ("speech-to-text entity", "recorded audio", "answering-machine video message", "cloud service",
+                  "nothing is sent without a chosen entity", "transcript", "visitor history",
+                  "voicemail sensor", "expected phrase", "decision.json"):
+        assert topic in privacy, topic
+    assert "wyoming" not in privacy
 
 
 def test_manifest_identifies_public_maintainer_without_private_metadata() -> None:

@@ -2471,7 +2471,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Ring event and door button on the default outdoor unit",
-      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture, Ring capture and Wyoming transcription) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {
@@ -2810,7 +2810,7 @@
     },
     "capture_doorbell_call": {
       "name": "Capture doorbell video",
-      "description": "Record a short video on Home Assistant from an incoming ring call or an idle on-demand stream.",
+      "description": "Record a short video on Home Assistant from an incoming ring call or an idle on-demand stream. With a speech-to-text entity chosen in the AI settings, the response of a ring recording with sound also holds what was said (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Capture mode",
@@ -2846,59 +2846,21 @@
         }
       }
     },
-    "run_ring_wyoming_analysis": {
-      "name": "Transcribe ring audio with Wyoming Whisper",
-      "description": "Transcribe an existing ring raw WAV file with a local Wyoming Whisper service and write a JSON result. Defaults to /config/c300x/latest.capture.json and its latest.raw.wav; without capture metadata it falls back to the newest *.raw.wav directly below /config/c300x/.",
+    "evaluate_ring_analysis": {
+      "name": "Evaluate ring analysis",
+      "description": "Compare what a visitor said in a ring recording with an exact phrase and, if asked to, open the door only on a match. The words come from the built-in transcription of the recording (speech-to-text entity in the AI settings); this action sends no sound anywhere.",
       "fields": {
-        "wyoming_host": {
-          "name": "Wyoming host",
-          "description": "Hostname or IP address of the Wyoming Whisper service, for example core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Wyoming port",
-          "description": "Wyoming Whisper TCP port."
+        "expected_phrase": {
+          "name": "Expected phrase",
+          "description": "Exact phrase the transcript of the recording must be, ignoring upper and lower case."
         },
         "capture_path": {
           "name": "Capture metadata path",
-          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/latest.capture.json when present."
-        },
-        "wav_path": {
-          "name": "WAV path",
-          "description": "Optional mono WAV path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture metadata raw WAV, normally /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Result path",
-          "description": "Optional JSON path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Empty selects analysis/result.json beside the capture metadata, or /config/c300x/analysis/result.json for standalone WAV input. Do not share custom paths between devices."
-        },
-        "language": {
-          "name": "Language",
-          "description": "Optional language hint for Whisper, for example de or en."
-        },
-        "expected_phrase": {
-          "name": "Expected phrase",
-          "description": "Optional phrase to compare exactly against the transcript."
-        }
-      }
-    },
-    "evaluate_ring_analysis": {
-      "name": "Evaluate ring analysis",
-      "description": "Evaluate a local ring transcription JSON result and optionally open the door only on a strict phrase match. This service does not run AI itself.",
-      "fields": {
-        "result_path": {
-          "name": "Result path",
-          "description": "JSON result path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/result.json."
+          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/, as capture_doorbell_call returns it in metadata_path. Defaults to /config/c300x/latest.capture.json, the latest recording."
         },
         "decision_path": {
           "name": "Decision path",
           "description": "JSON decision path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/decision.json."
-        },
-        "capture_path": {
-          "name": "Capture metadata path",
-          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture_path recorded in the result JSON."
-        },
-        "expected_phrase": {
-          "name": "Expected phrase",
-          "description": "Exact spoken phrase to match when the result JSON does not provide phrase_match."
         },
         "unlock_on_match": {
           "name": "Unlock on match",

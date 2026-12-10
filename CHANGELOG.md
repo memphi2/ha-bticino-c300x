@@ -10,8 +10,10 @@ Changes:
   On the first page it leaves the dashboard page as before; holding the
   button leaves it at once. Going back needs the C300X Dashboard Renderer
   0.1.5 or later. The button is now a clean circle over the dashboard.
-- **Moving the renderer to another monitor:** turning Page 0 off, or
-  clearing its touch address, frees the renderer app for another monitor.
+- **Moving the renderer to another monitor:** turn off Page 0 and save to
+  release the renderer. This is required when the still picture uses HTTPS.
+  To keep Page 0 active in view-only mode with an HTTP still picture,
+  clear the touch address and save instead.
   If the app is still paired with a different monitor, the Page 0 form now
   names it instead of showing empty addresses.
 

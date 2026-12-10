@@ -16,6 +16,7 @@ struct c300x_livecam_rtsp {
     int channel;                /* the connection's channel that carries the video */
     long long deadline_ms;      /* of the step under way, or for the next packet */
     long long keepalive_ms;
+    int keepalive_interval_ms;
     const char *error;          /* why it ended, "" while it runs */
     unsigned long dropped;      /* pictures of the ended stream that were not passed on */
     unsigned short port;

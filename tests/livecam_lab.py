@@ -78,6 +78,7 @@ class Camera:
     describe_status: str = "200 OK"
     description: str = field(default_factory=sdp)
     channel: int = 0
+    session_timeout: int = 60
     # What follows the reply to PLAY: bytes to send, or None to close.
     stream: list[bytes | None] = field(default_factory=lambda: [
         interleaved(0, packet) for packet in picture_packets()])
@@ -156,7 +157,7 @@ class Camera:
                                 ["Content-Type: application/sdp", f"Content-Base: {base}"], self.description)
                 elif method == "SETUP":
                     self._reply(client, request, "200 OK", [
-                        "Session: 4711;timeout=60",
+                        f"Session: 4711;timeout={self.session_timeout}",
                         f"Transport: RTP/AVP/TCP;unicast;interleaved={self.channel}-{self.channel + 1}"])
                 elif method == "PLAY":
                     self._reply(client, request, "200 OK", ["Session: 4711"])

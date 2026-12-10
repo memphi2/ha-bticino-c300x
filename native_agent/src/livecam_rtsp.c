@@ -151,7 +151,11 @@ int c300x_livecam_rtsp_prepare(const struct c300x_livecam_rtsp *rtsp, struct pol
     if (rtsp->outgoing_len) {
         fd->events = rtsp->write_events;
         left = rtsp->write_deadline - c300x_monotonic_ms();
-    } else if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
+    } else {
+        if (rtsp->state >= DESCRIBING && c300x_livecam_tls_pending(rtsp->tls)) return 0;
+        if (rtsp->state == STREAMING && rtsp->keepalive_ms < rtsp->deadline_ms)
+            left = rtsp->keepalive_ms - c300x_monotonic_ms();
+    }
     return left <= 0 ? 0 : left < 1000 ? (int)left : 1000;
 }
 
@@ -248,6 +252,21 @@ static int control_url(struct c300x_livecam_rtsp *rtsp)
     return len > 0 && (size_t)len < sizeof(rtsp->control);
 }
 
+static int keepalive_interval(const char *session)
+{
+    for (const char *p = strchr(session, ';'); p; p = strchr(p, ';')) {
+        p++;
+        p += strspn(p, " \t");
+        if (strncasecmp(p, "timeout=", 8) || !isdigit((unsigned char)p[8])) continue;
+        char *end;
+        long seconds = strtol(p + 8, &end, 10);
+        end += strspn(end, " \t");
+        if ((*end == '\0' || *end == ';') && seconds > 0 && seconds < KEEPALIVE_MS / 500)
+            return (int)seconds * 500;
+    }
+    return KEEPALIVE_MS;
+}
+
 static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char *body)
 {
     char value[sizeof(rtsp->base)];
@@ -289,6 +308,7 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
             break;
         }
         memcpy(rtsp->session, value, strcspn(value, "; "));
+        rtsp->keepalive_interval_ms = keepalive_interval(value);
         rtsp->session[strcspn(value, "; ")] = '\0';
         if (header(text, "Transport", value, sizeof(value)) && strstr(value, "interleaved=") != NULL) {
             rtsp->channel = atoi(strstr(value, "interleaved=") + 12) & 0xff;
@@ -298,7 +318,7 @@ static void reply(struct c300x_livecam_rtsp *rtsp, const char *text, const char 
     case STARTING:
         rtsp->state = STREAMING;
         rtsp->deadline_ms = c300x_monotonic_ms() + STALL_MS;
-        rtsp->keepalive_ms = c300x_monotonic_ms() + KEEPALIVE_MS;
+        rtsp->keepalive_ms = c300x_monotonic_ms() + rtsp->keepalive_interval_ms;
         c300x_livecam_rtp_parameter_sets(&rtsp->rtp, rtsp->sets);
         break;
     default:
@@ -421,7 +441,7 @@ void c300x_livecam_rtsp_tick(struct c300x_livecam_rtsp *rtsp, const struct pollf
     if (now >= rtsp->deadline_ms) {
         fail(rtsp, rtsp->state == CONNECTING ? "unreachable" : rtsp->state == STREAMING ? "stalled" : "timeout");
     } else if (rtsp->state == STREAMING && now >= rtsp->keepalive_ms) {
-        rtsp->keepalive_ms = now + KEEPALIVE_MS;
+        rtsp->keepalive_ms = now + rtsp->keepalive_interval_ms;
         request(rtsp, STREAMING, "OPTIONS", rtsp->base, "");
     }
 }

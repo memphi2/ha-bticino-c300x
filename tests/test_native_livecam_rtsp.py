@@ -204,6 +204,12 @@ def test_rtsps_delivers_video_only_after_certificate_verification(tls_reader, pe
         camera.stop()
 
 
+def test_keepalives_follow_session_timeout(reader, camera, tmp_path):
+    camera.session_timeout = 2
+    read(reader, camera.url(), tmp_path, seconds=3)
+    assert camera.methods().count("OPTIONS") >= 2
+
+
 def test_other_channels_padding_and_extensions_do_not_reach_the_picture(
         reader: Path, camera: Camera, tmp_path: Path) -> None:
     camera.channel = 2

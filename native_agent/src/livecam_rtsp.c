@@ -237,7 +237,11 @@ static int control_url(struct c300x_livecam_rtsp *rtsp)
     if (strstr(control, "://") != NULL) {
         return rtsp->tls ? same_secure_peer(rtsp, control) : strncmp(control, "rtsp://", 7) == 0;
     }
-    len = control[0] == '\0' || strcmp(control, "*") == 0
+    if (control[0] == '/') {
+        const char *authority = strstr(rtsp->base, "://") + 3;
+        size_t prefix = (size_t)(authority - rtsp->base) + strcspn(authority, "/?#");
+        len = snprintf(rtsp->control, sizeof(rtsp->control), "%.*s%s", (int)prefix, rtsp->base, control);
+    } else len = control[0] == '\0' || strcmp(control, "*") == 0
         ? snprintf(rtsp->control, sizeof(rtsp->control), "%s", rtsp->base)
         : snprintf(rtsp->control, sizeof(rtsp->control), "%s%s%s", rtsp->base,
             base_len > 0 && rtsp->base[base_len - 1] == '/' ? "" : "/", control);

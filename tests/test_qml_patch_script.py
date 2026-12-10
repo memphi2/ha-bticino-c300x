@@ -334,7 +334,7 @@ PATCH_OUTPUT_SHA256 = {
     "MemoPage.qml": "f7fe6279108429389bc607e6c92df065d75dbbce2d9cdfc6ec1280f30f893e0f",
     "EventManager.qml": "cf68c96d9b702ce9501e70f8a511658483e1bcd5f2c9fcdff2ae214af79e3a6a",
     "Alarm.qml": "670c743516377fa0d1c41ca6ee3de8701befcf4da9b25417f2d8788eac704ada",
-    "HomeAssistant.qml": "3e7dcac8514a8a35e03d8eac256751fd0b0aecd17b4a77c03f447d886dad7ae3",
+    "HomeAssistant.qml": "561b54ba5441f02b6d21ecf9eae777b0a0f108e413187c3d2fe55f7db85b1bb2",
     "C300XEnergy.qml": "abad8ce4ee25c49e000a44758d320afeff62d4b0964e14322a4a0cab7c90fd74",
     "C300XEnergyConsumers.qml": "def84fa2328a4d310efc1173706d513fa51e4423c825242d703a688b4768a918",
     "C300XAgenda.qml": "0853c9658d39414bb539712761052c0a08ec1c5522507ee02e749814e0e9ab3e",
@@ -352,7 +352,7 @@ PATCH_OUTPUT_SHA256 = {
     "js/c300x_energy.js": "2c870b4e39fb41718421394f4afa35df8116e9ae247031a688f831506a823af2",
     "js/c300x_energy_consumers.js": "f4128432b1990bebb79eae88daafe54481e953ad621fcf758e685ad57f0b4377",
     "js/c300x_ringer.js": "8fb62cd682e7cf0559f08b365b24ffc8634e60e0c1d70becdddfce14ad5b3136",
-    "js/c300x_ha.js": "34162b8102eac8b734fba63d4a14fc3fa79ad3e91230dc29cc3b37573b3b6b75",
+    "js/c300x_ha.js": "9c0e4248040f9f3f91c24f2485b1bced5ad12c24f323c8ec06e840df78b0ef6d",
     "js/c300x_i18n.js": "160b646cbf5f612d79b4aaabb0cb406c8ed0b0ba73dc2b84e1cd00073b03e33f",
     "js/c300x_memos.js": "b6dbff893e4632a58b3328141707a82e71332fb91c4e81c869a5deb1ab5d0dde",
 }

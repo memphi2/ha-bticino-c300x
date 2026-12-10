@@ -1000,11 +1000,12 @@ match a known original. If one is missing, restart Home Assistant once, or use
 | Blueprint | File | Purpose |
 | --- | --- | --- |
 | BTicino Doorbell notification | `doorbell_notification.yaml` | Your own notification action on a ring; does not answer. |
-| BTicino Ring Call Android phone alert | `doorbell_call_android.yaml` | Rings an Android phone with **Answer**, **Hang Up**, **Open**. |
-| BTicino Ring Call iOS phone alert | `doorbell_call_ios.yaml` | Rings an iPhone (critical sound) with **Answer**, **Hang Up**, **Open**. |
+| BTicino Ring Call Android phone alert | `doorbell_call_android.yaml` | Rings an Android phone with **Answer**, **Hang Up**, **Open**; with quick replies **Reply** takes the place of **Open** and shows up to three sentences. |
+| BTicino Ring Call iOS phone alert | `doorbell_call_ios.yaml` | Rings an iPhone (critical sound) with **Answer**, **Hang Up**, **Open** and one button per quick reply. |
 | BTicino Ring capture | `ring_capture.yaml` | [Records a clip on a ring](../classe-300x/2-use.md#recording-a-ring). |
 | BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks the transcript of a ring recording for an exact phrase; optional unlock. |
 | BTicino Calendar display reminder | `calendar_display_reminder.yaml` | Reminder on the station's HA page before a calendar event. |
+| BTicino Visitor description announcement | `visitor_description_announcement.yaml` | Says a new visitor description on media players with `tts.speak`. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor unit
 you select and act on that unit's call. They find the forwarding select and

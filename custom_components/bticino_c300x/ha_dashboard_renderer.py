@@ -67,15 +67,13 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
     network = info.network or {}
     rtsp_port = _host_port(network, _RTSP_PORT)
     http_port = _host_port(network, _HTTP_PORT)
-    if rtsp_port is None or http_port is None:
-        # Both picture ports must be reachable from the station.
+    if rtsp_port is None:
         return {}
     options = info.options or {}
     path = options.get("rtsp_path")
     path = path if isinstance(path, str) and _RTSP_PATH_RE.fullmatch(path) else _DEFAULT_RTSP_PATH
     addresses = {
         STREAM_URL_KEY: f"rtsp://{host}:{rtsp_port}/{path}",
-        STILL_URL_KEY: f"http://{host}:{http_port}/still",
     }
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if supports_station_touch(options) and touch_port is not None:
@@ -87,6 +85,10 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
             return {}
         addresses[STREAM_URL_KEY] = f"rtsps://{host}:{rtsp_port}/{path}"
         addresses[STILL_URL_KEY] = f"https://{host}:{still_port}/still"
+    elif http_port is not None:
+        addresses[STILL_URL_KEY] = f"http://{host}:{http_port}/still"
+    else:
+        return {}
     return addresses
 
 

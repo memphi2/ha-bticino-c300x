@@ -162,6 +162,16 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
     assert _shown(_open(entry)[1]) == saved
 
 
+def test_secure_renderer_needs_no_plain_still_port(supervisor):
+    from custom_components.bticino_c300x.ha_dashboard_renderer import renderer_addresses
+
+    info = SimpleNamespace(network={"8565/tcp": None, "8566/tcp": 8566, "8567/tcp": 8567},
+                           options={"touch_enabled": True}, schema=[{"name": "media_psk"}])
+    assert renderer_addresses(HOST, info)["still_url"] == f"https://{HOST}:8567/still"
+    info.schema = []
+    assert renderer_addresses(HOST, info) == {}
+
+
 def test_saved_plain_picture_pair_can_discover_its_secure_renderer(supervisor):
     identity = "c300x-001122334455"
     supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT

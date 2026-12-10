@@ -2072,7 +2072,7 @@ function reserveDashboardGesture() {
 function dashboardTouch(owner, url, type, x, y) {
     if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
     if (type === "down") {
-        if (dashboardTouchTarget || !reserveDashboardGesture()) return
+        if (dashboardTouchTarget || dashboardBackPending || dashboardBackRequest || !reserveDashboardGesture()) return
         dashboardTouchFinger++
         dashboardTouchTarget = url
     }
@@ -2089,7 +2089,14 @@ function dashboardTouch(owner, url, type, x, y) {
 
 function dashboardTouchPump() {
     var now = dashboardNow()
-    if (dashboardTouchQueue.length === 0) return
+    if (dashboardTouchQueue.length === 0) {
+        if (dashboardBackPending && !dashboardTouchRequest && !dashboardTouchTarget) {
+            var pending = dashboardBackPending
+            dashboardBackPending = null
+            dashboardBack(pending.owner, pending.url)
+        }
+        return
+    }
     if (dashboardTouchRequest && now - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
     if (dashboardTouchQueue[0].type === "move" && dashboardTouchQueue.length === 1 && now - dashboardTouchMoved < DASHBOARD_TOUCH_MOVE) return
     dashboardTouchSend(dashboardTouchQueue.shift())
@@ -2127,11 +2134,13 @@ function dashboardTouchSend(next) {
 }
 
 var dashboardBackRequest = null
+var dashboardBackPending = null
 var dashboardBackView = ""
 
 function dashboardBackDrop() {
     var request = dashboardBackRequest
     dashboardBackRequest = null
+    dashboardBackPending = null
     dashboardBackView = ""
     if (request) {
         request.onreadystatechange = function() {}
@@ -2140,12 +2149,19 @@ function dashboardBackDrop() {
 }
 
 function dashboardBack(owner, url) {
-    if (dashboardBackRequest) return
+    if (dashboardBackRequest || dashboardBackPending) return
     if (!owner.playing || !url || !dashboardTouchView || owner.touchView !== dashboardTouchView) {
         owner.backDone(false)
         return
     }
     var view = dashboardTouchView
+    if (dashboardTouchRequest || dashboardTouchTarget || dashboardTouchQueue.length) {
+        dashboardBackPending = {owner: owner, url: url}
+        dashboardBackView = view
+        owner.backWait.interval = DASHBOARD_BACK_WAIT
+        owner.backWait.restart()
+        return
+    }
     var request = new XMLHttpRequest()
     request.onreadystatechange = function() {
         if (request.readyState !== 4 || dashboardBackRequest !== request) return
@@ -2175,6 +2191,10 @@ function dashboardBack(owner, url) {
 }
 
 function dashboardBackWaited(owner) {
+    if (dashboardBackPending && owner.touchView === dashboardBackView) {
+        dashboardBackDrop()
+        return
+    }
     if (!dashboardBackRequest || owner.touchView !== dashboardBackView) return
     dashboardBackDrop()
     if (owner.shown && owner.touchView === dashboardTouchView) owner.backDone(false)

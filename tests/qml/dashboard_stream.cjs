@@ -907,6 +907,27 @@ for (const [name, answer, stays] of [
     assert.equal(s.left.length, stays ? 0 : 1, name + ": left once");
 }
 
+// Back shares the gesture relay. Even a second tap cannot overtake the release.
+for (const leave of [false, true]) {
+    const s = playing();
+    s.press(200, 200);
+    s.touches()[0].answer(204, {});
+    s.lift(200, 200);
+    const up = s.touches()[1];
+    s.backButton(100);
+    s.backButton(100);
+    assert.equal(s.touches().length, 2);
+    if (leave) s.set(s.page, {pageActive: false});
+    up.answer(204, {});
+    assert.equal(s.touches().length, leave ? 2 : 3);
+    if (!leave) {
+        const back = s.touches()[2];
+        assert.deepEqual(JSON.parse(back.body), {type: "back"});
+        back.answer(200, {ok: true, back: true});
+        assert.equal(s.view.shown, true);
+    }
+}
+
 // Without a touch address, or before the stream plays, the press leaves at once.
 for (const [name, make] of [["view only", () => playing([POOL, HALL])], ["starting", () => shown()]]) {
     const s = make();

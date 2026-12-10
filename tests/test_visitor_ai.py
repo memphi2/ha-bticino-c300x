@@ -307,6 +307,12 @@ def test_the_journal_keeps_only_a_valid_description(tmp_path, monkeypatch) -> No
     assert journal.set_description("0" * 32, "unknown visit", at + 1) is False
     assert "description" not in journal.records[key]
     journal.store.async_delay_save.assert_not_called()
+    # Nothing a text can be made of is no description either; it would
+    # otherwise be stored as one and saved.
+    for nothing in (None, 7):
+        assert journal.set_description(key, nothing, at + 1) is False
+    assert "description" not in journal.records[key]
+    journal.store.async_delay_save.assert_not_called()
     assert journal.set_description(key, "A courier.", at + 1) is True
     journal.store.async_delay_save.assert_called_once()
     journal.close()

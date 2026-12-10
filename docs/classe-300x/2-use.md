@@ -114,7 +114,9 @@ up. This takes about ten seconds and needs no microphone.
   [Android or iOS phone alert](#blueprints). On an iPhone each sentence is
   one more button of the alert. Android shows three buttons, so **Reply**
   takes the place of **Open** and shows the sentences; a tap on the
-  notification itself still opens the dashboard.
+  notification itself still opens the dashboard. If the sentence could not
+  be said, the alert comes back with the **Reply failed message**, so you
+  can still answer.
 - **Automations:** `bticino_c300x.reply_to_call` with `message`
   ([Reference](../reference.md#actions)).
 
@@ -124,6 +126,14 @@ engine ([Privacy](../../PRIVACY.md)). A reply needs an answerable ring call,
 like **Answer**. If the visitor has left or someone answered at the
 station, nothing is said. A ring recording and a reply do not run at the
 same time: the second one is refused.
+
+Quick replies need the **PCMU** audio codec, because Home Assistant sends
+the sentence in the codec the station runs and cannot encode Speex.
+Firmware `3.0.6` always runs PCMU. On `1.7.x` and `2.0.2`, choose **PCMU**
+under **Configure > Video and audio > Audio codec**
+([Audio codec](#audio-codec)). While the station runs Speex, the card shows
+no reply buttons and `reply_to_call` is refused before the call is
+answered; the call keeps ringing.
 
 ### Talking to the Door
 

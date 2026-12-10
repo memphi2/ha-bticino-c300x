@@ -24,7 +24,10 @@ New:
   and hangs up. Set your sentences in the card editor (buttons under the
   picture while a call rings) and in the Android and iOS phone alert
   blueprints (up to three; on Android the **Reply** button shows them). For
-  automations there is the action `reply_to_call`.
+  automations there is the action `reply_to_call`. Quick replies need the
+  PCMU audio codec: firmware `3.0.6` always runs it; on `1.7.x` and `2.0.2`
+  choose **PCMU** under **Configure > Video and audio > Audio codec**. They
+  are not available on the Classe 100X, whose codec is Speex.
 - **Blueprint "BTicino Visitor description announcement":** says the
   visitor description of a ring on speakers in the house, optionally only
   when someone is home.

@@ -142,7 +142,7 @@ def _identity_migration_pending(entry: BticinoC300XConfigEntry, runtime: Any, re
 
     station = getattr(runtime, "agent_info", {}).get("device_id")
     return registry.default_unit is not None and identity_migration_needed(
-        entry, station if isinstance(station, str) else None,
+        entry, station if isinstance(station, str) else None, getattr(runtime, "legacy_registry_proof", None),
     )
 
 

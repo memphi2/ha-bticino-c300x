@@ -870,11 +870,17 @@ def test_capture_records_its_answered_call_beside_the_previews(
     (0, True, 1, "camera_session_active"), (1, True, 2, "camera_session_active"),
     (0, False, 0, None), (1, False, 0, "preview_client_blocks_answer"),
 ])
+@pytest.mark.parametrize("entrance", [0, 1])
 def test_answer_is_refused_before_the_call_is_touched(
-    clients: int, sound: bool, talk_sessions: int, refused: str | None,
+    clients: int, sound: bool, talk_sessions: int, refused: str | None, entrance: int,
 ) -> None:
-    status = _answered_ring(clients)
-    status["bridge"].update(ring_answered=False, ring_audio_active=False, ring_preview_sharing=True)
+    """entrance: a preview of the ring's entrance, which the answer retires, takes no place of the call."""
+    status = _answered_ring(clients + entrance)
+    status["bridge"].update(
+        ring_answered=False, ring_audio_active=False, ring_preview_sharing=True, ring_preview_clients=entrance,
+    )
+    if entrance and not sound and not talk_sessions:
+        refused = "preview_client_blocks_answer"
     if refused is None:
         raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=talk_sessions)
     else:
@@ -1811,3 +1817,15 @@ def test_capture_resolves_its_paths_off_the_event_loop(
     with pytest.raises(RuntimeError, match="stop after the path checks"):
         asyncio.run(async_capture_doorbell_ring_call(types.SimpleNamespace(), entry))
     assert seen == {"output": False, "work_dir": False}
+
+
+@pytest.mark.parametrize(("clients", "sound", "refused"), [
+    (0, True, None), (0, False, None), (1, True, "call_answered"), (1, False, "call_answered"),
+])
+def test_call_answered_by_someone_else_is_not_the_captures(clients: int, sound: bool, refused: str | None) -> None:
+    status = _answered_ring(clients)
+    if refused is None:
+        raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=0)
+    else:
+        with pytest.raises(HomeAssistantError, match=f"ring capture busy: {refused}$"):
+            raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=0)

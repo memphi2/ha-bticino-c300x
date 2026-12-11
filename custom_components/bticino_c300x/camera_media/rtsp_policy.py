@@ -65,6 +65,9 @@ class RtspResourceSnapshot:
     external_media_active: bool = False
     external_owner: str | None = None
     sharing_supported: bool = False
+    # Among rtsp_clients: the ring's entrance previews, which the agent retires
+    # at the answer. Zero when the agent does not say.
+    answer_retires: int = 0
 
 
 @dataclass(frozen=True)
@@ -123,6 +126,9 @@ def rtsp_resource_snapshot_from_status(
         # A fixed camera's client is no station consumer: the station path joins its view.
         # Counts that do not fit stay as reported and are never read as idle.
         clients -= unit_view_clients
+    answer_retires = _optional_int(bridge.get("ring_preview_clients"))
+    if clients is None or answer_retires is None or not 0 <= answer_retires <= clients:
+        answer_retires = 0
     return RtspResourceSnapshot(
         owner=rtsp_session_owner_from_status(status),
         rtsp_clients=clients,
@@ -136,6 +142,7 @@ def rtsp_resource_snapshot_from_status(
             (status or {}).get("external_owner") or bridge.get("external_owner")
         ),
         sharing_supported=bool(bridge.get("ring_preview_sharing")),
+        answer_retires=answer_retires,
     )
 
 
@@ -176,6 +183,9 @@ def decide_rtsp_admission(
         )
 
     active_clients = max(snapshot.rtsp_clients or 0, snapshot.local_sessions)
+    if consumer is RtspConsumer.RING_ANSWER_CAPTURE:
+        # A client of the answered call takes the place of a retired preview.
+        active_clients -= min(snapshot.answer_retires, active_clients)
     if active_clients > 0:
         if active_clients < max(1, snapshot.max_clients) and _may_share(consumer, snapshot):
             return RtspAdmissionDecision(

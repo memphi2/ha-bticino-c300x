@@ -82,6 +82,17 @@ long long __wrap_c300x_monotonic_ms(void) {
     long long idle = atomic_load(&idle_clock);
     return (idle > 0 ? idle : __real_c300x_monotonic_ms() + idle) + atomic_load(&clock_offset);
 }
+/* A case that looks into a window of the agent's clock lets the clock stand
+ * and steps it with clock_offset: the window is then as long as the case
+ * says, however slow the host. clock_runs() lets it go on from there. */
+static void clock_stands(void) {
+    long long idle = atomic_load(&idle_clock);
+    if (idle <= 0) atomic_store(&idle_clock, __real_c300x_monotonic_ms() + idle);
+}
+static void clock_runs(void) {
+    long long idle = atomic_load(&idle_clock);
+    if (idle > 0) atomic_store(&idle_clock, idle - __real_c300x_monotonic_ms());
+}
 
 /* The idle ring leg in simulated time: while idle_budget_ms lasts, a wait
  * that would find nothing to read passes at once and moves the clock by its
@@ -107,9 +118,7 @@ int __wrap_c300x_media_sip_poll_message(int fd, char *buffer, size_t capacity, i
         atomic_fetch_add(&idle_wakeups, 1);
         if (timeout_ms > atomic_load(&idle_longest_wait_ms)) atomic_store(&idle_longest_wait_ms, timeout_ms);
         atomic_fetch_add(&clock_offset, timeout_ms);
-        if (atomic_load(&idle_budget_ms) <= timeout_ms) {
-            atomic_store(&idle_clock, atomic_load(&idle_clock) - __real_c300x_monotonic_ms());
-        }
+        if (atomic_load(&idle_budget_ms) <= timeout_ms) clock_runs();
         atomic_fetch_sub(&idle_budget_ms, timeout_ms);
         buffer[0] = '\0';
         return 0;
@@ -1942,10 +1951,13 @@ static void own_ring_answer_is_ha(void) {
 static void pending_unit_video(void) {
     char data[4096];
     atomic_store(&station_busy, 0);
+    /* The caller wait is a second of the agent's clock, which stands at the
+     * press while the case asks inside it. */
+    clock_stands();
     bus("*8*1#1#4#21*11##");
     wait_event("doorbell.pressed", 1, NULL, 0);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 409);
-    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":"));
+    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":1000}"));
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"current\"}", data,
                      sizeof(data)) == 409);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"20\"}", data,
@@ -1957,6 +1969,7 @@ static void pending_unit_video(void) {
     wait_event("doorbell.pressed", 2, NULL, 0);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
                      sizeof(data)) == 409);
+    clock_runs();
     bus("*8*9#1#4*21##");
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
                      sizeof(data)) == 200);
@@ -1974,6 +1987,9 @@ static void pending_unit_repeat_press(void) {
     char data[4096], id[32], repeated[32];
     int retry;
     atomic_store(&station_busy, 0);
+    /* The agent's clock stands and the case steps it: the repeated press is
+     * at one instant, the questions are at chosen ones after it. */
+    clock_stands();
     bus("*8*1#1#4#20*11##");
     bus("*8*9#1#4*20##");
     wait_event("call.caller_identified", 1, data, sizeof(data));
@@ -1993,7 +2009,17 @@ static void pending_unit_repeat_press(void) {
     assert(!strcmp(id, repeated));
     const char *body = strstr(data, "\r\n\r\n");
     assert(body != NULL && c300x_json_int_field_checked(body + 4, "retry_after_ms", &retry) == 1);
-    assert(retry > 1 && retry <= C300X_CALLER_WAIT_MS / 2);
+    assert(retry == C300X_CALLER_WAIT_MS / 2);
+    /* The last millisecond of the wait, then its end: the default unit
+     * stands in for the caller frame that did not come. */
+    atomic_fetch_add(&clock_offset, retry - 1);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 409);
+    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":1}"));
+    assert(count_events("call.caller_identified") == 1);
+    atomic_fetch_add(&clock_offset, 1);
+    wait_event("call.caller_identified", 2, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"attribution\":\"default_fallback\""));
+    clock_runs();
     assert(atomic_load(&ondemand_invites) == 0);
 }
 
@@ -4725,7 +4751,7 @@ int main(int argc, char **argv) {
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
     if (strcmp(argv[1], "ring_leg_idle") == 0) {
-        atomic_store(&idle_clock, __real_c300x_monotonic_ms());
+        clock_stands();
         atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
     }
     alarm(60);

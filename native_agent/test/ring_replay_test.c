@@ -16,6 +16,7 @@
 #include "../src/media_unit.h"
 #include "../src/media_view_source.h"
 #include "../src/media_srtp_abi.h"
+#include "../src/call_keepalive.h"
 #include "call_json_test.h"
 
 #define SIP_BUFFER_SIZE 8192
@@ -871,6 +872,38 @@ static void stream_press_refused(const char *reason) {
     wait_clients(0);
 }
 
+/* The keep-alive frames the agent sent the station's OpenWebNet server. */
+static atomic_int keep_frames;
+static atomic_int keep_refused = -1; /* The station refuses the frame of this index. */
+static char keep_frame[4][32];
+int __real_c300x_openwebnet_send(const struct c300x_config *config, const char *command, char *reply,
+                                 size_t reply_len, char *error, size_t error_len);
+int __wrap_c300x_openwebnet_send(const struct c300x_config *config, const char *command, char *reply,
+                                 size_t reply_len, char *error, size_t error_len) {
+    if (strncmp(command, "*8*67*", 6) != 0) {
+        return __real_c300x_openwebnet_send(config, command, reply, reply_len, error, error_len);
+    }
+    int index = atomic_load(&keep_frames);
+    assert(index < 4);
+    snprintf(keep_frame[index], sizeof(keep_frame[0]), "%s", command);
+    snprintf(reply, reply_len, "%s", index == atomic_load(&keep_refused) ? "*#*0##" : "*#*1##");
+    atomic_store(&keep_frames, index + 1);
+    return 1;
+}
+/* The agent's loop saw this instant of its clock: no frame beyond count. */
+static void keep_frames_stay(int count) {
+    usleep(250000);
+    assert(atomic_load(&keep_frames) == count);
+}
+static void wait_keep_frame(int count, const char *frame) {
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&keep_frames) < count) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
+    assert(atomic_load(&keep_frames) == count && !strcmp(keep_frame[count - 1], frame));
+}
+
 /* (a) Capture 13:37:27-13:38:35: the display answers, flexisip cancels the
  * agent's leg, the display call stays up until its 60 s limit. */
 static void display_answer(bool end_frame_lost) {
@@ -1216,6 +1249,60 @@ static void lifecycle_ha_answer_ha_hangup(void) {
     assert(strstr(data, id) && strstr(data, "\"reason\":\"hangup\""));
     close(preview);
     assert_current("");
+}
+
+/* c300x-ha-device-20260615-233423: Home Assistant answers 15 s into the ring
+ * and holds the call, which the station ended 60.1 s after the answer. The
+ * agent's clock stands and the case steps it: a keep-alive frame to the
+ * caller's address 51 s, 102 s and 120 s after the answer, none while it
+ * rings and none after that, so the station ends the call at 180 s. */
+static void ha_answered_call_kept(void) {
+    char data[4096], id[32];
+    int preview;
+    ring_with_caller(id, &preview);
+    bus("*#8**35*2*0*0##");
+    clock_stands();
+    atomic_fetch_add(&clock_offset, 15000);
+    keep_frames_stay(0);
+    call_api_action(id, "answer", 200);
+    wait_ring_code(200, 1);
+    wait_event("call.answered", 1, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"answered_by\":\"ha\""));
+    bus("*8*2#1#4*11##");
+    bus("*#8**35*6*0*0##");
+    bus("*8*100#1#4*20##");
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_CALL_MS - 1000);
+    keep_frames_stay(0);
+    /* The loop sleeps until the frame is due. */
+    assert(c300x_call_hub_timeout_ms(&runtime->calls) == 1000);
+    atomic_fetch_add(&clock_offset, 1000);
+    wait_keep_frame(1, "*8*67*20##");
+    bus("*8*40#1#4*20##");
+    /* A frame the station refuses is counted as that and changes no time. */
+    atomic_store(&keep_refused, 1);
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_CALL_MS - 1000);
+    keep_frames_stay(1);
+    atomic_fetch_add(&clock_offset, 1000);
+    wait_keep_frame(2, "*8*67*20##");
+    atomic_fetch_add(&clock_offset, 18000);
+    wait_keep_frame(3, "*8*67*20##");
+    assert_current(id);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"keepalives\":2,\"keepalive_errors\":1}"));
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_STATION_MS - 1000);
+    keep_frames_stay(3);
+    assert_current(id);
+    /* The station's timer ends the call. */
+    bus("*8*3#1#4*411##");
+    station_send("BYE", 2, NULL);
+    wait_event("call.ended", 1, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"reason\":\"media_closed\""));
+    bus("*#8**35*0*0*0##");
+    atomic_fetch_add(&clock_offset, 2 * C300X_CALL_KEEP_CALL_MS);
+    keep_frames_stay(3);
+    close(preview);
+    assert_current("");
+    assert(atomic_load(&station_byes) == 0);
 }
 
 static void ring_answer_three_rtsp_clients(void) {
@@ -4909,6 +4996,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
     else if (strcmp(argv[1], "ring_leg_idle") == 0) ring_leg_idle();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
+    else if (strcmp(argv[1], "ha_answered_call_kept") == 0) ha_answered_call_kept();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);

@@ -1,4 +1,5 @@
 #include "http_calls.h"
+#include "call_keepalive.h"
 #include "http_scoped_snapshot.h"
 #include "media_default_route.h"
 #include "media_bridge.h"
@@ -451,8 +452,10 @@ int c300x_call_hub_timeout_ms(struct c300x_call_hub *hub)
     long long now = c300x_monotonic_ms();
     int calls = c300x_calls_timeout_ms(&hub->calls, now);
     int intercom = c300x_intercom_timeout_ms(&hub->intercom, now);
+    int keep = c300x_call_keepalive_timeout_ms(&hub->calls, now);
 
-    return calls < 0 || (intercom >= 0 && intercom < calls) ? intercom : calls;
+    if (calls < 0 || (intercom >= 0 && intercom < calls)) calls = intercom;
+    return calls < 0 || (keep >= 0 && keep < calls) ? keep : calls;
 }
 
 static void tick(struct c300x_call_hub *hub)
@@ -481,6 +484,11 @@ void c300x_call_hub_tick(struct c300x_call_hub *hub)
         tick(hub);
     }
     c300x_intercom_tick(&hub->intercom, c300x_monotonic_ms());
+    if (c300x_call_keepalive_timeout_ms(&hub->calls, c300x_monotonic_ms()) == 0) {
+        struct c300x_call_media media;
+        media_state(hub, &media);
+        c300x_call_keepalive_run(&hub->calls, &media, hub->config, c300x_monotonic_ms());
+    }
     /* Every loop: the ring leg's event wakes it once its INVITE is read. */
     ring_media(hub);
 }

@@ -2288,6 +2288,10 @@ the call-bound route for a card displaying one intercom call (see below).
   qualified address or a unique plain address confirms that unit for media.
   A pending or defaulted call has no such proof. Without affirmative proof,
   use the current dialog's negotiated media, not a selected unit's camera capability.
+  `keepalives` counts the keep-alive frames of the call that the station
+  took, `keepalive_errors` those it refused or the agent could not send
+  (see Length of a conversation below); both are `0` for a call that gets
+  none.
   `station_state` is the station's own call state from its frame
   `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
@@ -2456,6 +2460,25 @@ answered before then. This event and `call.view_started` include the initial
 media proof. If only that proof changes, `video.view_changed` carries
 `call_id`, `press_seq` (0 for a view), `unit` and `media_unit_confirmed`;
 this is not another caller or view start.
+
+#### Length of a conversation
+
+The station ends a conversation 60 s after the outdoor unit's last answer
+frame. For a ring call that Home Assistant answered (`answered_by: "ha"`,
+also a recording's or a quick reply's answer) the agent asks the unit for
+another one with the station's own keep-alive frame `*8*67*<where>##`, sent
+on the OpenWebNet command channel 51 s, 102 s and 120 s after the answer.
+The station then ends the call itself 180 s after the answer; a hang-up ends
+it at once, as before. `<where>` is the address of the call's caller frame.
+
+A frame goes out only while the agent's ring leg is up, no hang-up runs and
+the station's call state is `conversation`. No frame goes to a call that
+still rings, to one the display, the app or the answering machine answered,
+to an intercom call, to a call whose unit no caller frame named (the default
+unit stands in for it), or to another address than the first frame of the
+call went to. Such a call ends after 60 s as before. Each call of
+`GET /api/v1/calls` counts its frames in `keepalives` and
+`keepalive_errors`.
 
 ### Intercom calls
 

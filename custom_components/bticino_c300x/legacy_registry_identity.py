@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiohttp import ClientError, ClientTimeout
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import aiohttp_client
 
 from . import discovery_move
@@ -108,7 +107,10 @@ async def _public_version(hass: Any, host: str, port: int) -> str | None:
 
 
 async def async_prove_registry_owner(hass: Any, entry: Any, version: str | None) -> LegacyRegistryProof | None:
-    """Collect proof *before* normal authenticated setup. Never use discovery as an endpoint."""
+    """Collect proof *before* normal authenticated setup. Never use discovery as an endpoint.
+
+    Never stops the setup: without a complete, current proof the entry keeps its identity.
+    """
     saved = entry_identity_connection(entry)
     token = saved[CONF_AGENT_TOKEN]
     if not version:
@@ -125,14 +127,13 @@ async def async_prove_registry_owner(hass: Any, entry: Any, version: str | None)
     # name on the same nonce-only route, then verify it with a fresh challenge.
     status, reply = await discovery_move._async_request_proof(hass, host, port, secrets.token_hex(32))
     name = reply.get("id") if status == 200 and isinstance(reply, dict) else None
-    if name == USB_ID:
+    # No answer, no name (noAuth or a short key give none) or a key that cannot sign: nothing to prove.
+    if (not isinstance(name, str) or name == USB_ID or agent_station_id(name) != name
+            or name == "c300x-000000000000" or not isinstance(token, str) or len(token) < 32):
         return None
-    if (not isinstance(name, str) or agent_station_id(name) != name or name == "c300x-000000000000"
-            or not isinstance(token, str) or len(token) < 32):
-        raise ConfigEntryNotReady("Cannot verify ownership of the station's changed identity")
     proof = LegacyRegistryProof(owner, name, previous)
     if (not proof.is_current(hass)
             or await discovery_move.async_identity_proven(hass, host, port, name, token) is not True
             or not proof.is_current(hass)):
-        raise ConfigEntryNotReady("Cannot verify ownership of the station's changed identity")
+        return None
     return proof

@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.4.2 - 2026-12-11
+
+Fixed:
+
+- **Station stopped loading after the update (#147):** after the update to
+  3.3.0 or later, a station that was set up with an early version could stop
+  loading with "Cannot verify ownership of the station's changed identity"
+  and lose all its entities, for example when its agent runs without key
+  checking (Agent noAuth). Such stations load again. Update the integration
+  and restart Home Assistant; no agent update is needed.
+
 ## v3.4.1 - 2026-12-10
 
 Changes:

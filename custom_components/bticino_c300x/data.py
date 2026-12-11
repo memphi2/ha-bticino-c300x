@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from .api import C300XAgentApi
     from .assist_satellite import C300XAssistSatellite
     from .display_notifications import DisplayNotifications
+    from .legacy_registry_identity import LegacyRegistryProof
     from .speaker_queue import SpeakerQueue
     from .stair_light import StairLightTimer
 
@@ -381,6 +382,8 @@ class BticinoC300XRuntimeData:
     media_timeline: C300XMediaTimeline = field(default_factory=C300XMediaTimeline)
     calls: C300XCallRegistry = field(default_factory=C300XCallRegistry)
     agent_update_state: AgentUpdateState | None = None
+    # This setup's proof that the entry under the old shared name owns the station; none: its identity stays.
+    legacy_registry_proof: LegacyRegistryProof | None = None
     # A failed door-level write was logged as a warning; repeats log at debug.
     doorstation_audio_level_failed: bool = False
     resources: C300XRuntimeResources = field(default_factory=C300XRuntimeResources)

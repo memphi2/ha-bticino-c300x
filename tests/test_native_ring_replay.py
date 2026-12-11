@@ -263,11 +263,12 @@ def test_the_idle_ring_leg_sleeps_until_its_next_keepalive(replay_binary):
     assert result.returncode == 0, result.stdout + result.stderr
     seen = {key: int(value) for key, value in re.findall(r"(\w+)=(-?\d+)", result.stdout)}
     assert seen["idle_seconds"] == 250
-    assert 24 <= seen["keepalives"] <= 25
-    assert seen["wakeups"] <= 27, seen
-    assert 9000 < seen["longest_wait_ms"] <= 10000
-    assert 240_000 <= seen["register_after_ms"] < 242_000
-    assert seen["ring_progress_ms"] < 1000 and seen["stop_ms"] < 1000, seen
+    # Simulated time, exact on any host: a wake-up per keepalive, both intervals kept.
+    assert seen["keepalives"] == 24 and seen["wakeups"] == 25, seen
+    assert seen["longest_wait_ms"] == 10_000 and seen["register_after_ms"] == 240_000, seen
+    # Real time: what ended the leg's long wait, not how fast the host was.
+    assert seen["ring_wait_ms"] > 1000 and seen["stop_wait_result"] < 0, seen
+    assert seen["stop_ms"] < ring_register_timing()[0] * 1000, seen
     assert seen["ondemand_invites"] == 0
 
 

@@ -137,7 +137,10 @@ class RingCaptureUseCase:
                         # Reserve HA admission through recording and cleanup;
                         # existing/opening consumers are checked separately.
                         admission.enter_context(media_stop_scope(resources, "doorbell"))
-                status = await self._async_ensure_not_busy(capture_mode)
+                status = await self._async_ensure_not_busy(
+                    capture_mode, answers=not on_demand and (include_audio or announcement_path is not None),
+                    sound=include_audio,
+                )
                 if not on_demand:
                     self._ensure_ring_capture_runtime(runtime)
                     if unit_id is not None or call_id is not None:
@@ -248,7 +251,6 @@ class RingCaptureUseCase:
     def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any], sound: bool) -> None:
         talk_sessions = getattr(runtime.resources, "media_talk_session_count", None)
         try:
-            raise_if_ring_capture_blocked(status)
             raise_if_ring_answer_blocked(
                 status, sound=sound, talk_sessions=talk_sessions() if callable(talk_sessions) else 0,
             )
@@ -282,11 +284,17 @@ class RingCaptureUseCase:
             return self._owns_ring_capture(runtime) and guard.matches(status)
         return False
 
-    async def _async_ensure_not_busy(self, capture_mode: str = "ring") -> Mapping[str, Any]:
+    async def _async_ensure_not_busy(
+        self, capture_mode: str = "ring", *, answers: bool = False, sound: bool = False,
+    ) -> Mapping[str, Any]:
         try:
             status = await self._entry.runtime_data.api.async_doorbell_video_status()
         except Exception as err:
             raise home_assistant_error("agent_command_failed", entry=self._entry) from err
+        if answers:
+            # Its room on the answered call, not on the ring as it is.
+            self._raise_if_ring_answer_blocked(self._entry.runtime_data, status, sound)
+            return cast(Mapping[str, Any], status)
         try:
             if capture_mode == "on_demand":
                 raise_if_on_demand_capture_blocked(self._entry, status)

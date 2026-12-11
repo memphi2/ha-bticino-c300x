@@ -256,25 +256,30 @@ def test_clients_left_on_the_call_do_not_keep_it_open(capture, clients, during_p
     assert bus.listeners == []
 
 
-def _watch(status, clients):
+def _watch(status, clients, entrance=0):
+    """clients on the station's picture path, entrance on the ring's entrance preview until the answer."""
+    answered = bool(status["bridge"].get("ring_answered"))
     status["bridge"].update(
-        clients=clients, max_clients=3, ring_media_active=True,
-        ring_preview_sharing=not status["bridge"].get("ring_answered"),
+        clients=clients + (0 if answered else entrance), ring_preview_clients=0 if answered else entrance,
+        max_clients=3, ring_media_active=True, ring_preview_sharing=not answered,
     )
 
 
 @pytest.mark.parametrize("bound", [False, True])
-@pytest.mark.parametrize("clients", [1, 2])
-def test_sound_capture_answers_beside_the_previews_and_hangs_up(capture, clients, bound):
-    """A card and the dashboard renderer watch the ring: the capture is one more client of the answered call."""
+@pytest.mark.parametrize(("clients", "entrance"), [(1, 0), (2, 0), (2, 1), (1, 2)])
+def test_sound_capture_answers_beside_the_previews_and_hangs_up(capture, clients, entrance, bound):
+    """A card and the dashboard renderer watch the ring: the capture is one more client of the answered call.
+
+    An entrance card's preview takes none of the call's places: the agent retires it at the answer.
+    """
     use_case, entry, _, recording, status = capture
     api = entry.runtime_data.api
-    _watch(status, clients)
+    _watch(status, clients, entrance)
     original_answer = api.async_answer_doorbell_call.side_effect
 
     async def answer():
         await original_answer()
-        _watch(status, clients)
+        _watch(status, clients, entrance)
 
     async def act(*args):
         if args[-1] == "answer":

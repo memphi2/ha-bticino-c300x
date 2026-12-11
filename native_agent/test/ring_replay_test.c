@@ -1268,6 +1268,63 @@ static void ring_answer_three_rtsp_clients(void) {
     assert_current("");
 }
 
+/* Three clients watch a ring, one of them the entrance's preview. The answer
+ * retires that one, and the recording of the answered call takes its place.
+ * The agent's loop looks at the call before it sends the answer's reply
+ * (c300x_call_hub_tick before c300x_video_control_tick); this case calls
+ * the route itself, so it waits for that look. */
+static void ring_answer_takes_the_entrance_preview_place(void) {
+    int preview;
+    char id[32], path[96], track[120];
+    struct c300x_video_status current;
+    ring_with_caller(id, &preview);
+    int second = rtsp_open();
+    assert(rtsp_play(second, "/doorbell-video") == 200);
+    status(&current);
+    assert(current.clients == 2 && current.ring_preview_clients == 0 && current.max_clients == 3);
+    snprintf(path, sizeof(path), "/ring-preview/%s/20", id);
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    int entrance = rtsp_open();
+    assert(rtsp_request(entrance, "DESCRIBE", path, "") == 200);
+    assert(rtsp_request(entrance, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(entrance, "PLAY", path, "") == 200);
+    status(&current);
+    assert(current.clients == 3 && current.ring_preview_clients == 1 && current.max_clients == 3);
+    int extra = rtsp_open();
+    assert(rtsp_request(extra, "DESCRIBE", "/doorbell-video", "") == 453);
+    close(extra);
+
+    call_api_action(id, "answer", 200);
+    wait_clients(2);
+    status(&current);
+    assert(current.clients == 2 && current.ring_preview_clients == 0 && current.max_clients == 3);
+    /* Retired, not gone: its connection still holds its place when the recording comes. */
+    int recording = rtsp_open();
+    int code = rtsp_play(recording, "/doorbell");
+    if (code != 200) {
+        c300x_media_bridge_status(runtime->video, &current);
+        fprintf(stderr, "recording after the answer: %d %s\n", code, current.last_rtsp_reject_reason);
+    }
+    assert(code == 200);
+    status(&current);
+    assert(current.clients == 3 && current.ring_preview_clients == 0);
+    /* The picture-only previews of the station path stay. */
+    assert(rtsp_request(preview, "OPTIONS", "/doorbell-video", "") == 200);
+    assert(rtsp_request(second, "OPTIONS", "/doorbell-video", "") == 200);
+    wait_ring_code(200, 1);
+    wait_event("call.answered", 1, NULL, 0);
+
+    call_api_action(id, "hangup", 200);
+    wait_byes(1);
+    wait_event("call.ended", 1, NULL, 0);
+    close(recording);
+    close(entrance);
+    close(second);
+    close(preview);
+    wait_clients(0);
+    assert_current("");
+}
+
 /* Capture 13:37:27-13:38:35: the display answers; the agent's ring leg is
  * cancelled while the display call goes on until its end frame. */
 static void lifecycle_station_answer_station_hangup(void) {
@@ -4863,6 +4920,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
     else if (strcmp(argv[1], "ring_answer_three_rtsp_clients") == 0) ring_answer_three_rtsp_clients();
+    else if (strcmp(argv[1], "ring_answer_takes_the_entrance_preview_place") == 0)
+        ring_answer_takes_the_entrance_preview_place();
     else if (strcmp(argv[1], "lifecycle_station_answer_station_hangup") == 0) lifecycle_station_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ha_answer_station_hangup") == 0) lifecycle_ha_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ondemand_view") == 0) lifecycle_ondemand_view();

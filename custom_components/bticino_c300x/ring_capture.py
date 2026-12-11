@@ -417,23 +417,24 @@ def raise_if_ring_answer_blocked(status: Mapping[str, Any], *, sound: bool, talk
     Said before the call is touched: the check after the answer would fail
     and the visitor would be answered and hung up on, with no clip. With
     ``sound`` the capture joins the answered call as one more sound client;
-    the ring's previews stay, so the agent must have a client left for it.
+    the ring's previews stay, so the agent must have a client left for it,
+    counting out the entrance previews its answer retires.
     An announcement without sound records the picture path, which an
     answered call shares with nobody. ``talk_sessions``: camera sessions
     with sound, or still opening, are someone in the call or about to be.
     """
 
     snapshot = rtsp_resource_snapshot_from_status(status)
+    watched = (snapshot.rtsp_clients or 0) > 0
     if talk_sessions > 0:
         reason = "camera_session_active"
-    elif sound:
-        decision = decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, snapshot)
-        if decision.allowed:
-            return
-        reason = decision.reason
-    elif (snapshot.rtsp_clients or 0) > 0:
+    elif watched and snapshot.owner is RtspSessionOwner.RING_ANSWERED:
+        # Answered by someone else, who is in it: not the capture's call.
+        reason = "call_answered"
+    elif watched and not sound:
         reason = "preview_client_blocks_answer"
     else:
+        raise_if_ring_capture_blocked(status, own_answer=sound)
         return
     raise HomeAssistantError(f"C300X ring capture busy: {reason}")
 

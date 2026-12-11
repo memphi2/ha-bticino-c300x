@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.4.1`
+- Current agent version: `3.5.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -1656,7 +1656,12 @@ state. `bridge.audio_level` reports the door level and fine adjustment (see
 being driven. `bridge.unit_view_clients` counts the connected, unparked
 clients of a fixed outdoor-unit or camera path (see Source-specific RTSP
 video), in their own view or joined to another view; they are part of
-`bridge.clients`.
+`bridge.clients`. `bridge.ring_preview_clients` counts the connected, unparked
+clients of the ring's entrance preview (`/ring-preview/<call_id>/<unit_id>`),
+also part of `bridge.clients`. The answer retires them, and a client that
+connects to the answered call takes a retired client's place: before the
+answer, `clients - ring_preview_clients` of `max_clients` places are taken
+for the answered call.
 
 `bridge.view` names the running on-demand view, as a connection would meet
 it, without opening one: `null` when no view runs that a connection could

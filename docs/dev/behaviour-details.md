@@ -786,9 +786,10 @@ a second capture on the same device is rejected while one runs.
   ringing call and records beside the clients that show the ring: the station
   card's preview stays, without sound, and the call is hung up after the clip
   with them still attached. An entrance card's preview ends at the answer, as
-  at any answer. The capture is refused and the call keeps ringing, instead of
-  being answered and dropped, when the agent has no client left for it (three
-  per call), when a card listens, talks or is still opening, and for an
+  at any answer, and takes none of the call's places. The capture is refused
+  and the call keeps ringing, instead of being answered and dropped, when the
+  agent has no client left for it (three per call), when the call is answered
+  already and watched, when a card listens, talks or is still opening, and for an
   announcement without audio while a client watches. Video only shares the
   preview. Hang-up is skipped when the captured call cannot be identified
   reliably.

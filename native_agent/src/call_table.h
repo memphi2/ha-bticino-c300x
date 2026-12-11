@@ -16,7 +16,9 @@
 #define C300X_CALL_RINGING_TIMEOUT_MS 90000
 /* An answered call is checked against the media state once the station's
  * conversation timer (60 s) and the agent's display guard (65 s) are over,
- * and every few seconds after that; a view from its start on. */
+ * and every few seconds after that; a view from its start on. A call that
+ * Home Assistant answered lasts longer (call_keepalive.h): the check finds
+ * its ring leg up and comes again. */
 #define C300X_CALL_GUARD_MS 66000
 #define C300X_CALL_PROBE_MS 5000
 #define C300X_CALL_ENDED_KEEP_MS 60000
@@ -53,6 +55,12 @@ struct c300x_call {
     long long closed_ms;
     long long probe_ms;
     long long updated_ms;
+    long long answered_ms;           /* the ring call was answered then */
+    /* The keep-alive frames of the conversation (call_keepalive.h). */
+    long long keep_ms;               /* its last due time was taken then, 0 before the first */
+    char keep_where[C300X_UNIT_WHERE_LEN]; /* where they went, empty before the first */
+    unsigned int keepalives;         /* the station took them */
+    unsigned int keepalive_errors;   /* refused, or not sent */
 };
 
 /* The calls mirror the agent's ring session: a ring the duplicate filter

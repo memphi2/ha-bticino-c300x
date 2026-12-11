@@ -28,6 +28,9 @@ New:
   PCMU audio codec: firmware `3.0.6` always runs it; on `1.7.x` and `2.0.2`
   choose **PCMU** under **Configure > Video and audio > Audio codec**. They
   are not available on the Classe 100X, whose codec is Speex.
+- **Longer calls:** a call that you answer from Home Assistant now lasts up
+  to three minutes instead of one. Run the agent update Repair after the
+  update.
 - **Blueprint "BTicino Visitor description announcement":** says the
   visitor description of a ring on speakers in the house, optionally only
   when someone is home.

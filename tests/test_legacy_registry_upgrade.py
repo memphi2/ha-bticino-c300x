@@ -5,7 +5,6 @@ import hmac
 import json
 import re
 from ipaddress import IPv4Address
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
@@ -23,7 +22,6 @@ from custom_components.bticino_c300x import (
     config_flow,
     config_flow_auth,
 )
-from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 from custom_components.bticino_c300x.const import DOMAIN
 from custom_components.bticino_c300x.discovery import C300X_ZEROCONF_TYPE
 from custom_components.bticino_c300x.identity import station_id_known
@@ -107,10 +105,9 @@ async def sync(hass, entry):
     manager = C300XRuntimeManager(hass, entry)
     manager.api = manager._build_agent_api()
     await manager.async_validate_agent()
-    entry.runtime_data = SimpleNamespace(
-        calls=C300XCallRegistry(), api=manager.api, capabilities=manager.capabilities, agent_info=manager.setup_data,
-        agent_update_state=manager.agent_update_state, legacy_registry_proof=manager._legacy_registry_proof,
-    )
+    # The product's own runtime data, as async_setup stores it between these two steps.
+    manager.unregister_webhook = manager.unregister_event_webhook = lambda: None
+    manager._store_runtime_data()
     await manager.async_sync_calls()
     return manager
 
@@ -327,6 +324,29 @@ def test_unit_refresh_after_setup_reloads_only_for_a_proven_identity_change(
                 assert await call_sync.async_refresh_units(hass, entry)
             assert scheduled == [entry.entry_id] * reloads * 2
             assert entry.unique_id == USB.replace("-", "") and entry.data.get("station_id") == (stored or (None if proven else USB))
+        finally:
+            await hass.async_stop(force=True)
+    asyncio.run(run())
+
+
+def test_entry_from_3_0_without_proof_or_units_reloads_once_for_its_old_name(tmp_path, station, monkeypatch):
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            entry = legacy_entry(hass, None)
+            station.proof, station.units = "unavailable", {"default_unit": None, "units": []}
+            await sync(hass, entry)
+            assert entry.version == 1 and "station_id" not in entry.data and not station_id_known(entry)
+            station.units = UNITS
+            scheduled = []
+            monkeypatch.setattr(hass.config_entries, "async_schedule_reload", scheduled.append)
+            assert await call_sync.async_refresh_units(hass, entry)
+            assert scheduled == [entry.entry_id]
+            await sync(hass, entry)  # The scheduled reload: the next setup reads the units.
+            assert entry.unique_id == USB.replace("-", "") and entry.data["station_id"] == USB and entry.version == 2
+            for _ in range(2):
+                assert await call_sync.async_refresh_units(hass, entry)
+            assert scheduled == [entry.entry_id] and entry.data["station_id"] == USB
         finally:
             await hass.async_stop(force=True)
     asyncio.run(run())

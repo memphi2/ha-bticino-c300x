@@ -74,15 +74,27 @@ static int device_pcmu = 1;
 int __wrap_c300x_audio_codec_device_is_pcmu(void) { return device_pcmu; }
 
 static atomic_llong clock_offset;
+/* Above zero: the agent's clock stands at this instant and only clock_offset
+ * moves it. Otherwise the real clock runs, this much behind. */
+static atomic_llong idle_clock;
 long long __real_c300x_monotonic_ms(void);
-long long __wrap_c300x_monotonic_ms(void) { return __real_c300x_monotonic_ms() + atomic_load(&clock_offset); }
+long long __wrap_c300x_monotonic_ms(void) {
+    long long idle = atomic_load(&idle_clock);
+    return (idle > 0 ? idle : __real_c300x_monotonic_ms() + idle) + atomic_load(&clock_offset);
+}
 
 /* The idle ring leg in simulated time: while idle_budget_ms lasts, a wait
  * that would find nothing to read passes at once and moves the clock by its
- * timeout. Counts the leg's wake-ups and when it sent its keepalives. */
+ * timeout. Nothing else moves the clock in that phase, so the instants the
+ * leg sees do not depend on how long the host takes; the clock runs again,
+ * from where the simulation left it, once the budget is used up. Counts the
+ * leg's wake-ups and when it sent its keepalives. */
 #define IDLE_KEEPALIVES 40
 static atomic_llong idle_budget_ms;
 static atomic_int idle_wakeups, idle_longest_wait_ms, long_wait_active;
+/* How the leg's last wait of several seconds ended, and the timeout of the
+ * wait that brought it the first INVITE. */
+static atomic_int long_wait_result, invite_wait_ms;
 static atomic_int idle_keepalives;
 static long long idle_keepalive_at[IDLE_KEEPALIVES];
 static atomic_int idle_registers;
@@ -95,13 +107,23 @@ int __wrap_c300x_media_sip_poll_message(int fd, char *buffer, size_t capacity, i
         atomic_fetch_add(&idle_wakeups, 1);
         if (timeout_ms > atomic_load(&idle_longest_wait_ms)) atomic_store(&idle_longest_wait_ms, timeout_ms);
         atomic_fetch_add(&clock_offset, timeout_ms);
+        if (atomic_load(&idle_budget_ms) <= timeout_ms) {
+            atomic_store(&idle_clock, atomic_load(&idle_clock) - __real_c300x_monotonic_ms());
+        }
         atomic_fetch_sub(&idle_budget_ms, timeout_ms);
         buffer[0] = '\0';
         return 0;
     }
     if (timeout_ms > 1000) atomic_store(&long_wait_active, 1);
     result = __real_c300x_media_sip_poll_message(fd, buffer, capacity, timeout_ms);
-    if (timeout_ms > 1000) atomic_store(&long_wait_active, 0);
+    if (result > 0 && strncmp(buffer, "INVITE ", 7) == 0) {
+        int unset = 0;
+        atomic_compare_exchange_strong(&invite_wait_ms, &unset, timeout_ms);
+    }
+    if (timeout_ms > 1000) {
+        atomic_store(&long_wait_result, result);
+        atomic_store(&long_wait_active, 0);
+    }
     return result;
 }
 ssize_t __real_c300x_media_sip_send_all(int fd, const char *data, size_t size);
@@ -110,7 +132,7 @@ ssize_t __wrap_c300x_media_sip_send_all(int fd, const char *data, size_t size) {
         if (size == 4 && memcmp(data, "\r\n\r\n", 4) == 0) {
             int index = atomic_fetch_add(&idle_keepalives, 1);
             if (index < IDLE_KEEPALIVES) idle_keepalive_at[index] = __wrap_c300x_monotonic_ms();
-        } else if (size > 9 && memcmp(data, "REGISTER ", 9) == 0) {
+        } else if (size > 9 && memcmp(data, "REGISTER ", 9) == 0 && !strstr(data, "\r\nExpires: 0\r\n")) {
             int index = atomic_fetch_add(&idle_registers, 1);
             if (index < 8) idle_register_at[index] = __wrap_c300x_monotonic_ms();
         }
@@ -2854,37 +2876,42 @@ static void lost_first_register(void) {
 }
 
 /* The idle ring leg sleeps until its next keepalive or REGISTER is due, not
- * second by second: over 250 idle seconds it wakes about once per keepalive,
- * keeps both intervals, takes a ring in the middle of a long wait at once and
+ * second by second: over 250 idle seconds it wakes once per keepalive, keeps
+ * both intervals, takes a ring in the middle of a long wait at once and
  * stops at once. */
 #define IDLE_SECONDS 250
 static void ring_leg_idle(void) {
-    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    /* A renewal whose answer comes too late on a loaded host costs the leg
+     * its reply wait and its retry pause, as a first REGISTER does. */
+    long long deadline = __real_c300x_monotonic_ms() + RING_REGISTERED_WAIT_MS;
     while (atomic_load(&idle_budget_ms) > 0) {
         assert(__real_c300x_monotonic_ms() < deadline);
         usleep(2000);
     }
     int wakeups = atomic_load(&idle_wakeups), keepalives = atomic_load(&idle_keepalives);
-    /* The last REGISTER is the renewal; the one before it started the leg. A
-     * loaded host may have needed more than one attempt for that. */
+    /* The clock stood still but for the leg's own waits, so every instant is
+     * exact. A loaded host may have needed more than one attempt to register
+     * or to renew: each attempt is at the start or at the renewal. */
     int registers = atomic_load(&idle_registers);
     assert(registers >= 2 && registers <= 8 && registers == atomic_load(&ring_registers));
-    long long started = idle_register_at[registers - 2];
+    long long started = idle_register_at[0];
     long long registered = idle_register_at[registers - 1] - started;
     printf("idle_seconds=%d wakeups=%d keepalives=%d longest_wait_ms=%d register_after_ms=%lld\n", IDLE_SECONDS, wakeups,
            keepalives, atomic_load(&idle_longest_wait_ms), registered);
     fflush(stdout);
-    assert(keepalives >= IDLE_SECONDS / 10 - 1 && keepalives <= IDLE_SECONDS / 10 && keepalives <= IDLE_KEEPALIVES);
-    for (int index = 1; index < keepalives; index++) {
-        long long spacing = idle_keepalive_at[index] - idle_keepalive_at[index - 1];
-        assert(spacing >= 10000 && spacing < 11000);
+    assert(registered == 240000);
+    for (int index = 1; index < registers; index++) {
+        assert(idle_register_at[index] == started || idle_register_at[index] == started + 240000);
     }
-    /* Both intervals run from the REGISTER's answer, which takes real time. */
-    assert(idle_keepalive_at[0] - started >= 10000 && idle_keepalive_at[0] - started < 12000);
-    assert(registered >= 240000 && registered < 242000);
+    /* One keepalive every 10 s from the REGISTER's answer; the 25th is due
+     * when the budget ends and is not counted. */
+    assert(keepalives == IDLE_SECONDS / 10 - 1 && keepalives <= IDLE_KEEPALIVES);
+    for (int index = 0; index < keepalives; index++) {
+        assert(idle_keepalive_at[index] == started + 10000LL * (index + 1));
+    }
     /* One wake-up per keepalive; the REGISTER shares the 24th. */
-    assert(wakeups <= IDLE_SECONDS / 10 + 2);
-    assert(atomic_load(&idle_longest_wait_ms) > 9000 && atomic_load(&idle_longest_wait_ms) <= 10000);
+    assert(wakeups == IDLE_SECONDS / 10);
+    assert(atomic_load(&idle_longest_wait_ms) == 10000);
 
     /* Real time from here: the leg is in a wait of several seconds. */
     deadline = __real_c300x_monotonic_ms() + WAIT_MS;
@@ -2893,9 +2920,11 @@ static void ring_leg_idle(void) {
         usleep(2000);
     }
     unanswered();
-    printf("ring_progress_ms=%lld\n", ring_progress_ms);
+    /* The ring came out of a wait of several seconds, which a message ends
+     * as it arrives: how long the 183 took after that measures the host. */
+    printf("ring_progress_ms=%lld ring_wait_ms=%d\n", ring_progress_ms, atomic_load(&invite_wait_ms));
     fflush(stdout);
-    assert(ring_progress_ms < 1000);
+    assert(atomic_load(&invite_wait_ms) > 1000);
 
     deadline = __real_c300x_monotonic_ms() + WAIT_MS;
     while (!atomic_load(&long_wait_active)) {
@@ -2904,10 +2933,17 @@ static void ring_leg_idle(void) {
     }
     long long stop = __real_c300x_monotonic_ms();
     c300x_video_set_ring_receiver_enabled(runtime->video, 0);
+    long long stop_ms = __real_c300x_monotonic_ms() - stop;
     struct c300x_video_status stopped;
     status(&stopped);
-    printf("stop_ms=%lld\n", __real_c300x_monotonic_ms() - stop);
-    assert(!stopped.ring_registered && __real_c300x_monotonic_ms() - stop < 1000);
+    printf("stop_ms=%lld stop_wait_result=%d\n", stop_ms, atomic_load(&long_wait_result));
+    fflush(stdout);
+    /* The stop ended the leg's wait (its socket was shut down), the wait's
+     * timer did not. The one bound on real time that stays: the station does
+     * not answer the leg's last REGISTER, so a stop that waited for that
+     * answer takes the whole reply wait. */
+    assert(!stopped.ring_registered && atomic_load(&long_wait_result) < 0);
+    assert(stop_ms < AGENT_RING_REPLY_SECONDS * 1000);
 }
 
 static void wait_receiver(int enabled) {
@@ -4688,7 +4724,10 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "ring_preview_silence_speex")) device_pcmu = 0;
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
-    if (strcmp(argv[1], "ring_leg_idle") == 0) atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
+    if (strcmp(argv[1], "ring_leg_idle") == 0) {
+        atomic_store(&idle_clock, __real_c300x_monotonic_ms());
+        atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
+    }
     alarm(60);
     signal(SIGPIPE, SIG_IGN);
     static struct c300x_config config;

@@ -12,7 +12,7 @@
 
 ## Supported Release Line
 
-- `3.4.x`: current stable (3.4.1): Home Assistant dashboard page on the Classe 300X display, Home Assistant ringing with Smartphone forwarding and encrypted camera streams on the display. Tested on a Classe 300X with firmware 1.7.19; other firmware and the Classe 100X were checked offline only. Includes 3.3.x ([version history](CHANGELOG.md)).
+- `3.4.x`: current stable (3.4.2): Home Assistant dashboard page on the Classe 300X display, Home Assistant ringing with Smartphone forwarding and encrypted camera streams on the display. Tested on a Classe 300X with firmware 1.7.19; other firmware and the Classe 100X were checked offline only. Includes 3.3.x ([version history](CHANGELOG.md)).
 - `3.3.x`: previous stable; upgrade to 3.4.x for maintenance fixes
 - `3.2.x`: no longer maintained; upgrade to 3.4.x
 - `3.1.x`: no longer maintained; upgrade to 3.4.x

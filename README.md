@@ -2,7 +2,7 @@
 
 [![Validate](https://img.shields.io/badge/checks-local%20%2B%20CI-2ea44f?style=flat-square)](.github/workflows/validate.yml)
 [![Quality](https://img.shields.io/badge/HA%20Quality%20Scale-Self%20assessment-0366d6?style=flat-square)](docs/dev/quality-scale.md)
-[![Release](https://img.shields.io/badge/release-v3.4.1-0366d6?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.4.2-0366d6?style=flat-square)](CHANGELOG.md)
 [![Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5?style=flat-square)](https://contributors.home-assistant.io/marketplace/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
@@ -118,7 +118,7 @@ dashboard in dark mode. Turn Page 0 off to return to the built-in pages.
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[What's new in 3.4.1](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.4.2](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

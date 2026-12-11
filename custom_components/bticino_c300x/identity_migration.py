@@ -56,8 +56,13 @@ def _current_id(entry: BticinoC300XConfigEntry) -> str:
     return valid_station_id(entry.data.get(CONF_STATION_ID)) or str(entry.entry_id)
 
 
-def identity_migration_needed(entry: BticinoC300XConfigEntry, agent_station_id: str | None) -> bool:
-    """True until the entry carries the station id the agent reports."""
+def identity_migration_needed(
+    entry: BticinoC300XConfigEntry, agent_station_id: str | None, proof: LegacyRegistryProof | None = None,
+) -> bool:
+    """True until the entry carries the station id the agent reports.
+
+    An entry under the old shared name takes another reported name only with proof.
+    """
 
     new = valid_station_id(agent_station_id)
     if uses_usb_id(entry):
@@ -65,7 +70,9 @@ def identity_migration_needed(entry: BticinoC300XConfigEntry, agent_station_id: 
         if not bundle_matches(state):
             return False
         if new is not None and new != USB_ID:
-            return True  # May need just the config-entry UID after an earlier registry migration.
+            if proof is not None and proof.reported == new:
+                return True  # May need just the config-entry UID after an earlier registry migration.
+            return valid_station_id(entry.data.get(CONF_STATION_ID)) is None  # From 3.0: the old shared name.
     return new is not None and (new != _current_id(entry) or entry.version < ENTRY_VERSION)
 
 
@@ -78,7 +85,12 @@ def async_migrate_reported_identity(
         if not bundle_matches(state):
             return  # The existing agent update Repair owns a mismatched bundle.
         if proof is not None or reported != USB_ID:
-            if proof is None or proof.owner.entry is not entry or proof.reported != reported or not proof.is_current(hass):
+            if proof is None:
+                if valid_station_id(entry.data.get(CONF_STATION_ID)) is None:
+                    # Unproven and from 3.0: the old shared name, as 3.1 stored it; never the reported one.
+                    async_migrate_entry_identity(hass, entry, USB_ID, default_unit)
+                return
+            if proof.owner.entry is not entry or proof.reported != reported or not proof.is_current(hass):
                 return
             uid = discovery_unique_id({"id": reported})
             if _current_id(entry) == reported and entry.version >= ENTRY_VERSION:

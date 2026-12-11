@@ -155,3 +155,74 @@ def test_capture_waits_for_closing_provider_to_finish_its_stop(monkeypatch):
             await camera.async_will_remove_from_hass()
 
     asyncio.run(run())
+
+
+_PICTURE = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n"
+_LISTEN = _PICTURE + "m=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=recvonly\r\n"
+_TALK = _PICTURE + "m=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=sendrecv\r\n"
+
+
+def _ringing():
+    status = _idle(
+        media_owner="ring", ring_call_active=True, ring_media_active=True, unanswered_ring_call=True,
+        max_clients=3, ring_preview_sharing=True,
+    )
+    return {**status, "media_owner": "ring", "window_available": True}
+
+
+def test_ring_previews_that_only_watch_are_nobody_in_the_call(monkeypatch):
+    """A sound capture answers beside them; a card that listens, talks or still opens is someone in the call."""
+
+    async def run():
+        entry, camera = _camera_entry()
+        entry.runtime_data.api.async_doorbell_video_status = AsyncMock(return_value=_ringing())
+        provider = _FakeWebRTCProvider()
+        monkeypatch.setattr(camera_module, "_async_get_supported_webrtc_provider", AsyncMock(return_value=provider))
+        try:
+            for session_id in ("tablet", "hallway"):
+                await camera.async_handle_async_webrtc_offer(_PICTURE, session_id, lambda m: None)
+            assert [s.ring_preview for s in camera._webrtc_sessions.active.values()] == [True, True]
+            # The picture path: the agent gives these clients no sound, also after the answer.
+            assert {source.rsplit("/", 1)[1] for source in provider.offer_sources} == {"doorbell-video"}
+            assert camera._capture_media_session_count() == 2
+            assert camera._capture_talk_session_count() == 0
+
+            for expected, (session_id, offer) in enumerate((("listens", _LISTEN), ("talks", _TALK)), start=1):
+                await camera.async_handle_async_webrtc_offer(offer, session_id, lambda m: None)
+                assert camera._capture_talk_session_count() == expected
+            for session_id in ("listens", "talks"):
+                await camera._async_close_webrtc_session(session_id, stop_media=False)
+            assert camera._capture_talk_session_count() == 0
+
+            # An offer that has not opened yet may be a card answering.
+            with camera._webrtc_sessions.opening("tablet"):
+                assert camera._capture_talk_session_count() == 1
+            with camera._webrtc_sessions.opening("new"):
+                assert camera._capture_talk_session_count() == 1
+            assert camera._capture_talk_session_count() == 0
+        finally:
+            await camera.async_will_remove_from_hass()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("change", [
+    {"ring_preview": False}, {"wants_audio": True}, {"wants_backchannel": True}, {"owner": "home_call"},
+])
+def test_only_a_silent_ring_preview_is_left_out(change):
+    async def run():
+        _, camera = _camera_entry()
+        session = {
+            "provider": _FakeWebRTCProvider(), "owner": "doorbell", "send_message": lambda m: None,
+            "wants_audio": False, "wants_backchannel": False, "resource_id": "ring:test", "ready": True,
+            "ring_preview": True,
+        }
+        camera._webrtc_sessions.active["preview"] = camera_module._ProviderWebRTCSession(**session)
+        assert camera._capture_talk_session_count() == 0
+        camera._webrtc_sessions.active["other"] = camera_module._ProviderWebRTCSession(**{**session, **change})
+        assert camera._capture_media_session_count() == 2
+        assert camera._capture_talk_session_count() == 1
+        camera._webrtc_sessions.active.clear()
+        await camera.async_will_remove_from_hass()
+
+    asyncio.run(run())

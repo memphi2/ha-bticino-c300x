@@ -15,8 +15,13 @@ from ..event_payload import agent_event_key
 class RingCaptureCallGuard:
     """Reject cleanup after observed call transitions or ambiguous status.
 
-    The agent exposes no call id or conditional hangup. Its media-start timestamp
-    is only corroborating evidence, not an atomic call-ownership token.
+    The capture hangs up the call it answered: still the ring that was
+    answered then, by its media start, with no call event since. Who else
+    watches does not count. A ring's previews stay attached through the
+    answer and get no sound, and no card joins the call while the capture
+    holds the doorbell's admission. A capture bound to a call hangs up
+    through the agent's call-scoped action, which refuses another press; one
+    without a binding hangs up the current call on this evidence alone.
     """
 
     def __init__(self, hass: Any, entry_id: str) -> None:
@@ -52,11 +57,6 @@ class RingCaptureCallGuard:
     def matches(self, status: Mapping[str, Any]) -> bool:
         bridge = status.get("bridge")
         if not isinstance(bridge, Mapping):
-            return False
-        # The recorder has disconnected before cleanup. Any remaining client
-        # may be a newer viewer; unknown counts cannot authorize hangup either.
-        clients = bridge.get("clients")
-        if type(clients) is not int or clients != 0:
             return False
         return bool(
             self._unsubscribe is not None

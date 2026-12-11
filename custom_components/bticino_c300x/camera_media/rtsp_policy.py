@@ -21,6 +21,9 @@ class RtspConsumer(StrEnum):
     RING_PREVIEW = "ring_preview"
     RING_ANSWERED = "ring_answered"
     CAPTURE = "capture"
+    # A sound capture on the ring it answers itself: one more sound client of
+    # that call, beside the previews that watched the ring.
+    RING_ANSWER_CAPTURE = "ring_answer_capture"
     HOME_CALL = "home_call"
     UNKNOWN = "unknown"
 
@@ -174,11 +177,7 @@ def decide_rtsp_admission(
 
     active_clients = max(snapshot.rtsp_clients or 0, snapshot.local_sessions)
     if active_clients > 0:
-        if (
-            snapshot.sharing_supported
-            and active_clients < max(1, snapshot.max_clients)
-            and _is_shareable(consumer, snapshot.owner)
-        ):
+        if active_clients < max(1, snapshot.max_clients) and _may_share(consumer, snapshot):
             return RtspAdmissionDecision(
                 RtspAdmissionKind.ALLOW_SHARED,
                 "sharing_supported",
@@ -212,7 +211,18 @@ def _compatible_existing_owners(consumer: RtspConsumer) -> set[RtspSessionOwner]
             RtspSessionOwner.RING_PREVIEW,
             RtspSessionOwner.RING_ANSWERED,
         }
+    if consumer is RtspConsumer.RING_ANSWER_CAPTURE:
+        return {RtspSessionOwner.RING_PREVIEW, RtspSessionOwner.RING_ANSWERED}
     return set()
+
+
+def _may_share(consumer: RtspConsumer, snapshot: RtspResourceSnapshot) -> bool:
+    if consumer is RtspConsumer.RING_ANSWER_CAPTURE:
+        # The agent keeps a ring's previews at the answer, without sound, and
+        # admits sound clients up to the limit it reports. The preview flag
+        # turns off at the answer and says nothing about that.
+        return snapshot.owner in _compatible_existing_owners(consumer)
+    return snapshot.sharing_supported and _is_shareable(consumer, snapshot.owner)
 
 
 def _is_shareable(consumer: RtspConsumer, owner: RtspSessionOwner) -> bool:

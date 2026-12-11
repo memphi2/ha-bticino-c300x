@@ -49,6 +49,7 @@ from custom_components.bticino_c300x.ring_capture import (
     _safe_c300x_path,
     _validate_duration,
     async_capture_doorbell_ring_call,
+    raise_if_ring_answer_blocked,
     raise_if_ring_capture_blocked,
     ring_capture_media_items,
     ring_capture_media_path,
@@ -805,6 +806,80 @@ def test_capture_allows_shared_ring_preview_when_agent_reports_capacity(
     )
 
     assert ("ready", "rtsp://192.0.2.10:6554/doorbell-recorder") in calls
+
+
+def _answered_ring(clients: int) -> dict[str, Any]:
+    """An answered ring as the agent reports it: the previews stay, its preview flag is off."""
+    return {
+        "stream_path": "/doorbell-video",
+        "audio_stream_path": "/doorbell",
+        "recorder_stream_path": "/doorbell-recorder",
+        "bridge": {
+            "media_owner": "ring", "ring_call_active": True, "ring_media_active": True,
+            "ring_answered": True, "ring_audio_active": True,
+            "clients": clients, "max_clients": 3, "ring_preview_sharing": False,
+        },
+    }
+
+
+@pytest.mark.parametrize(("clients", "own_answer", "include_audio", "recorded"), [
+    (1, True, True, True),
+    (2, True, True, True),
+    (3, True, True, False),  # no client left
+    (1, False, True, False),  # someone else's answered call
+    (1, True, False, False),  # the picture path is not shared on an answered call
+])
+def test_capture_records_its_answered_call_beside_the_previews(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    clients: int, own_answer: bool, include_audio: bool, recorded: bool,
+) -> None:
+    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    entry = _FakeEntry(
+        runtime_data=_FakeRuntimeData(_FakeApi(_answered_ring(clients))),
+        data={CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554},
+    )
+    urls: list[str] = []
+
+    async def _ready(rtsp_url: str) -> None:
+        urls.append(rtsp_url)
+
+    async def _capture(rtsp_url: str, output: Path, **kwargs: Any) -> None:
+        urls.append(rtsp_url)
+
+    module = "custom_components.bticino_c300x.ring_capture."
+    monkeypatch.setattr(module + "_async_wait_rtsp_ready", _ready)
+    monkeypatch.setattr(module + "_async_run_ffmpeg", _capture)
+    monkeypatch.setattr(module + "_async_keep_talkback_alive_when_ready", _noop_talkback)
+    run = async_capture_doorbell_ring_call(
+        _FakeHass(tmp_path / "config"), entry, output_path=str(target),
+        include_audio=include_audio, own_answer=own_answer,
+    )
+    if recorded:
+        asyncio.run(run)
+        # The sound path: the only one an answered call gives a further client.
+        assert urls == ["rtsp://192.0.2.10:6554/doorbell"] * 2
+    else:
+        with pytest.raises(HomeAssistantError, match="ring capture busy"):
+            asyncio.run(run)
+        assert urls == []
+
+
+@pytest.mark.parametrize(("clients", "sound", "talk_sessions", "refused"), [
+    (0, True, 0, None), (1, True, 0, None), (2, True, 0, None),
+    (3, True, 0, "rtsp_consumer_active"),
+    (0, True, 1, "camera_session_active"), (1, True, 2, "camera_session_active"),
+    (0, False, 0, None), (1, False, 0, "preview_client_blocks_answer"),
+])
+def test_answer_is_refused_before_the_call_is_touched(
+    clients: int, sound: bool, talk_sessions: int, refused: str | None,
+) -> None:
+    status = _answered_ring(clients)
+    status["bridge"].update(ring_answered=False, ring_audio_active=False, ring_preview_sharing=True)
+    if refused is None:
+        raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=talk_sessions)
+    else:
+        with pytest.raises(HomeAssistantError, match=f"ring capture busy: {refused}$"):
+            raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=talk_sessions)
 
 
 def test_video_only_capture_shares_ring_preview_without_talkback(

@@ -82,6 +82,14 @@ class CameraWebRTCSessions:
             if owner is None or session.owner == owner
         ]
 
+    def watching_ring_previews(self) -> int:
+        """Count the opened sessions that only show a ring: no sound, no microphone."""
+        return sum(
+            session.owner == "doorbell" and session.ring_preview
+            and not session.wants_audio and not session.wants_backchannel
+            for key, session in self.active.items() if key not in self.offers
+        )
+
     def has_resource(self, resource_id: str) -> bool:
         """Check whether a registered session still owns this media resource."""
         return any(session.resource_id == resource_id for session in self.active.values())

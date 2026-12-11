@@ -2043,7 +2043,19 @@
       "message": "La chiamata casa non è abilitata o non è supportata dal device agent {model} installato."
     },
     "ring_capture_busy": {
-      "message": "La registrazione della chiamata {model} è occupata perché un altro client video è già connesso."
+      "message": "{model} non può registrare la chiamata in questo momento: è in corso un'altra registrazione o una risposta, oppure la stazione è occupata. Riprova tra un momento."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} non ha registrato la chiamata: qualcuno è nella chiamata, oppure una scheda si sta collegando. Riprova tra un momento."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} non ha registrato la chiamata: tutti i posti per chi guarda questa chiamata sono occupati. Chiudi una vista della chiamata e riprova."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} non ha registrato la chiamata: la chiamata ha già avuto risposta e qualcuno vi partecipa."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} non ha riprodotto l'annuncio: senza audio registrato non è possibile finché qualcuno guarda la chiamata. Attiva «Includi audio» oppure chiudi le viste della chiamata."
     },
     "capture_announcement_requires_ring": {
       "message": "Gli annunci sono disponibili solo nella modalità campanello. Rimuovi announcement_path per registrare senza suonare."

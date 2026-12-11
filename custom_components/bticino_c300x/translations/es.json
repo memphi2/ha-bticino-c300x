@@ -2043,7 +2043,19 @@
       "message": "Home Call no está activado o el agente del dispositivo instalado en el {model} no lo admite."
     },
     "ring_capture_busy": {
-      "message": "La captura de llamada del {model} está ocupada porque ya hay otro cliente de vídeo conectado."
+      "message": "{model} no puede grabar la llamada ahora: hay otra grabación o una respuesta en curso, o la estación está ocupada. Inténtalo de nuevo en un momento."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} no ha grabado la llamada: alguien está en la llamada o una tarjeta se está conectando. Inténtalo de nuevo en un momento."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} no ha grabado la llamada: todos los puestos para ver esta llamada están ocupados. Cierra una vista de la llamada e inténtalo de nuevo."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} no ha grabado la llamada: la llamada ya está contestada y alguien está en ella."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} no ha reproducido el anuncio: sin sonido grabado no es posible mientras alguien ve la llamada. Activa «Incluir audio» o cierra las vistas de la llamada."
     },
     "capture_announcement_requires_ring": {
       "message": "Los anuncios solo están disponibles en el modo de captura de llamada. Quita announcement_path para una grabación a petición."

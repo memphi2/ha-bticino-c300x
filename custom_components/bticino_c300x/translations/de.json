@@ -2043,7 +2043,19 @@
       "message": "Zuhause-Anruf ist nicht aktiviert oder wird vom installierten {model}-Device-Agent nicht unterstützt."
     },
     "ring_capture_busy": {
-      "message": "Die {model}-Ring-Aufnahme ist belegt, weil bereits ein anderer Video-Client verbunden ist."
+      "message": "{model} kann das Klingeln gerade nicht aufnehmen: Eine andere Aufnahme oder eine Antwort läuft, oder die Station ist beschäftigt. Versuche es gleich noch einmal."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Jemand ist im Gespräch, oder eine Karte verbindet sich gerade. Versuche es gleich noch einmal."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Alle Plätze für Zuschauer dieses Anrufs sind belegt. Schließe eine Ansicht des Klingelns und versuche es erneut."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Der Anruf ist bereits angenommen, und jemand ist im Gespräch."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} hat die Ansage nicht abgespielt: Ohne aufgenommenen Ton geht sie nicht, solange jemand das Klingeln ansieht. Schalte „Mit Audio“ ein oder schließe die Ansichten des Klingelns."
     },
     "capture_announcement_requires_ring": {
       "message": "Ansagen sind nur im Aufnahmemodus Klingelruf verfügbar. Entferne announcement_path für eine Liveaufnahme ohne Klingeln."

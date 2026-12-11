@@ -2043,7 +2043,19 @@
       "message": "L'appel domicile n'est pas active ou n'est pas pris en charge par l'agent {model} installé."
     },
     "ring_capture_busy": {
-      "message": "La capture d'appel {model} est occupée, car un autre client vidéo est déjà connecte."
+      "message": "{model} ne peut pas enregistrer la sonnerie pour le moment : un autre enregistrement ou une réponse est en cours, ou la station est occupée. Réessayez dans un instant."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} n'a pas enregistré la sonnerie : quelqu'un est dans l'appel, ou une carte est en train de s'y connecter. Réessayez dans un instant."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} n'a pas enregistré la sonnerie : toutes les places pour regarder cet appel sont prises. Fermez une vue de la sonnerie, puis réessayez."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} n'a pas enregistré la sonnerie : l'appel a déjà été pris et quelqu'un y participe."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} n'a pas diffusé l'annonce : sans son enregistré, elle est impossible tant que quelqu'un regarde la sonnerie. Activez « Inclure l'audio » ou fermez les vues de la sonnerie."
     },
     "capture_announcement_requires_ring": {
       "message": "Les annonces sont disponibles uniquement en mode sonnette. Supprimez announcement_path pour enregistrer sans sonnerie."

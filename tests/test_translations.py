@@ -1150,3 +1150,22 @@ def test_ssh_and_display_leftover_texts_name_no_root_tool_and_no_old_agent() -> 
         for text in texts:
             assert not forbidden.search(text), (path.name, text)
         assert "SSH" in texts[1] and "root" in texts[1].casefold(), path.name
+
+
+def test_every_reason_a_ring_capture_is_refused_with_has_its_own_words_in_every_language() -> None:
+    component = TRANSLATIONS.parent
+    used = set()
+    for source in ("ring_capture.py", "use_cases/ring_capture.py"):
+        used |= set(re.findall(r'"(ring_capture_[a-z_]+)"', (component / source).read_text(encoding="utf-8")))
+    assert used == {
+        "ring_capture_busy", "ring_capture_call_in_use", "ring_capture_no_place", "ring_capture_call_answered",
+        "ring_capture_announcement_watched",
+    }
+    for path in (component / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        exceptions = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        messages = [exceptions[key]["message"] for key in sorted(used)]
+        assert len(set(messages)) == len(used), path.name
+        for message in messages:
+            assert message.startswith("{model} "), (path.name, message)
+            # The old text blamed a video client for every refusal.
+            assert not re.search(r"video.client|client.*v[ií]deo|Video-Client", message), (path.name, message)

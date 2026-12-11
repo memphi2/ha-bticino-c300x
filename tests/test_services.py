@@ -1561,12 +1561,15 @@ def test_capture_doorbell_call_service_records_audio_while_previews_watch(monkey
     asyncio.run(_run())
 
 
-@pytest.mark.parametrize(("clients", "talk_sessions", "data"), [
-    (3, 0, {}),  # every client of the agent is taken
-    (1, 1, {}),  # someone talks at a card, or a card is opening
-    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"}),
+@pytest.mark.parametrize(("clients", "talk_sessions", "data", "message"), [
+    (3, 0, {}, "ring_capture_no_place"),  # every client of the agent is taken
+    (1, 1, {}, "ring_capture_call_in_use"),  # someone talks at a card, or a card is opening
+    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"},
+     "ring_capture_announcement_watched"),
 ])
-def test_capture_doorbell_call_service_refuses_before_the_answer(monkeypatch, clients, talk_sessions, data) -> None:  # noqa: ANN001
+def test_capture_doorbell_call_service_refuses_before_the_answer(  # noqa: ANN001
+    monkeypatch, clients, talk_sessions, data, message,
+) -> None:
     """What could not record the answered call leaves the ring alone: nobody is answered and dropped."""
 
     async def _run() -> None:
@@ -1575,7 +1578,7 @@ def test_capture_doorbell_call_service_refuses_before_the_answer(monkeypatch, cl
         handler = hass.services.handlers[(DOMAIN, SERVICE_CAPTURE_DOORBELL_CALL)]
         with pytest.raises(SERVICE_VALIDATION_ERROR) as err:
             await handler(types.SimpleNamespace(data=data))
-        assert getattr(err.value, "translation_key", None) == "ring_capture_busy"
+        assert getattr(err.value, "translation_key", None) == message
 
         assert calls == []
         assert api.answer_doorbell_call_calls == []

@@ -566,6 +566,7 @@ class C300XRuntimeManager:
             agent_info=self.setup_data,
             loaded_platforms=self.platforms,
             agent_update_state=self.agent_update_state,
+            legacy_registry_proof=getattr(self, "_legacy_registry_proof", None),
             speaker_queue=(
                 SpeakerQueue(
                     self.hass, self._api(), mic=assist_satellite_supported(self.capabilities),

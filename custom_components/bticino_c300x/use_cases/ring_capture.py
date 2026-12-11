@@ -20,6 +20,7 @@ from ..doorstation_audio import async_ensure_doorstation_audio_level
 from ..entry_locks import entry_lock
 from ..exceptions import home_assistant_error, service_validation_error
 from ..ring_capture import (
+    RingCaptureBusy,
     async_capture_doorbell_ring_call,
     ensure_on_demand_capture_runtime,
     raise_if_on_demand_capture_blocked,
@@ -254,8 +255,8 @@ class RingCaptureUseCase:
             raise_if_ring_answer_blocked(
                 status, sound=sound, talk_sessions=talk_sessions() if callable(talk_sessions) else 0,
             )
-        except HomeAssistantError as err:
-            raise service_validation_error("ring_capture_busy", entry=self._entry) from err
+        except RingCaptureBusy as err:
+            raise service_validation_error(err.message_key, entry=self._entry) from err
 
     async def _async_hangup_owned_ring(
         self, runtime: Any, guard: RingCaptureCallGuard, binding: RingCaptureBinding | None,
@@ -300,11 +301,10 @@ class RingCaptureUseCase:
                 raise_if_on_demand_capture_blocked(self._entry, status)
             else:
                 raise_if_ring_capture_blocked(status)
+        except RingCaptureBusy as err:
+            raise service_validation_error(err.message_key, entry=self._entry) from err
         except HomeAssistantError as err:
-            raise service_validation_error(
-                "on_demand_capture_busy" if capture_mode == "on_demand" else "ring_capture_busy",
-                entry=self._entry,
-            ) from err
+            raise service_validation_error("on_demand_capture_busy", entry=self._entry) from err
         return cast(Mapping[str, Any], status)
 
     async def _async_wait_for_answered_ring(self, runtime: Any) -> Mapping[str, Any]:

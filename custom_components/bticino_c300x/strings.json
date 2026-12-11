@@ -2043,7 +2043,19 @@
       "message": "Home call is not enabled or is not supported by the installed {model} device agent."
     },
     "ring_capture_busy": {
-      "message": "{model} ring capture is busy because another video client is already connected."
+      "message": "{model} cannot record the ring right now: another recording or a reply is running, or the station is busy. Try again in a moment."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} did not record the ring: someone is in the call, or a card is just connecting to it. Try again in a moment."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} did not record the ring: all places for viewers of this call are taken. Close a view of the ring and try again."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} did not record the ring: the call is already answered and someone is in it."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} did not play the announcement: without recorded sound it cannot run while the ring is being watched. Turn on Include audio, or close the views of the ring."
     },
     "capture_announcement_requires_ring": {
       "message": "Announcements are only available in ring capture mode. Remove announcement_path for an on-demand recording."

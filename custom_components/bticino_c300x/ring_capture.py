@@ -23,6 +23,7 @@ from homeassistant.exceptions import HomeAssistantError
 from .call_sync import entry_call_registry
 from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
+    RtspAdmissionKind,
     RtspConsumer,
     RtspSessionOwner,
     decide_rtsp_admission,
@@ -389,6 +390,15 @@ def _capture_metadata_payload(
     return payload
 
 
+class RingCaptureBusy(HomeAssistantError):
+    """A ring capture that cannot start: the reason, and the message that tells the user what to do."""
+
+    def __init__(self, reason: str, message_key: str = "ring_capture_busy") -> None:
+        super().__init__(f"C300X ring capture busy: {reason}")
+        self.reason = reason
+        self.message_key = message_key
+
+
 def raise_if_ring_capture_blocked(status: Mapping[str, Any], *, own_answer: bool = False) -> None:
     """Reject capture when factual media state or RTSP policy blocks it.
 
@@ -397,18 +407,21 @@ def raise_if_ring_capture_blocked(status: Mapping[str, Any], *, own_answer: bool
     """
 
     media_decision = derive_media_state(media_state_input_from_video_status(status))
+    snapshot = rtsp_resource_snapshot_from_status(status)
     decision = decide_rtsp_admission(
-        RtspConsumer.RING_ANSWER_CAPTURE if own_answer else RtspConsumer.CAPTURE,
-        rtsp_resource_snapshot_from_status(status),
+        RtspConsumer.RING_ANSWER_CAPTURE if own_answer else RtspConsumer.CAPTURE, snapshot,
     )
     if decision.allowed and not media_decision.capture_blocked:
         return
-    reason = (
-        f"media_state_{media_decision.state.value}"
-        if media_decision.capture_blocked
-        else decision.reason
-    )
-    raise HomeAssistantError(f"C300X ring capture busy: {reason}")
+    if media_decision.capture_blocked:
+        raise RingCaptureBusy(f"media_state_{media_decision.state.value}")
+    message_key = "ring_capture_busy"
+    if decision.kind is RtspAdmissionKind.DENY_BUSY and decision.reason == "rtsp_consumer_active":
+        if snapshot.owner is RtspSessionOwner.RING_ANSWERED and not own_answer:
+            message_key = "ring_capture_call_answered"
+        elif snapshot.owner in (RtspSessionOwner.RING_PREVIEW, RtspSessionOwner.RING_ANSWERED):
+            message_key = "ring_capture_no_place"
+    raise RingCaptureBusy(decision.reason, message_key)
 
 
 def raise_if_ring_answer_blocked(status: Mapping[str, Any], *, sound: bool, talk_sessions: int) -> None:
@@ -427,16 +440,13 @@ def raise_if_ring_answer_blocked(status: Mapping[str, Any], *, sound: bool, talk
     snapshot = rtsp_resource_snapshot_from_status(status)
     watched = (snapshot.rtsp_clients or 0) > 0
     if talk_sessions > 0:
-        reason = "camera_session_active"
-    elif watched and snapshot.owner is RtspSessionOwner.RING_ANSWERED:
+        raise RingCaptureBusy("camera_session_active", "ring_capture_call_in_use")
+    if watched and snapshot.owner is RtspSessionOwner.RING_ANSWERED:
         # Answered by someone else, who is in it: not the capture's call.
-        reason = "call_answered"
-    elif watched and not sound:
-        reason = "preview_client_blocks_answer"
-    else:
-        raise_if_ring_capture_blocked(status, own_answer=sound)
-        return
-    raise HomeAssistantError(f"C300X ring capture busy: {reason}")
+        raise RingCaptureBusy("call_answered", "ring_capture_call_answered")
+    if watched and not sound:
+        raise RingCaptureBusy("preview_client_blocks_answer", "ring_capture_announcement_watched")
+    raise_if_ring_capture_blocked(status, own_answer=sound)
 
 
 def ensure_on_demand_capture_runtime(entry: Any, runtime: Any) -> None:

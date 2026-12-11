@@ -306,14 +306,22 @@ def test_sound_capture_answers_beside_the_previews_and_hangs_up(capture, clients
         api.async_hangup_doorbell_call.assert_awaited_once()
 
 
-@pytest.mark.parametrize(("clients", "talk_sessions", "options"), [
-    (3, 0, {}),
-    (1, 1, {}),
-    (2, 1, {}),
-    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"}),
+@pytest.mark.parametrize(("clients", "talk_sessions", "options", "message"), [
+    (3, 0, {}, "ring_capture_no_place"),
+    (1, 1, {}, "ring_capture_call_in_use"),
+    (2, 1, {}, "ring_capture_call_in_use"),
+    (3, 1, {}, "ring_capture_call_in_use"),
+    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"},
+     "ring_capture_announcement_watched"),
+    (3, 0, {"include_audio": False}, "ring_capture_no_place"),
 ])
-def test_capture_that_could_not_record_the_answered_call_leaves_the_ring(capture, clients, talk_sessions, options):
-    """No client left, someone in the call, or a picture path the answered call does not share: said before the answer."""
+def test_capture_that_could_not_record_the_answered_call_leaves_the_ring(
+    capture, clients, talk_sessions, options, message,
+):
+    """No client left, someone in the call, or a picture path the answered call does not share: said before the
+
+    answer, each with the message that names it.
+    """
     use_case, entry, bus, recording, status = capture
     runtime = entry.runtime_data
     _watch(status, clients)
@@ -321,12 +329,50 @@ def test_capture_that_could_not_record_the_answered_call_leaves_the_ring(capture
 
     with pytest.raises(ServiceValidationError) as err:
         asyncio.run(use_case.capture(**options))
-    assert err.value.translation_key == "ring_capture_busy"
+    assert err.value.translation_key == message
+    assert err.value.translation_placeholders["model"]
+    # The reason stays readable for logs and tests.
+    assert str(err.value.__cause__).startswith("C300X ring capture busy: ")
     runtime.api.async_answer_doorbell_call.assert_not_awaited()
     runtime.api.async_hangup_doorbell_call.assert_not_awaited()
     recording.assert_not_awaited()
     assert runtime.resources.media_stop_counts == {}
     assert bus.listeners == []
+
+
+@pytest.mark.parametrize("options", [{}, {"include_audio": False}])
+def test_a_watched_call_that_is_answered_already_is_named_as_that(capture, options):
+    use_case, entry, _, recording, status = capture
+    status["bridge"]["ring_answered"] = True
+    _watch(status, 1)
+    with pytest.raises(ServiceValidationError) as err:
+        asyncio.run(use_case.capture(**options))
+    assert err.value.translation_key == "ring_capture_call_answered"
+    recording.assert_not_awaited()
+    entry.runtime_data.api.async_hangup_doorbell_call.assert_not_awaited()
+
+
+def test_a_second_capture_is_told_that_one_runs(capture):
+    use_case, entry, _, recording, _ = capture
+
+    async def run():
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def record(*args, **kwargs):
+            started.set()
+            await release.wait()
+            return {"capture_id": "test"}
+
+        recording.side_effect = record
+        first = asyncio.create_task(use_case.capture())
+        await started.wait()
+        with pytest.raises(ServiceValidationError) as err:
+            await use_case.capture()
+        release.set()
+        await first
+        return err.value.translation_key
+
+    assert asyncio.run(run()) == "ring_capture_busy"
 
 
 def test_unclaimed_answered_call_is_not_recorded_as_the_captures_own(capture):
@@ -465,7 +511,9 @@ def test_new_client_before_answer_rejects_without_answer_or_cleanup(capture, mon
     runtime.api.async_doorbell_video_status.side_effect = read
     with pytest.raises(ServiceValidationError) as err:
         asyncio.run(use_case.capture())
-    assert err.value.translation_key == "ring_capture_busy"
+    assert err.value.translation_key == (
+        "ring_capture_no_place" if consumer == "native" else "ring_capture_call_in_use"
+    )
     runtime.api.async_answer_doorbell_call.assert_not_awaited()
     runtime.api.async_hangup_doorbell_call.assert_not_awaited()
     runtime.resources.prepare_doorbell_video_stop.assert_not_awaited()

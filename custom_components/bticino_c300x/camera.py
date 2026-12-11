@@ -890,6 +890,7 @@ class C300XDoorbellCamera(HomeCallCameraMixin, StationCallCamera, WebRTCDebugMix
             with suppress(Exception):
                 await self._runtime_data.api.async_stop_doorbell_video()
         self._runtime_data.resources.media_session_count = None
+        self._runtime_data.resources.media_talk_session_count = None
 
     async def async_prepare_doorbell_video_stop(self, reason: str = "doorbell_video_stopped") -> None:
         """Close HA-owned doorbell media before an explicit agent stop."""
@@ -1306,6 +1307,7 @@ class C300XDoorbellCamera(HomeCallCameraMixin, StationCallCamera, WebRTCDebugMix
             self.async_prepare_home_call_stop
         )
         self._runtime_data.resources.media_session_count = self._capture_media_session_count
+        self._runtime_data.resources.media_talk_session_count = self._capture_talk_session_count
         self.async_on_remove(
             self.hass.bus.async_listen(
                 EVENT_AGENT_EVENT_RECEIVED,
@@ -1347,6 +1349,11 @@ class C300XDoorbellCamera(HomeCallCameraMixin, StationCallCamera, WebRTCDebugMix
             + self._closing_webrtc_sessions
             + int(self._rtsp_prepare_lock.locked() or self._background_tasks.closing)
         )
+
+    def _capture_talk_session_count(self) -> int:
+        """The same count without the ring previews that only watch."""
+
+        return self._capture_media_session_count() - self._webrtc_sessions.watching_ring_previews()
 
     async def _async_reconcile_local_sessions(self) -> None:
         """Close stale ready doorbell/on-demand sessions an idle agent orphaned

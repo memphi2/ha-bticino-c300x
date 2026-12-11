@@ -325,6 +325,10 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 | `ring` (default) | A ringing Ring Call. | With `include_audio` (on by default) or `announcement_path` the call is answered first. |
 | `on_demand` | No ring; the camera must be free. | Never answers or hangs up. |
 
+A `ring` recording with audio also runs while cards show the ring. It is
+refused, and the call keeps ringing, when a card listens or talks, when the
+call is answered already and watched, or when three clients show the ring.
+
 `announcement_path` needs a station that runs the PCMU audio codec
 ([Audio codec](classe-300x/2-use.md#audio-codec)): Home Assistant sends the
 announcement in the station's codec and cannot encode Speex. On a station

@@ -93,12 +93,14 @@ async def async_capture_doorbell_ring_call(
     capture_mode: str = "ring",
     binding: RingCaptureBinding | None = None,
     after_recording: Callable[[], Awaitable[None]] | None = None,
+    own_answer: bool = False,
 ) -> dict[str, Any]:
     """Record a short C300X doorbell RTSP clip on Home Assistant.
 
     ``after_recording`` runs once the clip is recorded and its call read,
     before the clip's unit is proven: the ring's owner hangs up there, so a
-    slow agent read does not keep the station's call open.
+    slow agent read does not keep the station's call open. ``own_answer``:
+    the caller answered this ring for the clip's sound.
     """
 
     duration = _validate_duration(duration_seconds)
@@ -109,6 +111,7 @@ async def async_capture_doorbell_ring_call(
             hass, entry, target, wav_output_dir=wav_output_dir, duration=duration,
             include_audio=include_audio, announcement_path=announcement_path,
             capture_mode=capture_mode, binding=binding, after_recording=after_recording,
+            own_answer=own_answer,
         )
 
 
@@ -117,6 +120,7 @@ async def _async_capture_to_output(
     duration: int, include_audio: bool, announcement_path: str | None,
     capture_mode: str = "ring", binding: RingCaptureBinding | None = None,
     after_recording: Callable[[], Awaitable[None]] | None = None,
+    own_answer: bool = False,
 ) -> dict[str, Any]:
     if capture_mode not in {"ring", "on_demand"}:
         raise ValueError("Invalid C300X capture mode")
@@ -133,7 +137,7 @@ async def _async_capture_to_output(
         ensure_on_demand_capture_runtime(entry, runtime)
         raise_if_on_demand_capture_blocked(entry, status)
     else:
-        raise_if_ring_capture_blocked(status)
+        raise_if_ring_capture_blocked(status, own_answer=own_answer and include_audio)
     rtsp_url = _rtsp_url_from_status(
         entry, status, include_audio=include_audio, capture_mode=capture_mode
     )
@@ -385,12 +389,16 @@ def _capture_metadata_payload(
     return payload
 
 
-def raise_if_ring_capture_blocked(status: Mapping[str, Any]) -> None:
-    """Reject capture when factual media state or RTSP policy blocks it."""
+def raise_if_ring_capture_blocked(status: Mapping[str, Any], *, own_answer: bool = False) -> None:
+    """Reject capture when factual media state or RTSP policy blocks it.
+
+    ``own_answer``: the capture answered this ring for its sound and joins
+    the answered call beside the previews that watched the ring.
+    """
 
     media_decision = derive_media_state(media_state_input_from_video_status(status))
     decision = decide_rtsp_admission(
-        RtspConsumer.CAPTURE,
+        RtspConsumer.RING_ANSWER_CAPTURE if own_answer else RtspConsumer.CAPTURE,
         rtsp_resource_snapshot_from_status(status),
     )
     if decision.allowed and not media_decision.capture_blocked:
@@ -403,18 +411,31 @@ def raise_if_ring_capture_blocked(status: Mapping[str, Any]) -> None:
     raise HomeAssistantError(f"C300X ring capture busy: {reason}")
 
 
-def raise_if_ring_answer_would_block_capture(status: Mapping[str, Any]) -> None:
-    """Reject a capture that has to answer the ring while a client watches it.
+def raise_if_ring_answer_blocked(status: Mapping[str, Any], *, sound: bool, talk_sessions: int) -> None:
+    """Reject a capture that has to answer the ring when it could not record the answered call.
 
-    A capture may share an unanswered ring preview. Once the call is answered
-    it may not share the stream with another client, so the check after the
-    answer would fail: the visitor would be answered and hung up on, with no
-    clip. Say no before the call is touched.
+    Said before the call is touched: the check after the answer would fail
+    and the visitor would be answered and hung up on, with no clip. With
+    ``sound`` the capture joins the answered call as one more sound client;
+    the ring's previews stay, so the agent must have a client left for it.
+    An announcement without sound records the picture path, which an
+    answered call shares with nobody. ``talk_sessions``: camera sessions
+    with sound, or still opening, are someone in the call or about to be.
     """
 
     snapshot = rtsp_resource_snapshot_from_status(status)
-    if max(snapshot.rtsp_clients or 0, snapshot.local_sessions) > 0:
-        raise HomeAssistantError("C300X ring capture busy: preview_client_blocks_answer")
+    if talk_sessions > 0:
+        reason = "camera_session_active"
+    elif sound:
+        decision = decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, snapshot)
+        if decision.allowed:
+            return
+        reason = decision.reason
+    elif (snapshot.rtsp_clients or 0) > 0:
+        reason = "preview_client_blocks_answer"
+    else:
+        return
+    raise HomeAssistantError(f"C300X ring capture busy: {reason}")
 
 
 def ensure_on_demand_capture_runtime(entry: Any, runtime: Any) -> None:

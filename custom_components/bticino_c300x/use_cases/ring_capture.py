@@ -23,7 +23,7 @@ from ..ring_capture import (
     async_capture_doorbell_ring_call,
     ensure_on_demand_capture_runtime,
     raise_if_on_demand_capture_blocked,
-    raise_if_ring_answer_would_block_capture,
+    raise_if_ring_answer_blocked,
     raise_if_ring_capture_blocked,
 )
 from ..visitor_journal import get_journal
@@ -154,11 +154,7 @@ class RingCaptureUseCase:
                     await self._async_ensure_not_busy(capture_mode)
                     ensure_on_demand_capture_runtime(self._entry, runtime)
                 elif include_audio or announcement_path is not None:
-                    try:
-                        raise_if_ring_answer_would_block_capture(status)
-                    except HomeAssistantError as err:
-                        raise service_validation_error("ring_capture_busy", entry=self._entry) from err
-                    answered_call = await self._async_answer_ring(runtime, binding)
+                    answered_call = await self._async_answer_ring(runtime, binding, sound=include_audio)
                     self._ensure_ring_capture_runtime(runtime)
                     status = await self._async_wait_for_answered_ring(runtime)
                     assert call_guard is not None
@@ -178,6 +174,7 @@ class RingCaptureUseCase:
                     capture_mode=capture_mode,
                     binding=binding,
                     after_recording=None if on_demand else hang_up_owned_ring,
+                    own_answer=answered_call,
                 )
                 if call_guard is not None:
                     call_guard.finished = True
@@ -226,10 +223,12 @@ class RingCaptureUseCase:
         if not self._owns_ring_capture(runtime):
             raise HomeAssistantError("C300X ring capture was cancelled or the integration reloaded")
 
-    async def _async_answer_ring(self, runtime: Any, binding: RingCaptureBinding | None) -> bool:
+    async def _async_answer_ring(
+        self, runtime: Any, binding: RingCaptureBinding | None, *, sound: bool,
+    ) -> bool:
         status = await runtime.api.async_doorbell_video_status()
         self._ensure_ring_capture_runtime(runtime)
-        self._raise_if_ring_answer_blocked(runtime, status)
+        self._raise_if_ring_answer_blocked(runtime, status, sound)
         if _ring_answer_media_ready(status) or _status_bridge(status).get("ring_answer_requested"):
             return False
         await async_ensure_doorstation_audio_level(self._entry, status=status)
@@ -237,7 +236,7 @@ class RingCaptureUseCase:
         # Gain synchronization can yield to a native client or another answer.
         status = await runtime.api.async_doorbell_video_status()
         self._ensure_ring_capture_runtime(runtime)
-        self._raise_if_ring_answer_blocked(runtime, status)
+        self._raise_if_ring_answer_blocked(runtime, status, sound)
         if _ring_answer_media_ready(status) or _status_bridge(status).get("ring_answer_requested"):
             return False
         ensure_doorbell_call_supported(self._entry)
@@ -246,13 +245,13 @@ class RingCaptureUseCase:
         await raise_agent_command_failed(answer, entry=self._entry)
         return True
 
-    def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any]) -> None:
-        session_count = getattr(runtime.resources, "media_session_count", None)
+    def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any], sound: bool) -> None:
+        talk_sessions = getattr(runtime.resources, "media_talk_session_count", None)
         try:
             raise_if_ring_capture_blocked(status)
-            raise_if_ring_answer_would_block_capture(status)
-            if callable(session_count) and session_count():
-                raise HomeAssistantError("C300X camera consumer is already active or opening")
+            raise_if_ring_answer_blocked(
+                status, sound=sound, talk_sessions=talk_sessions() if callable(talk_sessions) else 0,
+            )
         except HomeAssistantError as err:
             raise service_validation_error("ring_capture_busy", entry=self._entry) from err
 

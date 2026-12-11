@@ -48,6 +48,11 @@ Breaking changes:
 
 Fixed:
 
+- **Ring recording with sound while a card shows the ring:**
+  `capture_doorbell_call` and the **BTicino Ring capture** blueprint were
+  refused as busy whenever a card or another client showed the ringing
+  call. The recording now answers the call, records beside them and hangs
+  up; a card that only shows the ring gets no sound from it.
 - **Strict phrase decision:** punctuation that the speech-to-text engine
   adds no longer prevents a match: "Open the door." is the phrase "open
   the door". Upper and lower case, punctuation and extra blanks are

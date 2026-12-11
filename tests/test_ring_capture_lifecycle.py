@@ -230,10 +230,9 @@ def test_ambiguous_or_replaced_call_status_prevents_hangup(capture, changed, dur
 
 
 @pytest.mark.parametrize("during_prepare", [False, True])
-@pytest.mark.parametrize("clients", [1, 2, "missing", None, "0", "invalid", False, True, 0.0, -1, [], {}])
-def test_remaining_or_unknown_clients_skip_cleanup_preserving_result(
-    capture, clients, during_prepare
-):
+@pytest.mark.parametrize("clients", [1, 2, "missing", None])
+def test_clients_left_on_the_call_do_not_keep_it_open(capture, clients, during_prepare):
+    """A preview that stays attached, or a count the agent does not give, is no reason to leave the call answered."""
     use_case, entry, bus, recording, status = capture
     runtime = entry.runtime_data
 
@@ -250,14 +249,89 @@ def test_remaining_or_unknown_clients_skip_cleanup_preserving_result(
         recording.side_effect = change
 
     assert asyncio.run(use_case.capture()) == {"capture_id": "test"}
-    runtime.api.async_hangup_doorbell_call.assert_not_awaited()
-    if during_prepare:
-        runtime.resources.prepare_doorbell_video_stop.assert_awaited_once()
-    else:
-        runtime.resources.prepare_doorbell_video_stop.assert_not_awaited()
+    runtime.api.async_hangup_doorbell_call.assert_awaited_once()
+    runtime.resources.prepare_doorbell_video_stop.assert_awaited_once()
     assert runtime.resources.ring_capture_task is None
     assert not media_owner_stopping(runtime.resources, "doorbell")
     assert bus.listeners == []
+
+
+def _watch(status, clients):
+    status["bridge"].update(
+        clients=clients, max_clients=3, ring_media_active=True,
+        ring_preview_sharing=not status["bridge"].get("ring_answered"),
+    )
+
+
+@pytest.mark.parametrize("bound", [False, True])
+@pytest.mark.parametrize("clients", [1, 2])
+def test_sound_capture_answers_beside_the_previews_and_hangs_up(capture, clients, bound):
+    """A card and the dashboard renderer watch the ring: the capture is one more client of the answered call."""
+    use_case, entry, _, recording, status = capture
+    api = entry.runtime_data.api
+    _watch(status, clients)
+    original_answer = api.async_answer_doorbell_call.side_effect
+
+    async def answer():
+        await original_answer()
+        _watch(status, clients)
+
+    async def act(*args):
+        if args[-1] == "answer":
+            await answer()
+        return {"ok": True}
+
+    api.async_answer_doorbell_call.side_effect = answer
+    options = {}
+    if bound:
+        current = SimpleNamespace(
+            call_id="00000001-2", kind="ring", state="ringing", unit="21", attribution="caller_frame", press_seq=1,
+        )
+        api.async_calls = AsyncMock(return_value=SimpleNamespace(current_call_id=current.call_id, calls=(current,)))
+        api.async_capture_ring_action = AsyncMock(side_effect=act)
+        options = {"call_id": current.call_id}
+
+    assert asyncio.run(use_case.capture(**options)) == {"capture_id": "test"}
+    assert recording.await_args.kwargs["own_answer"] is True
+    assert status["bridge"]["clients"] == clients and not status["bridge"]["ring_preview_sharing"]
+    if bound:
+        assert [a.args[-1] for a in api.async_capture_ring_action.await_args_list] == ["answer", "hangup"]
+        api.async_hangup_doorbell_call.assert_not_awaited()
+    else:
+        api.async_hangup_doorbell_call.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("clients", "talk_sessions", "options"), [
+    (3, 0, {}),
+    (1, 1, {}),
+    (2, 1, {}),
+    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"}),
+])
+def test_capture_that_could_not_record_the_answered_call_leaves_the_ring(capture, clients, talk_sessions, options):
+    """No client left, someone in the call, or a picture path the answered call does not share: said before the answer."""
+    use_case, entry, bus, recording, status = capture
+    runtime = entry.runtime_data
+    _watch(status, clients)
+    runtime.resources.media_talk_session_count = lambda: talk_sessions
+
+    with pytest.raises(ServiceValidationError) as err:
+        asyncio.run(use_case.capture(**options))
+    assert err.value.translation_key == "ring_capture_busy"
+    runtime.api.async_answer_doorbell_call.assert_not_awaited()
+    runtime.api.async_hangup_doorbell_call.assert_not_awaited()
+    recording.assert_not_awaited()
+    assert runtime.resources.media_stop_counts == {}
+    assert bus.listeners == []
+
+
+def test_unclaimed_answered_call_is_not_recorded_as_the_captures_own(capture):
+    """A call someone else answered is not shared on the capture's own terms."""
+    use_case, entry, _, recording, status = capture
+    status["bridge"]["ring_answered"] = True
+    asyncio.run(use_case.capture())
+    assert recording.await_args.kwargs["own_answer"] is False
+    entry.runtime_data.api.async_answer_doorbell_call.assert_not_awaited()
+    entry.runtime_data.api.async_hangup_doorbell_call.assert_not_awaited()
 
 
 @pytest.mark.parametrize("missing", ["timestamp", "event_bus"])
@@ -355,11 +429,12 @@ def test_own_hangup_end_event_does_not_cancel_successful_capture(capture):
 @pytest.mark.parametrize("stage", ["fresh_status", "after_gain"])
 @pytest.mark.parametrize("consumer", ["native", "local_offer"])
 def test_new_client_before_answer_rejects_without_answer_or_cleanup(capture, monkeypatch, stage, consumer):
+    """A client on a path the agent names no room for, or a card that opens or talks."""
     use_case, entry, bus, recording, status = capture
     runtime = entry.runtime_data
     reads = 0
     local_sessions = 0
-    runtime.resources.media_session_count = lambda: local_sessions
+    runtime.resources.media_talk_session_count = lambda: local_sessions
 
     def connect():
         nonlocal local_sessions

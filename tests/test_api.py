@@ -4366,3 +4366,20 @@ def test_a_foreign_active_route_is_named_instead_of_a_generic_setup_failure(refu
     assert type(raised.value).__name__ == "C300XUnsupportedActiveRouteError"
     assert raised.value.agent_state == refusal
     assert raised.value.refusal == refusal  # type: ignore[attr-defined]
+
+
+def test_http_error_text_names_the_agent_detail() -> None:
+    """The reason the agent gives beside its error code reaches the log and the Repair."""
+
+    from custom_components.bticino_c300x._api_normalize import _http_error_text
+
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"smartphone_route_reload_failed"}'
+    assert _http_error_text(500, body) == (
+        "device agent returned HTTP 500: device_user_update_failed (smartphone_route_reload_failed)"
+    )
+    assert _http_error_text(500, '{"error":"device_user_update_failed","detail":""}') == (
+        "device agent returned HTTP 500: device_user_update_failed"
+    )
+    assert _http_error_text(409, '{"error":"maintenance_busy","detail":7}') == (
+        "device agent returned HTTP 409: maintenance_busy"
+    )

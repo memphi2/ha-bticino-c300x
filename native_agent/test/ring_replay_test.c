@@ -163,7 +163,7 @@ int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
 static atomic_int ring_video_port, local_high_port, local_high_detached, ondemand_audio_port, relay_video_port;
-static atomic_int ring_audio_port, home_audio_port;
+static atomic_int ring_audio_port, home_audio_port, relay_audio_port;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -190,6 +190,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
             atomic_store(&home_audio_port, bound_port(fd));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 10002)
             atomic_store(&relay_video_port, bound_port(fd)); /* The station path's video relay. */
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 10000)
+            atomic_store(&relay_audio_port, bound_port(fd)); /* The station path's audio relay. */
         return result;
     }
     return __real_bind(fd, address, length);
@@ -4108,6 +4110,58 @@ static void scoped_join_fixed(void) {
     assert(count_events("video.view_changed") == 2);
 }
 
+/* Station measurement (1.7.19, PCMU): a view started by Home Assistant's
+ * activate, read by one /doorbell client. The station sends each 20 ms frame
+ * of the door's sound twice: to the view's SIP dialog and to the relay's
+ * local audio port, each copy with its own SSRC; the relay's copy starts
+ * first (captures: 25 to 850 ms). The client gets the dialog's copy only,
+ * each frame once. */
+static void scoped_station_audio_once(void) {
+    atomic_store(&station_busy, 0);
+    assert(c300x_video_activate(runtime->video, 1, NULL));
+    int fd = rtsp_open();
+    join_play(fd, "/doorbell", false);
+    int dialog = atomic_load(&ondemand_audio_port), relay = atomic_load(&relay_audio_port);
+    assert(dialog && relay);
+    const unsigned char ssrcs[2][4] = {{0xd1, 0xa1, 0x06, 0x0d}, {0xe1, 0xa1, 0x06, 0x0e}};
+    const int ports[2] = {dialog, relay};
+    enum { FRAMES = 25, RELAY_FIRST = 5 };
+    for (int k = 0; k < FRAMES; ++k) {
+        unsigned char packet[12 + 40] = {0x80, 0, 0x10, (unsigned char)k, 0, 0, (unsigned char)(k * 40 >> 8), (unsigned char)(k * 40)};
+        memset(packet + 12, 0x30 + k, 40);
+        for (int copy = 1; copy >= 0; --copy) {
+            if (copy == 0 && k < RELAY_FIRST) continue;
+            memcpy(packet + 8, ssrcs[copy], 4);
+            struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons((uint16_t)ports[copy]),
+                                     .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+            int out = socket(AF_INET, SOCK_DGRAM, 0);
+            assert(sendto(out, packet, sizeof(packet), 0, (struct sockaddr *)&to, sizeof(to)) == (ssize_t)sizeof(packet));
+            close(out);
+        }
+        usleep(20000);
+    }
+    uint16_t seq = 0;
+    uint32_t ts = 0;
+    for (int k = RELAY_FIRST; k < FRAMES; ++k) {
+        unsigned char frame[4 + 12 + 40];
+        assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+        assert(frame[0] == '$' && frame[1] == 0 && frame[3] == 12 + 40 && (frame[5] & 0x7f) == 0);
+        if (frame[16] != 0x30 + k || memcmp(frame + 12, ssrcs[0], 4)) {
+            fprintf(stderr, "frame %d: payload %02x ssrc %02x%02x%02x%02x\n", k, frame[16], frame[12], frame[13], frame[14], frame[15]);
+            abort();
+        }
+        uint16_t number = (uint16_t)(frame[6] << 8 | frame[7]);
+        uint32_t stamp = rtp_timestamp(frame + 4);
+        if (k > RELAY_FIRST) assert(number == (uint16_t)(seq + 1) && stamp == ts + 40);
+        seq = number;
+        ts = stamp;
+    }
+    struct pollfd more = {.fd = fd, .events = POLLIN};
+    assert(poll(&more, 1, 300) == 0);
+    close(fd);
+    wait_byes(1);
+}
+
 /* A direct pull as ffmpeg makes it without -rtsp_transport (HomeKit): every
  * track in SDP order, the first asked for UDP and, refused, again over TCP on
  * the same connection; returns the PLAY status, -1 when the agent closed. */
@@ -4844,6 +4898,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "ring_video_invite") == 0) ring_video_invite();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
+    else if (strcmp(argv[1], "scoped_station_audio_once") == 0) scoped_station_audio_once();
     else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();
     else if (strcmp(argv[1], "scoped_direct_pull_other") == 0) scoped_direct_pull_other();
     else if (strcmp(argv[1], "scoped_view_bye") == 0) scoped_view_bye();

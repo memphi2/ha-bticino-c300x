@@ -9,6 +9,8 @@ Fixed:
   with "Device user setup failed" and the ring reached only the phone. The
   option now takes effect at once. Run the agent update Repair after the
   update.
+- **Failed station changes name their reason:** when the station refuses a
+  change, the Home Assistant log now also shows the reason the agent gives.
 
 ## v3.4.2 - 2026-12-11
 

@@ -27,8 +27,8 @@ def binaries(tmp_path_factory, request):
 
 
 @contextmanager
-def registrar(exe, mode):
-    with subprocess.Popen([exe, mode], stdout=subprocess.PIPE, bufsize=0) as process:
+def registrar(exe, *mode):
+    with subprocess.Popen([exe, *mode], stdout=subprocess.PIPE, bufsize=0) as process:
         try:
             assert select.select([process.stdout], [], [], 4)[0] and process.stdout.read(1) == b"!"
             yield process
@@ -74,3 +74,10 @@ def test_two_workers_are_refused(binaries):
     with registrar(exe, "worker") as first, registrar(exe, "worker") as second:
         assert notify(exe) == 1
         assert quiet(first) and quiet(second)
+
+
+def test_other_program_under_the_registrar_is_not_the_worker(binaries):
+    exe, other = binaries
+    with registrar(exe, "foster", str(other)) as target:
+        assert notify(exe) == 1
+        assert quiet(target)

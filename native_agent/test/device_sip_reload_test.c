@@ -28,9 +28,22 @@ static int catch_reload(void (*handler)(int))
 }
 
 /* "alone" is one process; "worker" and "deaf-worker" are a watchdog and its
- * child, as the registrar runs on the station. */
+ * child, as the registrar runs on the station. "foster <program>" is a
+ * watchdog whose child runs another program. */
 int main(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1], "foster")) {
+        pid_t watchdog = getpid();
+        pid_t child = fork();
+        if (child < 0) return 2;
+        if (child == 0) {
+            if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != watchdog) _exit(2);
+            execl(argv[2], argv[2], "alone", (char *)NULL);
+            _exit(2);
+        }
+        if (!catch_reload(watchdog_received)) return 2;
+        for (;;) pause();
+    }
     if (argc != 2) return 1;
     if (!strcmp(argv[1], "reload")) return c300x_device_sip_reload() ? 0 : 1;
     if (!catch_reload(watchdog_received)) return 2;

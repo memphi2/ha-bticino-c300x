@@ -3931,17 +3931,16 @@ static bool drain_relay_video_packets(media_bridge_t *bridge, int rtp_fd) {
 
 static void drain_relay_audio_packet(media_bridge_t *bridge, int audio_rtp_fd) {
     unsigned char packet[2048];
-    ssize_t n;
 
     if (bridge == NULL || audio_rtp_fd < 0) {
         return;
     }
 
-    n = recv(audio_rtp_fd, packet, sizeof(packet), MSG_DONTWAIT);
-    if (n <= 0) {
-        return;
-    }
-    (void)forward_rtsp_audio_pcmu_packet(bridge, packet, (int)n, true, 0, 0);
+    /* Read and dropped: the station sends the view's sound to the SIP dialog
+     * too, and only the dialog's copy goes to the clients. A Speex station's
+     * copy here (PT 110) was never forwarded; a PCMU station's (PT 0) went out
+     * beside the dialog's, every frame twice. */
+    (void)recv(audio_rtp_fd, packet, sizeof(packet), MSG_DONTWAIT);
 }
 
 static void *rtp_relay_thread(void *arg) {

@@ -63,6 +63,14 @@ Fixed:
   adds no longer prevents a match: "Open the door." is the phrase "open
   the door". Upper and lower case, punctuation and extra blanks are
   ignored; the whole recording must still be the phrase.
+- **"Also ring Home Assistant" with Smartphone forwarding (#149):** the option
+  could not be switched on. The Repair "Media user setup required" failed
+  with "Device user setup failed" and the ring reached only the phone. The
+  option now takes effect at once. Run the agent update Repair after the
+  update.
+- **Failed station changes name their reason:** when the station refuses a
+  change, the Home Assistant log now also shows the reason the agent gives.
+
 
 ## v3.4.2 - 2026-12-11
 

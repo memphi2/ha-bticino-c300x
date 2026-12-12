@@ -65,7 +65,11 @@ def _agent_error_detail(text: str) -> str | None:
     for key in ("error", "message"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():
-            return _compact_agent_error_value(value)
+            code = _compact_agent_error_value(value)
+            detail = data.get("detail")
+            if isinstance(detail, str) and detail.strip():
+                return f"{code} ({_compact_agent_error_value(detail)})"
+            return code
     return None
 
 

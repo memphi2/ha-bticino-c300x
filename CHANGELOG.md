@@ -64,6 +64,15 @@ Fixed:
   the door". Upper and lower case, punctuation and extra blanks are
   ignored; the whole recording must still be the phrase.
 
+## v3.4.4 - 2026-12-12
+
+Fixed:
+
+- **Distorted live view sound with PCMU:** with the audio codec PCMU, the
+  sound of a live view started from Home Assistant was robotic, because every
+  piece of it was sent twice. It is clear now. Run the agent update Repair
+  after the update.
+
 ## v3.4.3 - 2026-12-12
 
 Fixed:

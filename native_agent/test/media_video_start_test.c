@@ -89,7 +89,7 @@ int c300x_device_user_media_identity(const char *hint, struct c300x_device_user_
     return 1;
 }
 
-/* ---- the station: H.264 to the agent's video port, PCMU to its audio port ---- */
+/* ---- the station: H.264 to the agent's video port, PCMU to the SIP dialog ---- */
 
 static atomic_bool station_stop;
 static pthread_t video_thread, audio_thread;
@@ -189,7 +189,7 @@ bool c300x_device_media_takeover(const struct c300x_config *config, int quality,
     assert(getsockname(g_bridge.rtp_fd, (struct sockaddr *)&bound, &bound_len) == 0);
     video_to = bound;
     bound_len = sizeof(bound);
-    assert(getsockname(g_bridge.audio_rtp_fd, (struct sockaddr *)&bound, &bound_len) == 0);
+    assert(getsockname(g_bridge.ondemand_audio_rtp_fd, (struct sockaddr *)&bound, &bound_len) == 0);
     audio_to = bound;
     pthread_mutex_unlock(&g_bridge.mutex);
     station_t0 = now_us();

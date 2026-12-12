@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- **"Also ring Home Assistant" with Smartphone forwarding (#149):** the option
+  could not be switched on. The Repair "Media user setup required" failed
+  with "Device user setup failed" and the ring reached only the phone. The
+  option now takes effect at once. Run the agent update Repair after the
+  update.
+
 ## v3.4.2 - 2026-12-11
 
 Fixed:

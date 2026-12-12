@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.4.1`
+- Current agent version: `3.4.3`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -2787,6 +2787,11 @@ the cloud, or edit the phone alias's upstream destination. An unrecognized
 phone route cannot be opted in (`409 unsupported_smartphone_route`).
 Restore and removal also remove the managed addition. Updating an active
 external route requests a registrar reread, not a restart or cache flush.
+The reread goes to the registrar's worker process, found in the process list
+(the registrar program whose parent is the registrar program too): the
+station's registrar cannot write its pid file. Without exactly one such
+worker the route is put back and the request is answered `500`
+`device_user_update_failed` with detail `smartphone_route_reload_failed`.
 After opt-out, the stock registrar may still fork an INVITE to its cached
 local destination until that record expires. Its presence in the cache
 does not authorize the agent to accept calls in Smartphone mode.

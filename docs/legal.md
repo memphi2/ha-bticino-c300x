@@ -111,6 +111,16 @@ The Apache-2.0 license for this repository does not grant any third-party codec
 patent licenses. Users and distributors are responsible for codec availability
 and any jurisdiction-specific patent or licensing requirements.
 
+## Native agent build inputs
+
+The executable `device_agent/armhf/c300x-agent-native` is linked dynamically
+against the station's own C library, which is not shipped. No glibc start-up
+file and no static glibc code is in it; the entry point is the project's own
+`native_agent/src/arm_start.S`. The only foreign code in the executable is a
+few routines of GCC's libgcc under the GCC Runtime Library Exception 3.1. The
+complete list is in [../NOTICE](../NOTICE), which is part of the installation
+package.
+
 ## Repository gate
 
 `scripts/check_repo.py` is the local and CI gate for this policy. It rejects

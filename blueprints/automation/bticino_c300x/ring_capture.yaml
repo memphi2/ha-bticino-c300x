@@ -35,7 +35,9 @@ blueprint:
       selector:
         text:
 
-mode: single
+# The action returns after the transcript; the next ring is recorded meanwhile.
+mode: parallel
+max: 3
 max_exceeded: silent
 
 trigger:

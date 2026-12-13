@@ -95,6 +95,9 @@ answering, turn the extra option off; leave media access on for live video.
 A **Station ring** event by itself does not mean HA can answer. Check for
 **Answer** on a fresh ring. [What leaves the station](../../PRIVACY.md#smartphone-ring-forwarding).
 
+A call answered from Home Assistant lasts up to three minutes; then the
+station ends it. Press **Hang Up** when you are done.
+
 Several browsers can show a ring. After one answers, only that one keeps the
 call controls. Automations answer with `bticino_c300x.answer_call` and end
 the call with `bticino_c300x.hangup_call`
@@ -109,7 +112,7 @@ up. This takes about ten seconds and needs no microphone.
 
 - **Card:** enter your sentences under **Quick replies** in the card
   editor of the station card. While a call rings, each sentence is a button
-  under the picture.
+  under the picture: up to five, each up to 200 characters.
 - **Phone:** enter up to three sentences in the
   [Android or iOS phone alert](#blueprints). On an iPhone each sentence is
   one more button of the alert. Android shows three buttons, so **Reply**

@@ -65,6 +65,7 @@ def test_camera_removed_and_added_again_accepts_webrtc_offers(monkeypatch) -> No
         assert ("end", first_capture) in captures
         assert resources.prepare_doorbell_video_stop is None
         assert resources.media_session_count is None
+        assert resources.media_talk_session_count is None
 
         # Until it is added again the removed camera rejects late work.
         rejected: list[Any] = []
@@ -85,6 +86,7 @@ def test_camera_removed_and_added_again_accepts_webrtc_offers(monkeypatch) -> No
         assert provider.candidates == [("after", candidate)]
         assert camera._webrtc_session_ids() == ["after"]
         assert resources.media_session_count() == 1
+        assert resources.media_talk_session_count() == 1
         assert resources.prepare_doorbell_video_stop == camera.async_prepare_doorbell_video_stop
         # The open window the agent reports starts a capture of its own again.
         assert captures[-1][0] == "start" and captures[-1][1] != first_capture

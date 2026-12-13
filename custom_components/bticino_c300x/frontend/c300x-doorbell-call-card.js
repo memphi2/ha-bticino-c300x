@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=76993ac84eb08fd6";
+} from "./c300x-translations.js?v=67bd68d69f8aa7c4";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -20,18 +20,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=76993ac84eb08fd6";
+} from "./c300x-entity-resolver.js?v=67bd68d69f8aa7c4";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=76993ac84eb08fd6";
-import { C300XCardActions } from "./c300x-card-actions.js?v=76993ac84eb08fd6";
+} from "./c300x-card-editor.js?v=67bd68d69f8aa7c4";
+import { C300XCardActions } from "./c300x-card-actions.js?v=67bd68d69f8aa7c4";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=76993ac84eb08fd6";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=76993ac84eb08fd6";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=76993ac84eb08fd6";
+} from "./c300x-card-lifecycle.js?v=67bd68d69f8aa7c4";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=67bd68d69f8aa7c4";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=67bd68d69f8aa7c4";
 import {
   C300X_NOTICE_TIMEOUT_MS,
   c300xCardViewModel,
@@ -40,24 +40,25 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=76993ac84eb08fd6";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=76993ac84eb08fd6";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=76993ac84eb08fd6";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=76993ac84eb08fd6";
-import { C300XCardMedia } from "./c300x-card-media.js?v=76993ac84eb08fd6";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=76993ac84eb08fd6";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=76993ac84eb08fd6";
+} from "./c300x-state-model.js?v=67bd68d69f8aa7c4";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=67bd68d69f8aa7c4";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=67bd68d69f8aa7c4";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=67bd68d69f8aa7c4";
+import { C300XCardMedia } from "./c300x-card-media.js?v=67bd68d69f8aa7c4";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=67bd68d69f8aa7c4";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=67bd68d69f8aa7c4";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=76993ac84eb08fd6";
-import { syncIntercomExpiry } from "./c300x-intercom.js?v=76993ac84eb08fd6";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=76993ac84eb08fd6";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=67bd68d69f8aa7c4";
+import { syncIntercomExpiry } from "./c300x-intercom.js?v=67bd68d69f8aa7c4";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=67bd68d69f8aa7c4";
 import {
   callUnitAudioOnly, fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute,
-} from "./c300x-unit-route.js?v=76993ac84eb08fd6";
-import { CameraObservations } from "./c300x-camera-observations.js?v=76993ac84eb08fd6";
-import { equipmentRoute } from "./c300x-equipment.js?v=76993ac84eb08fd6";
-import { C300XHassChanges } from "./c300x-hass-changes.js?v=76993ac84eb08fd6";
-import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=76993ac84eb08fd6";
+} from "./c300x-unit-route.js?v=67bd68d69f8aa7c4";
+import { CameraObservations } from "./c300x-camera-observations.js?v=67bd68d69f8aa7c4";
+import { equipmentRoute } from "./c300x-equipment.js?v=67bd68d69f8aa7c4";
+import { C300XHassChanges } from "./c300x-hass-changes.js?v=67bd68d69f8aa7c4";
+import { C300XQuickReplies } from "./c300x-quick-replies.js?v=67bd68d69f8aa7c4";
+import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=67bd68d69f8aa7c4";
 
 // Dashboard edits may resend an unchanged card with newly allocated grid or
 // visibility options. Only an actual change should dispose its manual viewer.
@@ -379,6 +380,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       if (naturalHeight && naturalWidth) this.style.setProperty("--snapshot-ratio", String(naturalWidth / naturalHeight));
     });
     this._bodyEl = root.querySelector(".body");
+    this._quickReplies = new C300XQuickReplies(this, root.querySelector(".quick-replies"));
     this._actionButtonEl = root.querySelector(".row-action");
     this._detailsEl = root.querySelector(".details-action");
     this._detailsEl?.addEventListener("click", () => handleEquipmentAction(this, true));
@@ -481,6 +483,8 @@ class C300XDoorbellCallCard extends HTMLElement {
       mode: this._config?.mode || "",
       name: this._config?.name || "",
       notice: this._notice || "",
+      quickReplies: [this._config?.quick_replies, !!this._hass?.services?.bticino_c300x?.reply_to_call,
+        attributes.quick_reply_supported === true],
       readinessFailedChecks: readinessAttributes.failed_checks || [],
       readinessForwardingHomeassistant: readinessAttributes.forwarding_homeassistant,
       readinessWarnings: readinessAttributes.warnings || [],
@@ -652,6 +656,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._updateHomeActionButton(homeView, autoMode, doorstationActive);
     this._updateMicButton();
     this._updateDeviceActionButtons();
+    this._quickReplies.render();
     const soundBlocked = this._soundBlocked();
     this._secondaryEl.textContent = this._error
       || this._notice

@@ -598,8 +598,7 @@ On 3.0.6 only the factory size is tested on a device. The 5:3 sizes match the
 display's ratio, not its pixel count, and do not change its picture. Only the
 station's Low configuration changes; no program is patched. The other sizes,
 their framing and performance are checked offline only; keep the factory size
-unless you deliberately test another one
-([offline evidence and limits](firmware-3.0.6-camera.md)). On the Classe 100X the camera quality is in test. High video stops at
+unless you deliberately test another one. On the Classe 100X the camera quality is in test. High video stops at
 **24 fps**: at 25 the older firmware turns its frame-rate control off and sends
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
@@ -747,7 +746,7 @@ The history only links media that already exists in HA:
 | --- | --- |
 | Snapshots | `<HA media root>/c300x/snapshots/<device-directory>/` |
 | Capture MP4s | `<HA media root>/c300x/`, normally `/media/c300x/` |
-| Capture WAV/JPEG/metadata | `/config/c300x/captures/<capture_id>/` |
+| Capture WAV/JPEG/metadata | `<HA media root>/c300x/captures/<capture_id>/` |
 
 New successful captures join the history of the C300X that made them when the
 service's `output_path` is left unset, even while the history is hidden. Custom
@@ -782,24 +781,35 @@ HA access.
 Set `include_audio: false` for video only. Both modes record 1-15 seconds, and
 a second capture on the same device is rejected while one runs.
 
-- `ring` never takes over an answered call. Audio capture or an announcement is
-  refused while a client watches the ring preview, so the call keeps ringing
-  instead of being answered and dropped; video only can share the preview.
-  Hang-up is skipped when the captured call cannot be identified reliably.
+- `ring` never takes over an answered call. A capture with audio answers the
+  ringing call and records beside the clients that show the ring: the station
+  card's preview stays, without sound, and the call is hung up after the clip
+  with them still attached. An entrance card's preview ends at the answer, as
+  at any answer, and takes none of the call's places. The capture is refused
+  and the call keeps ringing, instead of being answered and dropped, when the
+  agent has no client left for it (three per call), when the call is answered
+  already and watched, when a card listens, talks or is still opening, and for an
+  announcement without audio while a client watches. Video only shares the
+  preview. Hang-up is skipped when the captured call cannot be identified
+  reliably.
 - `on_demand` needs idle media with no other camera client; close your live
   view first. A call that starts while the recording connects can make it fail
   or record ring video. `announcement_path` is rejected.
+- An announcement needs a station that runs the PCMU audio codec (firmware
+  `3.0.6` always; `1.7.x` and `2.0.2` with **Audio codec** set to **PCMU**).
+  Home Assistant sends it in the station's codec and cannot encode Speex: on
+  a station that runs Speex, the Classe 100X included, the announcement is
+  not played and the action ends with an error.
 - Unloading the integration or a replacement call cancels a capture.
 
 ## Recording: Files and Response
 
 MP4 files go to `/media/c300x/`; WAV audio, three JPEG frames and JSON metadata
-go to a workspace per recording in `/config/c300x/captures/<capture_id>/`.
-Output paths must stay below `/media/c300x/`, `/config/c300x/` or
-`/config/www/c300x/`. The response holds `capture_id`, `entry_id`,
+go to a workspace per recording in `/media/c300x/captures/<capture_id>/`.
+Output paths must stay below `/media/c300x/`. The response holds `capture_id`, `entry_id`,
 `metadata_path`, `output_path` and, with audio, `raw_wav_path`; use these exact
 paths in later steps, for example `{{ capture.output_path }}`. The
-`/config/c300x/latest.*` files only point to the newest capture of any device.
+`/media/c300x/latest.*` files only point to the newest capture of any device.
 
 At most 64 workspaces are kept per capture folder; those older than one hour
 are removed when the next recording starts, and a full limit rejects new
@@ -1000,12 +1010,12 @@ match a known original. If one is missing, restart Home Assistant once, or use
 | Blueprint | File | Purpose |
 | --- | --- | --- |
 | BTicino Doorbell notification | `doorbell_notification.yaml` | Your own notification action on a ring; does not answer. |
-| BTicino Ring Call Android phone alert | `doorbell_call_android.yaml` | Rings an Android phone with **Answer**, **Hang Up**, **Open**. |
-| BTicino Ring Call iOS phone alert | `doorbell_call_ios.yaml` | Rings an iPhone (critical sound) with **Answer**, **Hang Up**, **Open**. |
+| BTicino Ring Call Android phone alert | `doorbell_call_android.yaml` | Rings an Android phone with **Answer**, **Hang Up**, **Open**; with quick replies **Reply** takes the place of **Open** and shows up to three sentences. |
+| BTicino Ring Call iOS phone alert | `doorbell_call_ios.yaml` | Rings an iPhone (critical sound) with **Answer**, **Hang Up**, **Open** and one button per quick reply. |
 | BTicino Ring capture | `ring_capture.yaml` | [Records a clip on a ring](../classe-300x/2-use.md#recording-a-ring). |
-| BTicino Ring capture and Wyoming transcription | `ring_capture_wyoming.yaml` | Records and transcribes with a local Wyoming Whisper service. |
-| BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks a transcription for an exact phrase; optional unlock. |
+| BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks the transcript of a ring recording for an exact phrase; optional unlock. |
 | BTicino Calendar display reminder | `calendar_display_reminder.yaml` | Reminder on the station's HA page before a calendar event. |
+| BTicino Visitor description announcement | `visitor_description_announcement.yaml` | Says a new visitor description on media players with `tts.speak`. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor unit
 you select and act on that unit's call. They find the forwarding select and
@@ -1035,6 +1045,20 @@ opened the door; the call itself goes on.
   the app may ask once to display over other apps.
 - **iOS:** a critical notification. **Answer** opens the dashboard with the same
   marker and calls `bticino_c300x.answer_call` for this call.
+- **Quick replies:** a sentence button clears the alert and calls
+  `bticino_c300x.reply_to_call` for this call. When the action is refused or
+  fails (station busy, a station that runs Speex, speech that could not be
+  made) and the call still rings, the alert comes back with the **Reply
+  failed message** and the same buttons, so the call can still be answered.
+  It does not come back for a call that is over or answered: the blueprint
+  waits up to two seconds for the station camera's `call_id` and
+  `call_state` to say so. A reply that failed after its answer has hung up.
+  Quick replies need the PCMU audio codec:
+  firmware `3.0.6` always runs it, `1.7.x` and `2.0.2` with **Configure >
+  Video and audio > Audio codec** set to **PCMU**. Home Assistant cannot
+  encode Speex, so the Classe 100X has no quick replies. The station camera's
+  attribute `quick_reply_supported` says whether a reply can be spoken; the
+  card shows its reply buttons only then.
 
 ### Doorbell Notification
 
@@ -1055,20 +1079,23 @@ data:
 
 ### Capture and Transcription
 
-The Wyoming blueprint always records audio, so it answers the Ring Call. It
-stores the capture response as `capture` and passes `capture.metadata_path` and
-`capture.raw_wav_path` to `bticino_c300x.run_ring_wyoming_analysis`; that
-response (`analysis`) holds `result_path`. With the result path left empty, the
-result goes to `analysis/result.json` beside the recording's metadata; a custom
-path must not be shared between automations or devices.
-`/config/c300x/analysis/result.json` points to the latest result of any device.
+With a speech-to-text entity chosen in the **AI** settings, a ring recording
+with audio is transcribed by that entity right after the capture. Recording
+audio answers the Ring Call. `bticino_c300x.capture_doorbell_call` returns once
+the transcript is there (at most 60 seconds later) and its response holds
+`transcript` and `transcribed_at`; both are also written to the recording's
+metadata file (`metadata_path`) and kept with the visit. Without an entity,
+without audio, or when the entity fails or hears nothing, the response has no
+`transcript`. `/media/c300x/latest.capture.json` points to the latest
+recording of any device.
 
 ### Strict Phrase Decision
 
-Run it after transcription, for example from an `input_button`. It calls
-`bticino_c300x.evaluate_ring_analysis`, which unlocks only if the result
-belongs to a fresh capture not yet used for an unlock, the phrase matches
-exactly and `unlock_on_match` is on (off by default). Select the door station
+Run it after the ring capture has finished, for example from an `input_button`.
+It calls `bticino_c300x.evaluate_ring_analysis`, which reads the transcript
+from the capture's metadata file (by default the latest recording) and unlocks
+only if the capture is fresh and not yet used for an unlock, the whole
+transcript is the phrase (upper and lower case, punctuation, symbols and extra blanks ignored; an apostrophe joins its word, every other mark separates words; nothing is searched inside the transcript) and `unlock_on_match` is on (off by default). Select the door station
 or the door's outdoor unit as the device. The unlock opens the door of the
 outdoor unit that rang; a capture from another station, or a device of another
 outdoor unit, is rejected. Each capture is reserved before the unlock is sent,
@@ -1214,8 +1241,7 @@ right place; the other pages are checked offline only.
   and, if you can reach the device, `/tmp/c300x-display-qt5.log` (the display's
   error output, at most 64 KB, cleared by a restart of the device).
 
-Technical details: [Native Agent](native-agent.md#supported-firmware-versions)
-and the [firmware display audit](firmware-3.0.6-display.md).
+Technical details: [Native Agent](native-agent.md#supported-firmware-versions).
 
 ## Pages and Positions
 

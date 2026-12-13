@@ -54,12 +54,14 @@ async def _probe(case: str, config_dir: str) -> None:
             normalize_stair_light_part,
         )
         from custom_components.bticino_c300x.config_audio import door_audio_level_db
-        from custom_components.bticino_c300x.service_schema import wyoming_port
+        from custom_components.bticino_c300x.service_schema import (
+            capture_duration_seconds,
+        )
 
         for validator in (
             cv.entity_id,
             door_audio_level_db,
-            wyoming_port,
+            capture_duration_seconds,
             lambda value: normalize_stair_light_part(value, default="00"),
         ):
             with pytest.raises(vol.Invalid):

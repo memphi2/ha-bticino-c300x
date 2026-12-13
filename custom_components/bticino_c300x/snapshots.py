@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .capture_transcript import RingTranscriber
 from .config_snapshots import snapshot_options
 from .const import DATA_STREAM_SNAPSHOTS, DOMAIN
 from .media_owner import (
@@ -27,6 +28,7 @@ from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
 from .snapshot_identity import describe_snapshot
 from .snapshot_store import SnapshotStore, StoredSnapshot
+from .visitor_ai import VisitorDescriber
 from .visitor_journal import VisitorJournal
 
 if TYPE_CHECKING:
@@ -68,6 +70,8 @@ class StreamSnapshots:
         self.image: bytes | None = None
         self.closed = False
         self.journal: VisitorJournal | None = None
+        self.describer: VisitorDescriber | None = None
+        self.transcriber: RingTranscriber | None = None
         self.capture = SnapshotCapture(self)
         self._jobs: set[asyncio.Future[Any]] = set()
         self._cancel_retention: Callable[[], None] | None = None
@@ -352,6 +356,11 @@ class StreamSnapshots:
         except (HomeAssistantError, OSError, ValueError):
             _LOGGER.debug("C300X station image not listed for its outdoor unit", exc_info=True)
 
+    def description(self, name: str) -> str | None:
+        """What the AI Task said the stored image ``name`` shows, if it described it."""
+
+        return self.journal.media_descriptions().get(name) if self.journal is not None else None
+
     def notify(self) -> None:
         if not self.closed:
             async_dispatcher_send(self.hass, SIGNAL_SNAPSHOT_CHANGED, self.entry.entry_id)
@@ -362,6 +371,10 @@ class StreamSnapshots:
         self.closed = True
         if self.journal is not None:
             self.journal.close()
+        if self.describer is not None:
+            self.describer.close()
+        if self.transcriber is not None:
+            self.transcriber.close()
         self.capture.close()
         self.image = None
         self.latest = None
@@ -375,7 +388,8 @@ class StreamSnapshots:
         self.close()
 
         async def drain() -> None:
-            jobs = list(self._jobs)
+            jobs = [*self._jobs, *(self.describer.tasks if self.describer is not None else ()),
+                    *(self.transcriber.tasks if self.transcriber is not None else ())]
             if self.capture.task is not None:
                 jobs.append(self.capture.task)
             if jobs:
@@ -413,6 +427,15 @@ async def async_setup_snapshots(hass: Any, entry: BticinoC300XConfigEntry) -> No
     except (HomeAssistantError, OSError, ValueError):
         _LOGGER.warning("Could not load C300X visitor journal", exc_info=True)
         manager.journal = None
+    if manager.journal is not None:
+        # The cameras show the description with the image it belongs to.
+        manager.describer = VisitorDescriber(
+            hass, entry, manager.journal,
+            lambda: async_dispatcher_send(hass, SIGNAL_SNAPSHOT_CHANGED, entry.entry_id),
+        )
+        manager.journal.on_snapshot = manager.describer.snapshot_attached
+    # A recording is transcribed for its caller even while the journal is not readable.
+    manager.transcriber = RingTranscriber(hass, entry, manager.journal)
     managers[entry.entry_id] = manager
 
     def unload() -> None:

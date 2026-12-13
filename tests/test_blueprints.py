@@ -44,6 +44,54 @@ def _blueprint(filename: str) -> dict[str, Any]:
     )
 
 
+def _alert_steps(data: dict[str, Any]) -> list[Any]:
+    """The steps of a phone alert: its variables and one round of the alert.
+
+    The round repeats while a quick reply of it could not be said and its
+    call still rings.
+    """
+
+    variables, loop = data["action"]
+    assert set(loop) == {"repeat"}
+    assert loop["repeat"]["until"] == [
+        {"condition": "template", "value_template": "{{ reply_failed_round != repeat.index }}"},
+    ]
+    return [variables, *loop["repeat"]["sequence"]]
+
+
+def _steps_below(node: Any) -> list[dict[str, Any]]:
+    """Every step of a script, also those inside its choose, if and repeat."""
+
+    if isinstance(node, list):
+        return [step for item in node for step in _steps_below(item)]
+    if not isinstance(node, dict):
+        return []
+    return [node, *(step for value in node.values() for step in _steps_below(value))]
+
+
+@pytest.mark.parametrize("filename", ["doorbell_call_android.yaml", "doorbell_call_ios.yaml"])
+def test_a_failed_quick_reply_repeats_the_alert_only_for_a_call_that_still_rings(filename: str) -> None:
+    """Runs in tests/test_blueprint_quick_replies.py; here the one place that decides it."""
+
+    steps = _steps_below(_alert_steps(_blueprint(filename)))
+    reply = next(step for step in steps if step.get("service") == "bticino_c300x.reply_to_call")
+    assert reply["continue_on_error"] is True and reply["response_variable"] == "reply_result"
+    waits = [step for step in steps if "wait_template" in step]
+    assert len(waits) == 1
+    # A said reply, or a call the station camera no longer names as ringing, ends
+    # the wait; the wait is bounded, so the round always ends.
+    assert " ".join(waits[0]["wait_template"].split()) == (
+        "{{ reply_result is not none or (camera_entity != ''"
+        " and states(camera_entity) not in ['unknown', 'unavailable']"
+        " and (state_attr(camera_entity, 'call_id') != call_id"
+        " or state_attr(camera_entity, 'call_state') != 'ringing')) }}"
+    )
+    assert waits[0]["timeout"] == 2 and waits[0]["continue_on_timeout"] is True
+    failed = [step["variables"] for step in steps if "reply_failed_round" in step.get("variables", {})]
+    assert failed[-1] == {"reply_failed_round": "{{ 0 if wait.completed else repeat.index }}"}
+    assert [variables["reply_failed_round"] for variables in failed[:-1]] == [0]
+
+
 # Call actions name the unit and the call they belong to (docs/dev/multi-outdoor-units.md).
 CALL_TARGET = {"entity_id": "{{ doorbell_event }}"}
 CALL_DATA = {"call_id": "{{ call_id }}"}
@@ -76,8 +124,8 @@ def test_blueprints_are_valid_automation_blueprints() -> None:
         "doorbell_call_android.yaml",
         "doorbell_call_ios.yaml",
         "ring_capture.yaml",
-        "ring_capture_wyoming.yaml",
         "strict_phrase_decision.yaml",
+        "visitor_description_announcement.yaml",
     }
 
     assert {path.name for path in BLUEPRINT_DIR.glob("*.yaml")} == expected
@@ -85,7 +133,7 @@ def test_blueprints_are_valid_automation_blueprints() -> None:
         data = _blueprint(filename)
         assert data["blueprint"]["domain"] == "automation"
         assert data["blueprint"]["source_url"].endswith(filename)
-        assert data["mode"] in {"restart", "single", "queued"}
+        assert data["mode"] in {"restart", "single", "queued", "parallel"}
 
 
 def test_packaged_blueprints_match_repo_blueprints() -> None:
@@ -141,7 +189,6 @@ DOORBELL_BLUEPRINTS = (
     "doorbell_call_android.yaml",
     "doorbell_call_ios.yaml",
     "ring_capture.yaml",
-    "ring_capture_wyoming.yaml",
 )
 
 
@@ -184,7 +231,7 @@ def test_doorbell_blueprints_trigger_on_a_doorbell_event_entity() -> None:
 
 def test_doorbell_blueprints_find_the_station_sensors_through_the_unit() -> None:
     for filename in ("doorbell_call_android.yaml", "doorbell_call_ios.yaml",
-                     "ring_capture.yaml", "ring_capture_wyoming.yaml"):
+                     "ring_capture.yaml"):
         variables = _blueprint(filename)["variables"]
         assert variables["doorbell_device"] == "{{ device_id(doorbell_event) }}"
         assert variables["c300x_device"] == "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
@@ -292,17 +339,17 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
     inputs = data["blueprint"]["input"]
     # Only local action-ID initialization precedes the ringing notification.
     assert set(data["action"][0]) == {"variables"}
-    action = data["action"][1]
-    wake_action = data["action"][2]
+    action = _alert_steps(data)[1]
+    wake_action = _alert_steps(data)[2]
     notify_data = action["data"]["data"]
     templates = "\n".join(condition["value_template"] for condition in data["condition"])
     services = [
         item["service"]
-        for item in data["action"]
+        for item in _alert_steps(data)
         if isinstance(item, dict) and "service" in item
     ]
-    answer_sequence = data["action"][4]["choose"][0]["sequence"]
-    hangup_sequence = data["action"][4]["choose"][1]["sequence"]
+    answer_sequence = _alert_steps(data)[4]["choose"][0]["sequence"]
+    hangup_sequence = _alert_steps(data)[4]["choose"][1]["sequence"]
     answer_services = [
         item["service"]
         for item in answer_sequence
@@ -356,9 +403,14 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "title": "{{ hangup_title }}",
             "destructive": True,
         },
-        {"action": "URI", "title": "{{ open_title }}", "uri": "{{ dashboard_path }}"},
+        # Open, or Reply while a quick reply is set: Android shows three buttons.
+        {
+            "action": "{{ reply_action if reply_actions else 'URI' }}",
+            "title": "{{ reply_title if reply_actions else open_title }}",
+            "uri": "{{ dashboard_path }}",
+        },
     ]
-    assert data["action"][3]["wait_for_trigger"] == [
+    assert _alert_steps(data)[3]["wait_for_trigger"] == [
         {
             "platform": "event",
             "event_type": "mobile_app_notification_action",
@@ -368,6 +420,11 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "platform": "event",
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
+        },
+        {
+            "platform": "event",
+            "event_type": "mobile_app_notification_action",
+            "event_data": {"action": "{{ reply_action }}"},
         },
         DOOR_OPENED_TRIGGER,
     ]
@@ -402,10 +459,10 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
 def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> None:
     data = _blueprint("doorbell_call_ios.yaml")
     inputs = data["blueprint"]["input"]
-    notify_data = data["action"][1]["data"]["data"]
-    wait_triggers = data["action"][2]["wait_for_trigger"]
-    answer_sequence = data["action"][3]["choose"][0]["sequence"]
-    hangup_sequence = data["action"][3]["choose"][1]["sequence"]
+    notify_data = _alert_steps(data)[1]["data"]["data"]
+    wait_triggers = _alert_steps(data)[2]["wait_for_trigger"]
+    answer_sequence = _alert_steps(data)[3]["choose"][0]["sequence"]
+    hangup_sequence = _alert_steps(data)[3]["choose"][1]["sequence"]
     templates = "\n".join(condition["value_template"] for condition in data["condition"])
 
     assert "entry_id" not in inputs
@@ -430,19 +487,10 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
         "volume": "{{ critical_volume | float(1) }}",
     }
     assert notify_data["push"]["interruption-level"] == "critical"
-    assert notify_data["actions"][0] == {
-        "action": "{{ answer_action }}",
-        "title": "{{ answer_title }}",
-        "uri": "{{ answer_dashboard_path }}",
-        "activationMode": "foreground",
-        "authenticationRequired": False,
-    }
-    assert notify_data["actions"][1]["action"] == "{{ hangup_action }}"
-    assert notify_data["actions"][2] == {
-        "action": "URI",
-        "title": "{{ open_title }}",
-        "uri": "{{ dashboard_path }}",
-    }
+    # The buttons are a list made in the first step: Answer, Hang up, Open and
+    # one per quick reply (test_quick_replies_are_buttons_of_the_phone_alert).
+    assert notify_data["actions"] == "{{ ring_actions }}"
+    assert "ring_actions" in data["action"][0]["variables"]
     assert wait_triggers == [
         {
             "platform": "event",
@@ -454,6 +502,15 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
         },
+        *(
+            {
+                "id": f"quick_reply_{number}",
+                "platform": "event",
+                "event_type": "mobile_app_notification_action",
+                "event_data": {"action": f"{{{{ reply_action ~ '_{number}' }}}}"},
+            }
+            for number in (1, 2, 3)
+        ),
         DOOR_OPENED_TRIGGER,
     ]
     assert answer_sequence[1] == {
@@ -484,28 +541,18 @@ def test_ring_capture_blueprint_calls_capture_without_analysis() -> None:
     assert action[0]["target"] == CALL_TARGET
     assert action[0]["data"]["wav_output_dir"] == "{{ capture_file_dir }}"
     assert "output_path" not in action[0]["data"]
+    # The capture action transcribes with the entity of the AI settings; the text must not deny it.
+    description = data["blueprint"]["description"]
+    assert "speech-to-text entity" in description and "No transcription" not in description
+    assert "No decision is run." in description
 
 
-def test_wyoming_blueprint_captures_then_transcribes_latest_files() -> None:
-    data = _blueprint("ring_capture_wyoming.yaml")
-    inputs = data["blueprint"]["input"]
-    services = [action["service"] for action in data["action"]]
-    capture_data = data["action"][0]["data"]
-    analysis_data = data["action"][1]["data"]
+def test_a_ring_during_the_transcription_is_recorded() -> None:
+    """The capture action holds its run up to 60 seconds for the transcript; a run must not block the next ring."""
 
-    assert "media_readiness_entity" not in inputs
-    assert "media_user_ok" in data["variables"]["media_readiness_entity"]
-    assert data["action"][0]["target"] == CALL_TARGET
-    assert services == [
-        "bticino_c300x.capture_doorbell_call",
-        "bticino_c300x.run_ring_wyoming_analysis",
-    ]
-    assert "include_audio" not in data["blueprint"]["input"]
-    assert capture_data["include_audio"] is True
-    assert data["action"][0]["response_variable"] == "capture"
-    assert analysis_data["capture_path"] == "{{ capture.metadata_path }}"
-    assert analysis_data["wav_path"] == "{{ capture.raw_wav_path }}"
-    assert analysis_data["result_path"] == "{{ result_path }}"
+    data = _blueprint("ring_capture.yaml")
+    assert data["mode"] == "parallel"
+    assert data["max"] > 1
 
 
 def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
@@ -515,8 +562,14 @@ def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
 
     assert trigger == {"platform": "state", "entity_id": "decision_trigger"}
     assert action["service"] == "bticino_c300x.evaluate_ring_analysis"
-    assert action["data"]["result_path"] == "result_path"
-    assert action["data"]["capture_path"] == "capture_path"
+    # The phrase is compared with the transcript the capture kept; no result file of another tool.
+    assert action["data"] == {
+        "expected_phrase": "expected_phrase", "capture_path": "capture_path",
+        "decision_path": "decision_path", "unlock_on_match": "unlock_on_match",
+    }
+    assert "result_path" not in data["blueprint"]["input"]
+    assert data["blueprint"]["input"]["capture_path"]["default"] == "/media/c300x/latest.capture.json"
+    assert "speech-to-text entity" in data["blueprint"]["description"]
     assert action["data"]["unlock_on_match"] == "unlock_on_match"
     # The station opens the door of the unit that called; a unit opens its own.
     assert action["target"] == {"device_id": "door"}
@@ -535,11 +588,11 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
         ("doorbell_call_ios.yaml", 3),
     ):
         data = _blueprint(filename)
-        wait_triggers = data["action"][choose_index - 1]["wait_for_trigger"]
+        wait_triggers = _alert_steps(data)[choose_index - 1]["wait_for_trigger"]
         door_triggers = [
             trigger for trigger in wait_triggers if trigger.get("id") == "door_unlock"
         ]
-        default_sequence = data["action"][choose_index]["default"]
+        default_sequence = _alert_steps(data)[choose_index]["default"]
 
         # The Door events of the station's units, whatever opened the door.
         assert door_triggers == [DOOR_OPENED_TRIGGER], filename
@@ -554,7 +607,7 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
 
         branch_conditions = [
             branch["conditions"][0]["value_template"]
-            for branch in data["action"][choose_index]["choose"]
+            for branch in _alert_steps(data)[choose_index]["choose"]
         ]
         assert not any("door_unlock" in condition for condition in branch_conditions), (
             filename
@@ -621,7 +674,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 variables[name] = Template(blueprint["variables"][name], hass).async_render(variables)
             assert sorted(variables["door_events"]) == ["event.garden_door", "event.gate_door"]
 
-            door = [item for item in blueprint["action"][choose_index - 1]["wait_for_trigger"] if item.get("id") == "door_unlock"]
+            door = [item for item in _alert_steps(blueprint)[choose_index - 1]["wait_for_trigger"] if item.get("id") == "door_unlock"]
             fired: list[dict[str, Any]] = []
 
             async def action(run_variables: dict[str, Any], context: Any = None) -> None:
@@ -640,7 +693,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 hass.states.async_set(entity_id, state, {"event_types": ["opened"]})
                 await hass.async_block_till_done()
             assert fired == [], filename
-            timeout = Template(blueprint["action"][choose_index - 1]["timeout"], hass)
+            timeout = Template(_alert_steps(blueprint)[choose_index - 1]["timeout"], hass)
             assert timeout.async_render({**variables, "notification_timeout_seconds": 37}) == 37
             hass.states.async_set("event.garden_door", opened_2, {"event_types": ["opened"]})
             await hass.async_block_till_done()
@@ -651,7 +704,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
             from homeassistant.helpers import config_validation as cv
             from homeassistant.helpers.script import Script
 
-            wait_step = blueprint["action"][choose_index - 1]
+            wait_step = _alert_steps(blueprint)[choose_index - 1]
             script = Script(hass, cv.SCRIPT_SCHEMA([wait_step]), "early_open", "automation")
             async with asyncio.timeout(2):
                 result = await script.async_run(
@@ -660,7 +713,7 @@ def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
                 )
             assert result is not None and result.variables["wait"]["trigger"] is None
 
-            for branch in blueprint["action"][choose_index]["choose"]:
+            for branch in _alert_steps(blueprint)[choose_index]["choose"]:
                 template = Template(branch["conditions"][0]["value_template"], hass)
                 assert template.async_render({
                     "wait": {"trigger": fired[0]}, "answer_action": "answer", "hangup_action": "hangup",
@@ -706,6 +759,7 @@ def test_android_ring_call_commands_are_sent_as_urgent_messages() -> None:
         "clear_notification",
         "clear_notification",
         "clear_notification",
+        "clear_notification",
         "command_screen_on",
         "command_webview",
     ]
@@ -745,15 +799,18 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
                         {"event": "c300x_test_action_ids", "event_data": {
                             "answer_action": "{{ answer_action }}",
                             "hangup_action": "{{ hangup_action }}",
+                            "reply_action": "{{ reply_action }}",
                         }},
                     ])
                     script = Script(hass, sequence, f"test_{platform}", "automation")
                     contexts = [Context(), Context()]
                     for context in contexts:
-                        await script.async_run({"action_scope": "AUTOMATION_FRONT_DOOR"}, context)
+                        await script.async_run(
+                            {"action_scope": "AUTOMATION_FRONT_DOOR", "quick_replies": ["Wait.", "", ""]}, context,
+                        )
                         await hass.async_block_till_done()
                     old, current = emitted[-2:]
-                    for key in ("answer_action", "hangup_action"):
+                    for key in ("answer_action", "hangup_action", "reply_action"):
                         assert old[key] != current[key]
                         assert old[key].endswith(contexts[0].id)
                         assert current[key].endswith(contexts[1].id)
@@ -774,12 +831,18 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
                             for value in node:
                                 collect_contracts(value, waits, conditions)
 
-                    collect_contracts(data["action"], waits, conditions)
-                    assert len(waits) == 3  # Answer, ring Hang Up, active-call Hang Up.
+                    collect_contracts(_alert_steps(data), waits, conditions)
+                    # Answer, ring Hang Up, active-call Hang Up, the three quick
+                    # replies and, on Android, the Reply button before them.
+                    assert len(waits) == (7 if platform == "android" else 6)
                     expected = [Template(text, hass).async_render(current) for text in waits]
-                    assert set(expected) == set(current.values())
-                    assert set(expected).isdisjoint(old.values())
-                    assert len(conditions) == 3
+                    replies = {f"{current['reply_action']}_{number}" for number in (1, 2, 3)}
+                    assert set(expected) - replies == set(current.values()) - (
+                        {current["reply_action"]} if platform == "ios" else set()
+                    )
+                    assert replies <= set(expected)
+                    assert not any(old_action in action for action in expected for old_action in old.values())
+                    assert len(conditions) == (5 if platform == "android" else 4)
                     for key in ("answer_action", "hangup_action"):
                         for actions, accepted in ((old, False), (current, True)):
                             variables = {**current, "wait": {"trigger": {
@@ -917,7 +980,6 @@ def test_call_blueprints_say_the_floor_bell_cannot_be_used() -> None:
         "doorbell_call_android.yaml": "nothing to answer",
         "doorbell_call_ios.yaml": "nothing to answer",
         "ring_capture.yaml": "nothing to record",
-        "ring_capture_wyoming.yaml": "nothing to record",
     }
     for directory in (BLUEPRINT_DIR, PACKAGED_BLUEPRINT_DIR):
         for path in directory.glob("*.yaml"):

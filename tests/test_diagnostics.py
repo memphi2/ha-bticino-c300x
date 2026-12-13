@@ -367,6 +367,25 @@ def test_config_entry_diagnostics_describe_unloaded_installation() -> None:
 
     assert diagnostics["runtime"]["loaded"] is False
     assert diagnostics["network"]["agent_endpoint"]["host_configured"] is False
+    assert diagnostics["configuration"]["visitor_ai_configured"] is False
+    assert diagnostics["configuration"]["stt_configured"] is False
+
+    # Only whether an AI Task entity is chosen, never which one or what it is asked.
+    entry.options = {"ai_task_entity": "ai_task.private_vision", "ai_instructions": "Name my neighbours."}
+    described = asyncio.run(
+        async_get_config_entry_diagnostics(_FakeHass(), entry)  # type: ignore[arg-type]
+    )
+    assert described["configuration"]["visitor_ai_configured"] is True
+    assert described["configuration"]["stt_configured"] is False
+    assert "private_vision" not in json.dumps(described) and "neighbours" not in json.dumps(described)
+    # Only whether a speech-to-text entity is chosen, never which one.
+    entry.options = {"stt_entity": "stt.private_cloud"}
+    transcribing = asyncio.run(
+        async_get_config_entry_diagnostics(_FakeHass(), entry)  # type: ignore[arg-type]
+    )
+    assert transcribing["configuration"]["stt_configured"] is True
+    assert transcribing["configuration"]["visitor_ai_configured"] is False
+    assert "private_cloud" not in json.dumps(transcribing)
     assert diagnostics["installation"]["runtime_loaded"] is False
     assert diagnostics["installation"]["agent_reachable"] is None
     assert diagnostics["network"]["callback_base_url_override"] == {

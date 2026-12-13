@@ -21,6 +21,8 @@ Everything here is **in test** in
 | Wired apartment doorbell | When the agent detects its input | Enable **Floor bell** on the indoor station (disabled by default). This is separate from an outdoor unit's ring. |
 | Door unlock, stair light, activations | Yes | [Activations](../classe-300x/2-use.md#door-stair-light-and-activations) |
 | Visitor images, ring recordings | Yes | [Visitor images](../classe-300x/2-use.md#visitor-images), [Recording a ring](../classe-300x/2-use.md#recording-a-ring) |
+| Visitor description by an AI Task entity | In test | [Visitor description](../classe-300x/2-use.md#visitor-description) |
+| Transcription of ring recordings by a speech-to-text entity | In test | [Transcription](../classe-300x/2-use.md#transcription). The Classe 100X has no answering machine, so there are no video messages to transcribe. |
 | Picture controls | Yes | [below](#picture) |
 | Camera quality | Low stream only | [below](#picture) |
 | Door level, fine adjustment | Yes, in software | [below](#sound) |
@@ -56,6 +58,10 @@ how long it is on, without changing the light's timer.
 
 - **Speaker and announcements:** no `tts.speak`, no spoken notices. The
   station has no safe way to play sound that yields to a door call.
+- **Quick replies** and an announcement in a ring recording: Home Assistant
+  would have to send the sentence in the station's audio codec, Speex, which
+  it cannot encode. The card shows no reply buttons and
+  `bticino_c300x.reply_to_call` is refused; the call keeps ringing.
 - **Assist:** the station is no Assist satellite; there is no **Talk to
   Assist** button and no talk key on the display.
 - **Answering machine, video messages, voice memos:** the firmware switches

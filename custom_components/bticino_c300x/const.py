@@ -79,6 +79,15 @@ CONF_VIDEO_ENABLED = "video_enabled"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_TTS_LANGUAGE = "tts_language"
 SPEECH_OPTION_KEYS = (CONF_TTS_ENGINE, CONF_TTS_LANGUAGE)
+# The AI area of the settings: the AI Task entity that describes a visitor
+# image, and its instructions. Read when an image is described; nothing is
+# sent while no entity is chosen.
+CONF_AI_TASK_ENTITY = "ai_task_entity"
+CONF_AI_INSTRUCTIONS = "ai_instructions"
+# The speech-to-text entity that writes down what is said in a ring recording
+# and in an answering-machine message. No sound is sent while none is chosen.
+CONF_STT_ENTITY = "stt_entity"
+AI_OPTION_KEYS = (CONF_AI_TASK_ENTITY, CONF_AI_INSTRUCTIONS, CONF_STT_ENTITY)
 CONF_NATIVE_TWO_WAY_AUDIO = "native_two_way_audio"
 # Level of the door station's sound toward Home Assistant (live, calls and
 # ring recordings): the door level in the station's audio chip where it has
@@ -209,8 +218,8 @@ SERVICE_ALARM_COMMAND = "alarm_command"
 SERVICE_ACTIVATE_DOORBELL_VIDEO = "activate_doorbell_video"
 SERVICE_ANSWER_CALL = "answer_call"
 SERVICE_HANGUP_CALL = "hangup_call"
+SERVICE_REPLY_TO_CALL = "reply_to_call"
 SERVICE_CAPTURE_DOORBELL_CALL = "capture_doorbell_call"
-SERVICE_RUN_RING_WYOMING_ANALYSIS = "run_ring_wyoming_analysis"
 SERVICE_EVALUATE_RING_ANALYSIS = "evaluate_ring_analysis"
 SERVICE_START_HOME_CALL = "start_home_call"
 SERVICE_STOP_HOME_CALL = "stop_home_call"

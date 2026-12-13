@@ -33,7 +33,6 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     SERVICE_PLAY_LATEST_VIDEO_MESSAGE,
     SERVICE_PLAY_LATEST_VOICE_MEMO,
     SERVICE_RUN_ACTION,
-    SERVICE_RUN_RING_WYOMING_ANALYSIS,
     SERVICE_START_HOME_CALL,
     SERVICE_STOP_HOME_CALL,
     SERVICE_WRITE_TEXT_MEMO,
@@ -378,22 +377,12 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
                 "output_path": "/media/c300x/test.mp4",
                 "duration_seconds": "3",
                 "include_audio": "true",
-                "wav_output_dir": "/config/c300x",
-                "announcement_path": "/config/www/c300x/announce.wav",
-            },
-            SERVICE_RUN_RING_WYOMING_ANALYSIS: {
-                "wyoming_host": "core-whisper",
-                "wyoming_port": "10300",
-                "capture_path": "/config/c300x/latest.capture.json",
-                "wav_path": "/config/c300x/latest.raw.wav",
-                "result_path": "/config/c300x/analysis/result.json",
-                "language": "de",
-                "expected_phrase": "open",
+                "wav_output_dir": "/media/c300x",
+                "announcement_path": "/media/c300x/announce.wav",
             },
             SERVICE_EVALUATE_RING_ANALYSIS: {
-                "result_path": "/config/c300x/analysis/result.json",
-                "decision_path": "/config/c300x/analysis/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/analysis/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
                 "unlock_on_match": "false",
             },
@@ -406,6 +395,10 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
                 "media_player_entity_id": "media_player.living_room",
             },
             SERVICE_WRITE_TEXT_MEMO: {"text": "hello", "read": "yes"},
+            "reply_to_call": {
+                "call_id": "0badc0de-3", "message": "Back in five minutes.",
+                "tts_engine": "tts.piper", "language": "en",
+            },
         }
 
         documented_services = set(_services_yaml().keys())
@@ -792,9 +785,6 @@ def test_latest_media_services_call_media_player() -> None:
 def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
     calls: list[tuple[str, dict[str, Any]]] = []
 
-    async def _wyoming(_hass: Any, **kwargs: Any) -> None:
-        calls.append(("wyoming", kwargs))
-
     async def _evaluate(_hass: Any, **kwargs: Any) -> Any:
         calls.append(("evaluate", kwargs))
         return types.SimpleNamespace(
@@ -806,7 +796,6 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         calls.append(("unlock", {"args": args, **kwargs}))
         return {"ok": True}
 
-    monkeypatch.setattr(ring_analysis_use_cases, "async_run_wyoming_ring_analysis", _wyoming)
     monkeypatch.setattr(ring_analysis_use_cases, "async_mark_ring_capture_used", AsyncMock(return_value=True))
     monkeypatch.setattr(ring_analysis_use_cases, "async_evaluate_ring_analysis", _evaluate)
 
@@ -815,25 +804,11 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         hass = _FakeHass([entry])
 
         await async_setup_services(hass)  # type: ignore[arg-type]
-        await hass.services.handlers[(DOMAIN, SERVICE_RUN_RING_WYOMING_ANALYSIS)](
-            types.SimpleNamespace(
-                data={
-                    "wyoming_host": "localhost",
-                    "wyoming_port": 10300,
-                    "capture_path": "/config/c300x/latest.capture.json",
-                    "wav_path": "/config/c300x/latest.raw.wav",
-                    "result_path": "/config/c300x/result.json",
-                    "language": "de",
-                    "expected_phrase": "open",
-                }
-            )
-        )
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -843,29 +818,15 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
     asyncio.run(_run())
 
     assert calls[0] == (
-        "wyoming",
-        {
-            "wyoming_host": "localhost",
-            "wyoming_port": 10300,
-            "capture_path": "/config/c300x/latest.capture.json",
-            "wav_path": "/config/c300x/latest.raw.wav",
-            "result_path": "/config/c300x/result.json",
-            "language": "de",
-            "expected_phrase": "open",
-        },
-    )
-    assert calls[1] == (
         "evaluate",
         {
-            "result_path": "/config/c300x/result.json",
-            "decision_path": "/config/c300x/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
-            "require_capture": True,
         },
     )
-    assert calls[2][0] == "unlock"
-    assert calls[2][1]["args"] == ("21", "00000001-1", 1)
+    assert calls[1][0] == "unlock"
+    assert calls[1][1]["args"] == ("21", "00000001-1", 1)
 
 
 def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> None:  # noqa: ANN001
@@ -889,9 +850,8 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -904,11 +864,9 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -939,9 +897,8 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -954,11 +911,9 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -986,7 +941,7 @@ def test_unbound_ring_capture_cannot_reserve_or_unlock(monkeypatch, invalid):
     monkeypatch.setattr(device_action_use_cases, "async_unlock_door", legacy)
     with pytest.raises(HomeAssistantError):
         asyncio.run(ring_analysis_use_cases.RingAnalysisUseCase(_FakeHass([entry])).evaluate(
-            unlock_on_match=True, unlock_entry=entry))
+            expected_phrase="open", unlock_on_match=True, unlock_entry=entry))
     reserve.assert_not_awaited()
     legacy.assert_not_awaited()
     guarded.assert_not_awaited()
@@ -1023,9 +978,8 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "result_path": "/config/c300x/result.json",
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -1037,11 +991,9 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
     assert calls[0] == (
         "evaluate",
         {
-            "result_path": "/config/c300x/result.json",
-            "decision_path": "/config/c300x/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
-            "require_capture": True,
         },
     )
     assert calls[1] == ("mark", {"capture_id": "capture-1"})
@@ -1080,9 +1032,8 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
             await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
                 types.SimpleNamespace(
                     data={
-                        "result_path": "/config/c300x/result.json",
-                        "decision_path": "/config/c300x/decision.json",
-                        "capture_path": "/config/c300x/latest.capture.json",
+                        "decision_path": "/media/c300x/decision.json",
+                        "capture_path": "/media/c300x/latest.capture.json",
                         "expected_phrase": "open",
                         "unlock_on_match": True,
                     }
@@ -1099,11 +1050,9 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
         (
             "evaluate",
             {
-                "result_path": "/config/c300x/result.json",
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
-                "require_capture": True,
             },
         )
     ]
@@ -1118,7 +1067,7 @@ def test_ring_analysis_use_case_requires_entry_for_matching_unlock(monkeypatch) 
     async def _run() -> None:
         try:
             await ring_analysis_use_cases.RingAnalysisUseCase(_FakeHass([])).evaluate(
-                unlock_on_match=True,
+                expected_phrase="open", unlock_on_match=True,
             )
         except SERVICE_VALIDATION_ERROR as err:
             assert _translation_key(err) == "entry_id_required"
@@ -1250,7 +1199,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
         hass = _FakeHass([entry])
         calls: list[dict[str, Any]] = []
 
-        captured = {"capture_id": "unique-run", "metadata_path": "/config/c300x/captures/unique-run/latest.capture.json"}
+        captured = {"capture_id": "unique-run", "metadata_path": "/media/c300x/captures/unique-run/latest.capture.json"}
 
         async def _capture(*args: Any, **kwargs: Any) -> dict[str, Any]:
             calls.append({"args": args, "kwargs": kwargs})
@@ -1266,7 +1215,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                     "output_path": "/media/c300x/test.mp4",
                     "duration_seconds": 3,
                     "include_audio": True,
-                    "wav_output_dir": "/config/c300x",
+                    "wav_output_dir": "/media/c300x",
                     "announcement_path": "/media/c300x/announce.wav",
                 }
             )
@@ -1279,8 +1228,9 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                     "capture_mode": "ring",
                     "binding": None,
                     "after_recording": ANY,
+                    "own_answer": True,
                     "output_path": "/media/c300x/test.mp4",
-                    "wav_output_dir": "/config/c300x",
+                    "wav_output_dir": "/media/c300x",
                     "duration_seconds": 3,
                     "include_audio": True,
                     "announcement_path": "/media/c300x/announce.wav",
@@ -1374,52 +1324,29 @@ def test_ring_capture_and_analysis_service_schemas_accept_documented_fields() ->
                 "output_path": "/media/c300x/test.mp4",
                 "duration_seconds": 3,
                 "include_audio": "true",
-                "wav_output_dir": "/config/c300x",
-                "announcement_path": "/config/www/c300x/announce.wav",
+                "wav_output_dir": "/media/c300x",
+                "announcement_path": "/media/c300x/announce.wav",
             }
         ) == {
             "capture_mode": "ring",
             "output_path": "/media/c300x/test.mp4",
             "duration_seconds": 3,
             "include_audio": True,
-            "wav_output_dir": "/config/c300x",
-            "announcement_path": "/config/www/c300x/announce.wav",
-        }
-
-        wyoming_schema = hass.services.schemas[(DOMAIN, SERVICE_RUN_RING_WYOMING_ANALYSIS)]
-        assert wyoming_schema(
-            {
-                "wyoming_host": "core-whisper",
-                "wyoming_port": "10300",
-                "capture_path": "/config/c300x/latest.capture.json",
-                "wav_path": "/config/c300x/latest.raw.wav",
-                "result_path": "/config/c300x/analysis/result.json",
-                "language": "de",
-                "expected_phrase": "open",
-            }
-        ) == {
-            "wyoming_host": "core-whisper",
-            "wyoming_port": 10300,
-            "capture_path": "/config/c300x/latest.capture.json",
-            "wav_path": "/config/c300x/latest.raw.wav",
-            "result_path": "/config/c300x/analysis/result.json",
-            "language": "de",
-            "expected_phrase": "open",
+            "wav_output_dir": "/media/c300x",
+            "announcement_path": "/media/c300x/announce.wav",
         }
 
         evaluate_schema = hass.services.schemas[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)]
         assert evaluate_schema(
             {
-                "result_path": "/config/c300x/analysis/result.json",
-                "decision_path": "/config/c300x/analysis/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/analysis/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
                 "unlock_on_match": "false",
             }
         ) == {
-            "result_path": "/config/c300x/analysis/result.json",
-            "decision_path": "/config/c300x/analysis/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/analysis/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
             "unlock_on_match": False,
         }
@@ -1571,47 +1498,87 @@ def test_capture_doorbell_call_service_translates_status_failures(monkeypatch) -
     asyncio.run(_run())
 
 
-def test_capture_doorbell_call_service_refuses_audio_while_preview_is_watched(
-    monkeypatch,
-) -> None:  # noqa: ANN001
+def _watched_ring(clients: int) -> dict[str, Any]:
+    return {
+        "last_media_started_at": "2026-12-11T10:00:00Z",
+        "bridge": {
+            "media_owner": "ring",
+            "ring_call_active": True,
+            "ring_media_active": True,
+            "clients": clients,
+            "max_clients": 3,
+            "ring_preview_sharing": True,
+        },
+    }
+
+
+def _capture_service_with_watchers(monkeypatch, clients: int, talk_sessions: int = 0):  # noqa: ANN001, ANN202
+    class _Api(_FakeApi):
+        async def async_answer_doorbell_call(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            result = await super().async_answer_doorbell_call(*args, **kwargs)
+            # The agent keeps the previews at the answer; its preview flag turns off.
+            self.doorbell_video_status["bridge"]["ring_preview_sharing"] = False
+            return result
+
+    api = _Api()
+    api.doorbell_video_status = _watched_ring(clients)
+    entry = _FakeEntry(
+        _FakeRuntimeData(
+            capabilities={"doorbell_video": {"supported": True}, "doorbell_call": {"supported": True}},
+            api=api,
+        ),
+        data={CONF_VIDEO_ENABLED: True},
+    )
+    if talk_sessions:
+        entry.runtime_data.resources.media_talk_session_count = lambda: talk_sessions
+    hass = _FakeHass([entry])
+    calls: list[dict[str, Any]] = []
+
+    async def _capture(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        calls.append(kwargs)
+        return {"capture_id": "run"}
+
+    monkeypatch.setattr(ring_capture_use_cases, "async_capture_doorbell_ring_call", _capture)
+    return api, hass, calls
+
+
+@pytest.mark.parametrize("clients", [1, 2])
+def test_capture_doorbell_call_service_records_audio_while_previews_watch(monkeypatch, clients) -> None:  # noqa: ANN001
+    """A card and the dashboard renderer show the ring: the capture answers, records beside them and hangs up."""
+
     async def _run() -> None:
-        api = _FakeApi()
-        api.doorbell_video_status = {
-            "bridge": {
-                "media_owner": "ring",
-                "ring_call_active": True,
-                "ring_media_active": True,
-                "clients": 1,
-                "max_clients": 2,
-                "ring_preview_sharing": True,
-            }
-        }
-        entry = _FakeEntry(
-            _FakeRuntimeData(
-                capabilities={
-                    "doorbell_video": {"supported": True},
-                    "doorbell_call": {"supported": True},
-                },
-                api=api,
-            ),
-            data={CONF_VIDEO_ENABLED: True},
-        )
-        hass = _FakeHass([entry])
-        calls: list[dict[str, Any]] = []
-
-        async def _capture(*args: Any, **kwargs: Any) -> None:
-            calls.append({"args": args, "kwargs": kwargs})
-
-        monkeypatch.setattr(ring_capture_use_cases, "async_capture_doorbell_ring_call", _capture)
-
+        api, hass, calls = _capture_service_with_watchers(monkeypatch, clients)
         await async_setup_services(hass)  # type: ignore[arg-type]
         handler = hass.services.handlers[(DOMAIN, SERVICE_CAPTURE_DOORBELL_CALL)]
-        try:
-            await handler(types.SimpleNamespace(data={}))
-        except SERVICE_VALIDATION_ERROR as err:
-            assert getattr(err, "translation_key", None) == "ring_capture_busy"
-        else:
-            raise AssertionError("the ring was answered under a watching client")
+        assert await handler(types.SimpleNamespace(data={})) == {"capture_id": "run"}
+
+        assert api.answer_doorbell_call_calls == [True]
+        assert [(call["include_audio"], call["own_answer"]) for call in calls] == [(True, True)]
+        # The previews are still attached, and the capture's call is hung up all the same.
+        assert api.doorbell_video_status["bridge"]["clients"] == clients
+        assert api.hangup_doorbell_call_calls == 1
+
+    asyncio.run(_run())
+
+
+@pytest.mark.parametrize(("clients", "talk_sessions", "data", "message"), [
+    (3, 0, {}, "ring_capture_no_place"),  # every client of the agent is taken
+    (1, 1, {}, "ring_capture_call_in_use"),  # someone talks at a card, or a card is opening
+    (1, 0, {"include_audio": False, "announcement_path": "/media/c300x/announce.wav"},
+     "ring_capture_announcement_watched"),
+])
+def test_capture_doorbell_call_service_refuses_before_the_answer(  # noqa: ANN001
+    monkeypatch, clients, talk_sessions, data, message,
+) -> None:
+    """What could not record the answered call leaves the ring alone: nobody is answered and dropped."""
+
+    async def _run() -> None:
+        api, hass, calls = _capture_service_with_watchers(monkeypatch, clients, talk_sessions)
+        await async_setup_services(hass)  # type: ignore[arg-type]
+        handler = hass.services.handlers[(DOMAIN, SERVICE_CAPTURE_DOORBELL_CALL)]
+        with pytest.raises(SERVICE_VALIDATION_ERROR) as err:
+            await handler(types.SimpleNamespace(data=data))
+        assert getattr(err.value, "translation_key", None) == message
 
         assert calls == []
         assert api.answer_doorbell_call_calls == []
@@ -1665,6 +1632,7 @@ def test_capture_doorbell_call_service_video_only_keeps_ring_available(
                     "output_path": None,
                     "binding": None,
                     "after_recording": ANY,
+                    "own_answer": False,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,
@@ -2064,6 +2032,7 @@ def test_capture_doorbell_call_service_answers_announcement_without_capture_audi
                     "output_path": None,
                     "binding": None,
                     "after_recording": ANY,
+                    "own_answer": True,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,

@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.4.4`
+- Current agent version: `3.5.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -1656,7 +1656,12 @@ state. `bridge.audio_level` reports the door level and fine adjustment (see
 being driven. `bridge.unit_view_clients` counts the connected, unparked
 clients of a fixed outdoor-unit or camera path (see Source-specific RTSP
 video), in their own view or joined to another view; they are part of
-`bridge.clients`.
+`bridge.clients`. `bridge.ring_preview_clients` counts the connected, unparked
+clients of the ring's entrance preview (`/ring-preview/<call_id>/<unit_id>`),
+also part of `bridge.clients`. The answer retires them, and a client that
+connects to the answered call takes a retired client's place: before the
+answer, `clients - ring_preview_clients` of `max_clients` places are taken
+for the answered call.
 
 `bridge.view` names the running on-demand view, as a connection would meet
 it, without opening one: `null` when no view runs that a connection could
@@ -2283,6 +2288,10 @@ the call-bound route for a card displaying one intercom call (see below).
   qualified address or a unique plain address confirms that unit for media.
   A pending or defaulted call has no such proof. Without affirmative proof,
   use the current dialog's negotiated media, not a selected unit's camera capability.
+  `keepalives` counts the keep-alive frames of the call that the station
+  took, `keepalive_errors` those it refused or the agent could not send
+  (see Length of a conversation below); both are `0` for a call that gets
+  none.
   `station_state` is the station's own call state from its frame
   `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
@@ -2451,6 +2460,25 @@ answered before then. This event and `call.view_started` include the initial
 media proof. If only that proof changes, `video.view_changed` carries
 `call_id`, `press_seq` (0 for a view), `unit` and `media_unit_confirmed`;
 this is not another caller or view start.
+
+#### Length of a conversation
+
+The station ends a conversation 60 s after the outdoor unit's last answer
+frame. For a ring call that Home Assistant answered (`answered_by: "ha"`,
+also a recording's or a quick reply's answer) the agent asks the unit for
+another one with the station's own keep-alive frame `*8*67*<where>##`, sent
+on the OpenWebNet command channel 51 s, 102 s and 120 s after the answer.
+The station then ends the call itself 180 s after the answer; a hang-up ends
+it at once, as before. `<where>` is the address of the call's caller frame.
+
+A frame goes out only while the agent's ring leg is up, no hang-up runs and
+the station's call state is `conversation`. No frame goes to a call that
+still rings, to one the display, the app or the answering machine answered,
+to an intercom call, to a call whose unit no caller frame named (the default
+unit stands in for it), or to another address than the first frame of the
+call went to. Such a call ends after 60 s as before. Each call of
+`GET /api/v1/calls` counts its frames in `keepalives` and
+`keepalive_errors`.
 
 ### Intercom calls
 
@@ -3167,8 +3195,7 @@ start rolls back. Restore of an already stock station answers `200` with
 `"changed":false`. Errors: `409` `c100x_display_busy`,
 `c100x_display_trial_pending` (activate), `c100x_display_boot_check_failed`
 (activate), `c100x_display_ui_port_unsupported` (activate with a UI port other
-than 8090); `503` `c100x_display_status_unknown`. The whole sequence is in
-[C100X display parity](../docs/dev/c100x-display-parity.md#activation-by-reboot).
+than 8090); `503` `c100x_display_status_unknown`.
 
 ### Agent Self-Update
 
@@ -3596,7 +3623,7 @@ at run time and raises it again only up to 2000) and 5–25 fps, in the sizes
 checked offline, not on hardware. Sizes other than 400x288, their framing and
 performance remain untested on a 3.0.x device. Low writes only configuration;
 it does not patch the executable or change the LCD window. 960x576 is never
-offered for the Low path. See [3.0.6 Low evidence](../docs/dev/firmware-3.0.6-camera.md).
+offered for the Low path.
 
 On C300X 1.7.19 and 2.0.2, `maintenance.camera_quality_low` advertises
 `GET /api/v1/maintenance/camera-quality/low` and the corresponding `POST`.

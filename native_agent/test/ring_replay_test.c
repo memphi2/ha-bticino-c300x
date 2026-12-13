@@ -16,6 +16,7 @@
 #include "../src/media_unit.h"
 #include "../src/media_view_source.h"
 #include "../src/media_srtp_abi.h"
+#include "../src/call_keepalive.h"
 #include "call_json_test.h"
 
 #define SIP_BUFFER_SIZE 8192
@@ -74,15 +75,38 @@ static int device_pcmu = 1;
 int __wrap_c300x_audio_codec_device_is_pcmu(void) { return device_pcmu; }
 
 static atomic_llong clock_offset;
+/* Above zero: the agent's clock stands at this instant and only clock_offset
+ * moves it. Otherwise the real clock runs, this much behind. */
+static atomic_llong idle_clock;
 long long __real_c300x_monotonic_ms(void);
-long long __wrap_c300x_monotonic_ms(void) { return __real_c300x_monotonic_ms() + atomic_load(&clock_offset); }
+long long __wrap_c300x_monotonic_ms(void) {
+    long long idle = atomic_load(&idle_clock);
+    return (idle > 0 ? idle : __real_c300x_monotonic_ms() + idle) + atomic_load(&clock_offset);
+}
+/* A case that looks into a window of the agent's clock lets the clock stand
+ * and steps it with clock_offset: the window is then as long as the case
+ * says, however slow the host. clock_runs() lets it go on from there. */
+static void clock_stands(void) {
+    long long idle = atomic_load(&idle_clock);
+    if (idle <= 0) atomic_store(&idle_clock, __real_c300x_monotonic_ms() + idle);
+}
+static void clock_runs(void) {
+    long long idle = atomic_load(&idle_clock);
+    if (idle > 0) atomic_store(&idle_clock, idle - __real_c300x_monotonic_ms());
+}
 
 /* The idle ring leg in simulated time: while idle_budget_ms lasts, a wait
  * that would find nothing to read passes at once and moves the clock by its
- * timeout. Counts the leg's wake-ups and when it sent its keepalives. */
+ * timeout. Nothing else moves the clock in that phase, so the instants the
+ * leg sees do not depend on how long the host takes; the clock runs again,
+ * from where the simulation left it, once the budget is used up. Counts the
+ * leg's wake-ups and when it sent its keepalives. */
 #define IDLE_KEEPALIVES 40
 static atomic_llong idle_budget_ms;
 static atomic_int idle_wakeups, idle_longest_wait_ms, long_wait_active;
+/* How the leg's last wait of several seconds ended, and the timeout of the
+ * wait that brought it the first INVITE. */
+static atomic_int long_wait_result, invite_wait_ms;
 static atomic_int idle_keepalives;
 static long long idle_keepalive_at[IDLE_KEEPALIVES];
 static atomic_int idle_registers;
@@ -95,13 +119,21 @@ int __wrap_c300x_media_sip_poll_message(int fd, char *buffer, size_t capacity, i
         atomic_fetch_add(&idle_wakeups, 1);
         if (timeout_ms > atomic_load(&idle_longest_wait_ms)) atomic_store(&idle_longest_wait_ms, timeout_ms);
         atomic_fetch_add(&clock_offset, timeout_ms);
+        if (atomic_load(&idle_budget_ms) <= timeout_ms) clock_runs();
         atomic_fetch_sub(&idle_budget_ms, timeout_ms);
         buffer[0] = '\0';
         return 0;
     }
     if (timeout_ms > 1000) atomic_store(&long_wait_active, 1);
     result = __real_c300x_media_sip_poll_message(fd, buffer, capacity, timeout_ms);
-    if (timeout_ms > 1000) atomic_store(&long_wait_active, 0);
+    if (result > 0 && strncmp(buffer, "INVITE ", 7) == 0) {
+        int unset = 0;
+        atomic_compare_exchange_strong(&invite_wait_ms, &unset, timeout_ms);
+    }
+    if (timeout_ms > 1000) {
+        atomic_store(&long_wait_result, result);
+        atomic_store(&long_wait_active, 0);
+    }
     return result;
 }
 ssize_t __real_c300x_media_sip_send_all(int fd, const char *data, size_t size);
@@ -110,7 +142,7 @@ ssize_t __wrap_c300x_media_sip_send_all(int fd, const char *data, size_t size) {
         if (size == 4 && memcmp(data, "\r\n\r\n", 4) == 0) {
             int index = atomic_fetch_add(&idle_keepalives, 1);
             if (index < IDLE_KEEPALIVES) idle_keepalive_at[index] = __wrap_c300x_monotonic_ms();
-        } else if (size > 9 && memcmp(data, "REGISTER ", 9) == 0) {
+        } else if (size > 9 && memcmp(data, "REGISTER ", 9) == 0 && !strstr(data, "\r\nExpires: 0\r\n")) {
             int index = atomic_fetch_add(&idle_registers, 1);
             if (index < 8) idle_register_at[index] = __wrap_c300x_monotonic_ms();
         }
@@ -842,6 +874,38 @@ static void stream_press_refused(const char *reason) {
     wait_clients(0);
 }
 
+/* The keep-alive frames the agent sent the station's OpenWebNet server. */
+static atomic_int keep_frames;
+static atomic_int keep_refused = -1; /* The station refuses the frame of this index. */
+static char keep_frame[4][32];
+int __real_c300x_openwebnet_send(const struct c300x_config *config, const char *command, char *reply,
+                                 size_t reply_len, char *error, size_t error_len);
+int __wrap_c300x_openwebnet_send(const struct c300x_config *config, const char *command, char *reply,
+                                 size_t reply_len, char *error, size_t error_len) {
+    if (strncmp(command, "*8*67*", 6) != 0) {
+        return __real_c300x_openwebnet_send(config, command, reply, reply_len, error, error_len);
+    }
+    int index = atomic_load(&keep_frames);
+    assert(index < 4);
+    snprintf(keep_frame[index], sizeof(keep_frame[0]), "%s", command);
+    snprintf(reply, reply_len, "%s", index == atomic_load(&keep_refused) ? "*#*0##" : "*#*1##");
+    atomic_store(&keep_frames, index + 1);
+    return 1;
+}
+/* The agent's loop saw this instant of its clock: no frame beyond count. */
+static void keep_frames_stay(int count) {
+    usleep(250000);
+    assert(atomic_load(&keep_frames) == count);
+}
+static void wait_keep_frame(int count, const char *frame) {
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&keep_frames) < count) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
+    assert(atomic_load(&keep_frames) == count && !strcmp(keep_frame[count - 1], frame));
+}
+
 /* (a) Capture 13:37:27-13:38:35: the display answers, flexisip cancels the
  * agent's leg, the display call stays up until its 60 s limit. */
 static void display_answer(bool end_frame_lost) {
@@ -1189,6 +1253,60 @@ static void lifecycle_ha_answer_ha_hangup(void) {
     assert_current("");
 }
 
+/* c300x-ha-device-20260615-233423: Home Assistant answers 15 s into the ring
+ * and holds the call, which the station ended 60.1 s after the answer. The
+ * agent's clock stands and the case steps it: a keep-alive frame to the
+ * caller's address 51 s, 102 s and 120 s after the answer, none while it
+ * rings and none after that, so the station ends the call at 180 s. */
+static void ha_answered_call_kept(void) {
+    char data[4096], id[32];
+    int preview;
+    ring_with_caller(id, &preview);
+    bus("*#8**35*2*0*0##");
+    clock_stands();
+    atomic_fetch_add(&clock_offset, 15000);
+    keep_frames_stay(0);
+    call_api_action(id, "answer", 200);
+    wait_ring_code(200, 1);
+    wait_event("call.answered", 1, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"answered_by\":\"ha\""));
+    bus("*8*2#1#4*11##");
+    bus("*#8**35*6*0*0##");
+    bus("*8*100#1#4*20##");
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_CALL_MS - 1000);
+    keep_frames_stay(0);
+    /* The loop sleeps until the frame is due. */
+    assert(c300x_call_hub_timeout_ms(&runtime->calls) == 1000);
+    atomic_fetch_add(&clock_offset, 1000);
+    wait_keep_frame(1, "*8*67*20##");
+    bus("*8*40#1#4*20##");
+    /* A frame the station refuses is counted as that and changes no time. */
+    atomic_store(&keep_refused, 1);
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_CALL_MS - 1000);
+    keep_frames_stay(1);
+    atomic_fetch_add(&clock_offset, 1000);
+    wait_keep_frame(2, "*8*67*20##");
+    atomic_fetch_add(&clock_offset, 18000);
+    wait_keep_frame(3, "*8*67*20##");
+    assert_current(id);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"keepalives\":2,\"keepalive_errors\":1}"));
+    atomic_fetch_add(&clock_offset, C300X_CALL_KEEP_STATION_MS - 1000);
+    keep_frames_stay(3);
+    assert_current(id);
+    /* The station's timer ends the call. */
+    bus("*8*3#1#4*411##");
+    station_send("BYE", 2, NULL);
+    wait_event("call.ended", 1, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"reason\":\"media_closed\""));
+    bus("*#8**35*0*0*0##");
+    atomic_fetch_add(&clock_offset, 2 * C300X_CALL_KEEP_CALL_MS);
+    keep_frames_stay(3);
+    close(preview);
+    assert_current("");
+    assert(atomic_load(&station_byes) == 0);
+}
+
 static void ring_answer_three_rtsp_clients(void) {
     int preview;
     char id[32];
@@ -1235,6 +1353,63 @@ static void ring_answer_three_rtsp_clients(void) {
     wait_event("call.ended", 1, NULL, 0);
     close(answer);
     close(replacement);
+    wait_clients(0);
+    assert_current("");
+}
+
+/* Three clients watch a ring, one of them the entrance's preview. The answer
+ * retires that one, and the recording of the answered call takes its place.
+ * The agent's loop looks at the call before it sends the answer's reply
+ * (c300x_call_hub_tick before c300x_video_control_tick); this case calls
+ * the route itself, so it waits for that look. */
+static void ring_answer_takes_the_entrance_preview_place(void) {
+    int preview;
+    char id[32], path[96], track[120];
+    struct c300x_video_status current;
+    ring_with_caller(id, &preview);
+    int second = rtsp_open();
+    assert(rtsp_play(second, "/doorbell-video") == 200);
+    status(&current);
+    assert(current.clients == 2 && current.ring_preview_clients == 0 && current.max_clients == 3);
+    snprintf(path, sizeof(path), "/ring-preview/%s/20", id);
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    int entrance = rtsp_open();
+    assert(rtsp_request(entrance, "DESCRIBE", path, "") == 200);
+    assert(rtsp_request(entrance, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(entrance, "PLAY", path, "") == 200);
+    status(&current);
+    assert(current.clients == 3 && current.ring_preview_clients == 1 && current.max_clients == 3);
+    int extra = rtsp_open();
+    assert(rtsp_request(extra, "DESCRIBE", "/doorbell-video", "") == 453);
+    close(extra);
+
+    call_api_action(id, "answer", 200);
+    wait_clients(2);
+    status(&current);
+    assert(current.clients == 2 && current.ring_preview_clients == 0 && current.max_clients == 3);
+    /* Retired, not gone: its connection still holds its place when the recording comes. */
+    int recording = rtsp_open();
+    int code = rtsp_play(recording, "/doorbell");
+    if (code != 200) {
+        c300x_media_bridge_status(runtime->video, &current);
+        fprintf(stderr, "recording after the answer: %d %s\n", code, current.last_rtsp_reject_reason);
+    }
+    assert(code == 200);
+    status(&current);
+    assert(current.clients == 3 && current.ring_preview_clients == 0);
+    /* The picture-only previews of the station path stay. */
+    assert(rtsp_request(preview, "OPTIONS", "/doorbell-video", "") == 200);
+    assert(rtsp_request(second, "OPTIONS", "/doorbell-video", "") == 200);
+    wait_ring_code(200, 1);
+    wait_event("call.answered", 1, NULL, 0);
+
+    call_api_action(id, "hangup", 200);
+    wait_byes(1);
+    wait_event("call.ended", 1, NULL, 0);
+    close(recording);
+    close(entrance);
+    close(second);
+    close(preview);
     wait_clients(0);
     assert_current("");
 }
@@ -1922,10 +2097,13 @@ static void own_ring_answer_is_ha(void) {
 static void pending_unit_video(void) {
     char data[4096];
     atomic_store(&station_busy, 0);
+    /* The caller wait is a second of the agent's clock, which stands at the
+     * press while the case asks inside it. */
+    clock_stands();
     bus("*8*1#1#4#21*11##");
     wait_event("doorbell.pressed", 1, NULL, 0);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 409);
-    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":"));
+    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":1000}"));
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"current\"}", data,
                      sizeof(data)) == 409);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"20\"}", data,
@@ -1937,6 +2115,7 @@ static void pending_unit_video(void) {
     wait_event("doorbell.pressed", 2, NULL, 0);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
                      sizeof(data)) == 409);
+    clock_runs();
     bus("*8*9#1#4*21##");
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
                      sizeof(data)) == 200);
@@ -1954,6 +2133,9 @@ static void pending_unit_repeat_press(void) {
     char data[4096], id[32], repeated[32];
     int retry;
     atomic_store(&station_busy, 0);
+    /* The agent's clock stands and the case steps it: the repeated press is
+     * at one instant, the questions are at chosen ones after it. */
+    clock_stands();
     bus("*8*1#1#4#20*11##");
     bus("*8*9#1#4*20##");
     wait_event("call.caller_identified", 1, data, sizeof(data));
@@ -1973,7 +2155,17 @@ static void pending_unit_repeat_press(void) {
     assert(!strcmp(id, repeated));
     const char *body = strstr(data, "\r\n\r\n");
     assert(body != NULL && c300x_json_int_field_checked(body + 4, "retry_after_ms", &retry) == 1);
-    assert(retry > 1 && retry <= C300X_CALLER_WAIT_MS / 2);
+    assert(retry == C300X_CALLER_WAIT_MS / 2);
+    /* The last millisecond of the wait, then its end: the default unit
+     * stands in for the caller frame that did not come. */
+    atomic_fetch_add(&clock_offset, retry - 1);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 409);
+    assert(strstr(data, "\"error\":\"call_unit_pending\"") && strstr(data, "\"retry_after_ms\":1}"));
+    assert(count_events("call.caller_identified") == 1);
+    atomic_fetch_add(&clock_offset, 1);
+    wait_event("call.caller_identified", 2, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"attribution\":\"default_fallback\""));
+    clock_runs();
     assert(atomic_load(&ondemand_invites) == 0);
 }
 
@@ -2856,37 +3048,42 @@ static void lost_first_register(void) {
 }
 
 /* The idle ring leg sleeps until its next keepalive or REGISTER is due, not
- * second by second: over 250 idle seconds it wakes about once per keepalive,
- * keeps both intervals, takes a ring in the middle of a long wait at once and
+ * second by second: over 250 idle seconds it wakes once per keepalive, keeps
+ * both intervals, takes a ring in the middle of a long wait at once and
  * stops at once. */
 #define IDLE_SECONDS 250
 static void ring_leg_idle(void) {
-    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    /* A renewal whose answer comes too late on a loaded host costs the leg
+     * its reply wait and its retry pause, as a first REGISTER does. */
+    long long deadline = __real_c300x_monotonic_ms() + RING_REGISTERED_WAIT_MS;
     while (atomic_load(&idle_budget_ms) > 0) {
         assert(__real_c300x_monotonic_ms() < deadline);
         usleep(2000);
     }
     int wakeups = atomic_load(&idle_wakeups), keepalives = atomic_load(&idle_keepalives);
-    /* The last REGISTER is the renewal; the one before it started the leg. A
-     * loaded host may have needed more than one attempt for that. */
+    /* The clock stood still but for the leg's own waits, so every instant is
+     * exact. A loaded host may have needed more than one attempt to register
+     * or to renew: each attempt is at the start or at the renewal. */
     int registers = atomic_load(&idle_registers);
     assert(registers >= 2 && registers <= 8 && registers == atomic_load(&ring_registers));
-    long long started = idle_register_at[registers - 2];
+    long long started = idle_register_at[0];
     long long registered = idle_register_at[registers - 1] - started;
     printf("idle_seconds=%d wakeups=%d keepalives=%d longest_wait_ms=%d register_after_ms=%lld\n", IDLE_SECONDS, wakeups,
            keepalives, atomic_load(&idle_longest_wait_ms), registered);
     fflush(stdout);
-    assert(keepalives >= IDLE_SECONDS / 10 - 1 && keepalives <= IDLE_SECONDS / 10 && keepalives <= IDLE_KEEPALIVES);
-    for (int index = 1; index < keepalives; index++) {
-        long long spacing = idle_keepalive_at[index] - idle_keepalive_at[index - 1];
-        assert(spacing >= 10000 && spacing < 11000);
+    assert(registered == 240000);
+    for (int index = 1; index < registers; index++) {
+        assert(idle_register_at[index] == started || idle_register_at[index] == started + 240000);
     }
-    /* Both intervals run from the REGISTER's answer, which takes real time. */
-    assert(idle_keepalive_at[0] - started >= 10000 && idle_keepalive_at[0] - started < 12000);
-    assert(registered >= 240000 && registered < 242000);
+    /* One keepalive every 10 s from the REGISTER's answer; the 25th is due
+     * when the budget ends and is not counted. */
+    assert(keepalives == IDLE_SECONDS / 10 - 1 && keepalives <= IDLE_KEEPALIVES);
+    for (int index = 0; index < keepalives; index++) {
+        assert(idle_keepalive_at[index] == started + 10000LL * (index + 1));
+    }
     /* One wake-up per keepalive; the REGISTER shares the 24th. */
-    assert(wakeups <= IDLE_SECONDS / 10 + 2);
-    assert(atomic_load(&idle_longest_wait_ms) > 9000 && atomic_load(&idle_longest_wait_ms) <= 10000);
+    assert(wakeups == IDLE_SECONDS / 10);
+    assert(atomic_load(&idle_longest_wait_ms) == 10000);
 
     /* Real time from here: the leg is in a wait of several seconds. */
     deadline = __real_c300x_monotonic_ms() + WAIT_MS;
@@ -2895,9 +3092,11 @@ static void ring_leg_idle(void) {
         usleep(2000);
     }
     unanswered();
-    printf("ring_progress_ms=%lld\n", ring_progress_ms);
+    /* The ring came out of a wait of several seconds, which a message ends
+     * as it arrives: how long the 183 took after that measures the host. */
+    printf("ring_progress_ms=%lld ring_wait_ms=%d\n", ring_progress_ms, atomic_load(&invite_wait_ms));
     fflush(stdout);
-    assert(ring_progress_ms < 1000);
+    assert(atomic_load(&invite_wait_ms) > 1000);
 
     deadline = __real_c300x_monotonic_ms() + WAIT_MS;
     while (!atomic_load(&long_wait_active)) {
@@ -2906,10 +3105,17 @@ static void ring_leg_idle(void) {
     }
     long long stop = __real_c300x_monotonic_ms();
     c300x_video_set_ring_receiver_enabled(runtime->video, 0);
+    long long stop_ms = __real_c300x_monotonic_ms() - stop;
     struct c300x_video_status stopped;
     status(&stopped);
-    printf("stop_ms=%lld\n", __real_c300x_monotonic_ms() - stop);
-    assert(!stopped.ring_registered && __real_c300x_monotonic_ms() - stop < 1000);
+    printf("stop_ms=%lld stop_wait_result=%d\n", stop_ms, atomic_load(&long_wait_result));
+    fflush(stdout);
+    /* The stop ended the leg's wait (its socket was shut down), the wait's
+     * timer did not. The one bound on real time that stays: the station does
+     * not answer the leg's last REGISTER, so a stop that waited for that
+     * answer takes the whole reply wait. */
+    assert(!stopped.ring_registered && atomic_load(&long_wait_result) < 0);
+    assert(stop_ms < AGENT_RING_REPLY_SECONDS * 1000);
 }
 
 static void wait_receiver(int enabled) {
@@ -4742,7 +4948,10 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "ring_preview_silence_speex")) device_pcmu = 0;
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
-    if (strcmp(argv[1], "ring_leg_idle") == 0) atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
+    if (strcmp(argv[1], "ring_leg_idle") == 0) {
+        clock_stands();
+        atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
+    }
     alarm(60);
     signal(SIGPIPE, SIG_IGN);
     static struct c300x_config config;
@@ -4841,6 +5050,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
     else if (strcmp(argv[1], "ring_leg_idle") == 0) ring_leg_idle();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
+    else if (strcmp(argv[1], "ha_answered_call_kept") == 0) ha_answered_call_kept();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
@@ -4852,6 +5062,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
     else if (strcmp(argv[1], "ring_answer_three_rtsp_clients") == 0) ring_answer_three_rtsp_clients();
+    else if (strcmp(argv[1], "ring_answer_takes_the_entrance_preview_place") == 0)
+        ring_answer_takes_the_entrance_preview_place();
     else if (strcmp(argv[1], "lifecycle_station_answer_station_hangup") == 0) lifecycle_station_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ha_answer_station_hangup") == 0) lifecycle_ha_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ondemand_view") == 0) lifecycle_ondemand_view();

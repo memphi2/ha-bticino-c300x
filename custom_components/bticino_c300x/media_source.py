@@ -93,7 +93,12 @@ class C300XStoredMediaSource(MediaSource):
                     raise Unresolvable("Unknown C300X image store")
             if content is None or not manager.image_shown(media_id):
                 raise Unresolvable("C300X image has expired or does not exist")
-            return PlayMedia(snapshot_url(entry_id, media_id), "image/jpeg")
+            # The path lets a local reader such as an AI Task take the checked
+            # file; the alias of the latest image names no file.
+            return PlayMedia(
+                snapshot_url(entry_id, media_id), "image/jpeg",
+                path=None if media_id == "latest" else manager.store.root / media_id,
+            )
         if media_kind == "capture":
             path = await _async_ring_capture_path(self.hass, media_id)
             if path is None:

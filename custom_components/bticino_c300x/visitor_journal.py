@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from homeassistant.core import callback
@@ -20,6 +20,8 @@ from .config_snapshots import snapshot_options
 from .const import DATA_STREAM_SNAPSHOTS, DOMAIN, EVENT_AGENT_EVENT_RECEIVED
 from .event_payload import agent_event_key, ring_media_closed
 from .snapshot_identity import describe_snapshot, valid_snapshot
+from .stt_transcribe import transcript_text
+from .visitor_ai import description_text
 from .visitor_press import PressCallers, press_sequence
 
 MAX_VISITS = 1000
@@ -76,6 +78,8 @@ class VisitorJournal:
         self._unsized = True
         self.removed = False
         self._unsubscribe: Any = None
+        # Told, with the visit, when a visit got its image.
+        self.on_snapshot: Callable[[str], None] | None = None
 
     @property
     def active(self) -> str | None:
@@ -185,6 +189,57 @@ class VisitorJournal:
         if identity and not self.closed and key == self.active and key in self.records:
             self.records[key]["snapshot"] = identity
             self.changed()
+            if self.on_snapshot is not None:
+                self.on_snapshot(key)
+
+    def set_description(self, key: str, text: str, at: float) -> bool:
+        """Keep what the image of a visit shows; also for a visit that is over."""
+        item = self.records.get(key)
+        if (self.closed or item is None or not isinstance(text, str)
+                or description_text(text) != text or not item["at"] <= at):
+            return False
+        item["description"], item["described_at"] = text, at
+        self.changed()
+        return True
+
+    def set_transcript(self, key: str, text: str, at: float) -> bool:
+        """Keep what was said in the recording of a visit; also for a visit that is over."""
+        item = self.records.get(key)
+        if (self.closed or item is None or item["clip"] is None or not isinstance(text, str)
+                or transcript_text(text) != text or not item["at"] <= at):
+            return False
+        item["transcript"], item["transcribed_at"] = text, at
+        self.changed()
+        return True
+
+    def clip_visit(self, name: str) -> str | None:
+        """The visit whose recording is the capture file ``name``."""
+        return next((
+            key for key, item in self.records.items()
+            if item["clip"] is not None and item["clip"]["name"] == name
+        ), None)
+
+    def media_transcripts(self) -> dict[str, str]:
+        """What was said in the recording of each transcribed visit, by the recording's name."""
+        return {
+            item["clip"]["name"]: item["transcript"]
+            for item in self.records.values() if item.get("transcript") and item["clip"] is not None
+        }
+
+    def described(self) -> dict[str, Any] | None:
+        """The latest visit that has a description."""
+        return max(
+            (item for item in self.records.values() if item.get("description")),
+            key=lambda item: (item["at"], item["id"]), default=None,
+        )
+
+    def media_descriptions(self) -> dict[str, str]:
+        """The description of each visit by the names of its image and its recording."""
+        return {
+            media["name"]: item["description"]
+            for item in self.records.values() if item.get("description")
+            for media in (item["snapshot"], item["clip"]) if media is not None
+        }
 
     async def attach_clip(self, key: str | None, metadata: Mapping[str, Any]) -> None:
         """Link only a completed default-path capture, never a mutable latest alias."""
@@ -221,6 +276,9 @@ class VisitorJournal:
                     and key in self.records
                     and (key == self.active or self.records[key]["clip"] is None)):
                 self.records[key]["clip"] = clip
+                # What was said in a replaced recording is not said in this one.
+                for field in ("transcript", "transcribed_at"):
+                    self.records[key].pop(field, None)
             self.prune()
             self.changed()
 
@@ -325,11 +383,26 @@ def _validated_record(raw: Any) -> dict[str, Any] | None:
     caller = raw.get("caller_source")
     if seq is None or call_id is None or not visit_id({"source_event_id": caller}):
         caller = None
+    described: dict[str, Any] = {}
+    description, described_at = raw.get("description"), raw.get("described_at")
+    if (description is not None and description_text(description) == description
+            and (type(described_at) is int or type(described_at) is float)
+            and at <= described_at <= time.time() + CLOCK_TOLERANCE):
+        # Only a described visit has the two fields.
+        described = {"description": description, "described_at": described_at}
+    transcript, transcribed_at = raw.get("transcript"), raw.get("transcribed_at")
+    if (transcript is not None and transcript_text(transcript) == transcript
+            and valid_clip(raw.get("clip")) is not None
+            and (type(transcribed_at) is int or type(transcribed_at) is float)
+            and at <= transcribed_at <= time.time() + CLOCK_TOLERANCE):
+        # Only a visit with a transcribed recording has the two fields.
+        described |= {"transcript": transcript, "transcribed_at": transcribed_at}
     return {
         "id": raw["id"], "at": at, "source": source,
         "outcome": "answered" if raw.get("outcome") == "answered" else "unknown",
         "snapshot": valid_snapshot(raw.get("snapshot")),
         "clip": valid_clip(raw.get("clip")),
+        **described,
         "call_id": call_id, "press_seq": seq, "caller_source": caller,
         "unit": valid_unit_id(raw.get("unit")) if caller is not None else None,
     }

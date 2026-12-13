@@ -11,14 +11,21 @@ export const MEDIA_CONTROLS_TEMPLATE = `
     .archive img, .archive video { display: block; width: 100%; height: 100%; object-fit: contain; }
     .stage { position: absolute; inset: 0; pointer-events: none; }
     /* Text on the picture has no plate: white with a dark outline, as the time written into an image. */
-    .stamp, .info, .elapsed { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000; }
+    .stamp, .info, .elapsed, .caption { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000; }
     /* The time of a video sits where an image carries its own: lower right, same size. */
     /* Without container units the time keeps a fixed size. */
-    .stamp, .toolbar, .nav { --c300x-stamp-size: 12px; }
-    @supports (width: 1cqw) { .stamp, .toolbar, .nav { --c300x-stamp-size: max(10px, 2.5cqw); } }
+    .stamp, .toolbar, .nav, .caption { --c300x-stamp-size: 12px; }
+    @supports (width: 1cqw) { .stamp, .toolbar, .nav, .caption { --c300x-stamp-size: max(10px, 2.5cqw); } }
     .stamp { position: absolute; right: calc(var(--c300x-stamp-size) / 3);
       bottom: calc(var(--c300x-stamp-size) / 3); max-width: calc(100% - 16px); margin: 0;
       font-size: var(--c300x-stamp-size); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* What the image shows: at most two lines above the line of the time, above the bar when it shows. */
+    .caption { position: absolute; inset-inline: 8px; bottom: calc(var(--c300x-stamp-size) * 1.5 + 8px); margin: 0;
+      font-size: max(12px, var(--c300x-stamp-size)); line-height: 1.25; overflow: hidden; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+    /* Above the bar there is one line, between the arrows of a small card. */
+    .caption[data-raised] { bottom: calc(var(--c300x-stamp-size) * 1.5 + 52px); inset-inline: 48px;
+      -webkit-line-clamp: 1; line-clamp: 1; }
     .info { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 112px); display: flex;
       align-items: center; gap: 6px; padding: 2px 4px; }
     .mode, .status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; font-size: 12px; }
@@ -61,6 +68,8 @@ export const MEDIA_CONTROLS_TEMPLATE = `
     @container (max-width: 340px) { .timeline:not([hidden]) ~ .buttons .volume { display: none; } }
     @container (max-width: 280px) { .elapsed { display: none; } .volume { width: 40px; flex-basis: 40px; } button { width: 32px; height: 32px; flex-basis: 32px; }
       .nav { top: calc((100% - var(--c300x-bar)) / 2 - 16px); } .fullscreen { right: 48px; } }
+    /* A very small card has no free line above the bar. */
+    @container (max-width: 199px) { .caption[data-raised] { display: none; } }
   </style>
   <div class="archive" hidden>
     <img hidden alt="">
@@ -70,6 +79,7 @@ export const MEDIA_CONTROLS_TEMPLATE = `
     <button class="expand" type="button"></button>
     ${button("previous nav", "chevron-left")}${button("next nav", "chevron-right")}${button("fullscreen", "fullscreen")}${button("close", "close")}
     <div class="info"><span class="mode"></span><span class="status" role="status" aria-live="polite"></span></div>
+    <p class="caption" hidden></p>
     <time class="stamp" hidden></time>
   </div>
   <div class="toolbar" role="group">

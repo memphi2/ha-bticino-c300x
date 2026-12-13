@@ -28,6 +28,7 @@ from .config_flow_agent import (
 from .config_flow_agent import (
     async_agent_setup_data as _async_agent_setup_data,
 )
+from .config_flow_ai import AiOptionsStep
 from .config_flow_alarm import alarm_step as _alarm_step
 from .config_flow_alarm import alarm_values as _alarm_values
 from .config_flow_audio_codec import AudioCodecOptionsStep
@@ -1353,7 +1354,7 @@ class BticinoC300XConfigFlow(
 
 class BticinoC300XOptionsFlow(
     ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, AudioCodecOptionsStep,
-    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, HaDashboardPageSteps, OptionsMenuSteps,
+    VideoResolutionOptionsStep, SpeechOptionsStep, AiOptionsStep, DisplayMenuSteps, HaDashboardPageSteps, OptionsMenuSteps,
     DevicesSteps,
     config_entries.OptionsFlow,
 ):

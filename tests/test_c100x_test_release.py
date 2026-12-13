@@ -114,8 +114,6 @@ def test_test_instructions_ship_with_the_local_package(monkeypatch, tmp_path):
     for relative in (
         *(str(page.relative_to(ROOT)) for page in c100x_pages),
         "docs/dev/c100x-device-test.md",
-        "docs/dev/c100x-display-parity.md", "docs/dev/c100x-field-report.md",
-        "docs/dev/c100x-audio-analysis.md",
     ):
         assert (tmp_path / relative).read_bytes() == (ROOT / relative).read_bytes()
 
@@ -147,7 +145,6 @@ def test_complete_archive_contains_current_card_and_device_assets(monkeypatch, t
         assert zipped.read("docs/dev/c100x-device-test.md") == (ROOT / "docs/dev/c100x-device-test.md").read_bytes()
         assert "docs/c100x-experimental.md" not in zipped.namelist()
         assert "docs/c100x-test-release.md" not in zipped.namelist()
-        assert zipped.read("docs/dev/c100x-audio-analysis.md") == (ROOT / "docs/dev/c100x-audio-analysis.md").read_bytes()
         manifest = json.loads(zipped.read("device_agent/bundle.json"))
         assert "c100x_only" not in manifest and manifest["c100x_compatible"] is True
         for item in manifest["files"]:

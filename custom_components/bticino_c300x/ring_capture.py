@@ -20,10 +20,10 @@ from uuid import uuid4
 
 from homeassistant.exceptions import HomeAssistantError
 
-from .audio_codec_cache import cached_audio_codec, remember_audio_codec
 from .call_sync import entry_call_registry
 from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
+    RtspAdmissionKind,
     RtspConsumer,
     RtspSessionOwner,
     decide_rtsp_admission,
@@ -51,7 +51,6 @@ from .capture_artifacts import (
     reserve_capture_output,
 )
 from .const import (
-    CONF_AGENT_HOST,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
     DEFAULT_VIDEO_PORT,
@@ -59,23 +58,26 @@ from .const import (
     DOMAIN,
 )
 from .entry_config import entry_config_value
-from .error_text import compact_error_text
 from .json_io import async_write_json_file
 from .ring_talkback import (
     async_keep_talkback_alive_when_ready as _async_keep_talkback_alive_when_ready,
+)
+from .talkback_session import (
+    agent_host as _agent_host,
+)
+from .talkback_session import (
+    async_talkback_codec_is_pcmu as _async_talkback_codec_is_pcmu,
 )
 from .value_parsing import optional_mapping
 
 _LOGGER = logging.getLogger(__name__)
 _RTSP_READY_TIMEOUT_SECONDS = 5.0
-_CAPTURE_WORK_DIR = Path("/config/c300x")
 RING_CAPTURE_PLAYBACK_MIME_TYPE = "video/mp4"
 _CAPTURE_FRAME_COUNT = 3
 _CAPTURE_FRAME_START_SECONDS = 1.0
 _CAPTURE_FRAME_END_MARGIN_SECONDS = 0.2
 _CAPTURE_PROBE_BYTES = 1024 * 1024
 _CAPTURE_PROBE_MICROSECONDS = 5_000_000
-DEFAULT_RING_CAPTURE_METADATA_GLOB = "/config/c300x/*.capture.json"
 
 
 async def async_capture_doorbell_ring_call(
@@ -90,12 +92,14 @@ async def async_capture_doorbell_ring_call(
     capture_mode: str = "ring",
     binding: RingCaptureBinding | None = None,
     after_recording: Callable[[], Awaitable[None]] | None = None,
+    own_answer: bool = False,
 ) -> dict[str, Any]:
     """Record a short C300X doorbell RTSP clip on Home Assistant.
 
     ``after_recording`` runs once the clip is recorded and its call read,
     before the clip's unit is proven: the ring's owner hangs up there, so a
-    slow agent read does not keep the station's call open.
+    slow agent read does not keep the station's call open. ``own_answer``:
+    the caller answered this ring for the clip's sound.
     """
 
     duration = _validate_duration(duration_seconds)
@@ -106,6 +110,7 @@ async def async_capture_doorbell_ring_call(
             hass, entry, target, wav_output_dir=wav_output_dir, duration=duration,
             include_audio=include_audio, announcement_path=announcement_path,
             capture_mode=capture_mode, binding=binding, after_recording=after_recording,
+            own_answer=own_answer,
         )
 
 
@@ -114,6 +119,7 @@ async def _async_capture_to_output(
     duration: int, include_audio: bool, announcement_path: str | None,
     capture_mode: str = "ring", binding: RingCaptureBinding | None = None,
     after_recording: Callable[[], Awaitable[None]] | None = None,
+    own_answer: bool = False,
 ) -> dict[str, Any]:
     if capture_mode not in {"ring", "on_demand"}:
         raise ValueError("Invalid C300X capture mode")
@@ -130,7 +136,7 @@ async def _async_capture_to_output(
         ensure_on_demand_capture_runtime(entry, runtime)
         raise_if_on_demand_capture_blocked(entry, status)
     else:
-        raise_if_ring_capture_blocked(status)
+        raise_if_ring_capture_blocked(status, own_answer=own_answer and include_audio)
     rtsp_url = _rtsp_url_from_status(
         entry, status, include_audio=include_audio, capture_mode=capture_mode
     )
@@ -144,7 +150,7 @@ async def _async_capture_to_output(
     output_before = await asyncio.to_thread(_output_signature, target)
     codec_pcmu = (
         await _async_talkback_codec_is_pcmu(entry, status)
-        if not on_demand and (include_audio or announcement is not None)
+        if not on_demand and announcement is not None
         else False
     )
     capture_id = uuid4().hex
@@ -189,7 +195,9 @@ async def _async_capture_to_output(
     )
     talkback_stop = threading.Event()
     talkback_task: asyncio.Task[None] | None = None
-    if not on_demand and (include_audio or announcement is not None):
+    # Only an announcement is sent from here. Without one the agent itself
+    # keeps the answered call's sound path open.
+    if not on_demand and announcement is not None:
         talkback_task = asyncio.create_task(
             _async_keep_talkback_alive_when_ready(
                 entry,
@@ -331,61 +339,6 @@ def _unlink_quietly(path: Path) -> None:
         path.unlink()
 
 
-def _normalized_audio_codec(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    codec = value.strip().lower()
-    if codec in {"pcmu", "speex"}:
-        return codec
-    if codec.startswith("pcmu/"):
-        return "pcmu"
-    if codec.startswith("speex/"):
-        return "speex"
-    return None
-
-
-def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
-    bridge = optional_mapping(status.get("bridge"))
-    for value in (
-        bridge.get("device_audio_codec"),
-        status.get("device_audio_codec"),
-        bridge.get("running_audio_codec"),
-        status.get("running_audio_codec"),
-        bridge.get("talkback_codec"),
-        status.get("talkback_codec"),
-    ):
-        codec = _normalized_audio_codec(value)
-        if codec is not None:
-            return codec
-    return None
-
-
-async def _async_talkback_codec_is_pcmu(
-    entry: Any,
-    status: Mapping[str, Any],
-) -> bool:
-    codec = _status_talkback_codec(status) or cached_audio_codec(entry)
-    if codec is None:
-        api = getattr(getattr(entry, "runtime_data", None), "api", None)
-        status_fn = getattr(api, "async_audio_codec_status", None)
-        if not callable(status_fn):
-            raise HomeAssistantError("C300X talkback codec is unknown")
-        try:
-            refreshed = await status_fn()
-        except Exception as err:  # noqa: BLE001
-            raise HomeAssistantError(
-                f"C300X talkback codec is unknown: {compact_error_text(err)}"
-            ) from err
-        if isinstance(refreshed, Mapping):
-            codec = _normalized_audio_codec(
-                refreshed.get("running_state")
-            )
-    if codec is None:
-        raise HomeAssistantError("C300X talkback codec is unknown")
-    remember_audio_codec(entry, codec)
-    return codec == "pcmu"
-
-
 def _capture_metadata_path(work_dir: Path) -> Path:
     """Return the local metadata path for one C300X ring capture."""
 
@@ -437,36 +390,63 @@ def _capture_metadata_payload(
     return payload
 
 
-def raise_if_ring_capture_blocked(status: Mapping[str, Any]) -> None:
-    """Reject capture when factual media state or RTSP policy blocks it."""
+class RingCaptureBusy(HomeAssistantError):
+    """A ring capture that cannot start: the reason, and the message that tells the user what to do."""
+
+    def __init__(self, reason: str, message_key: str = "ring_capture_busy") -> None:
+        super().__init__(f"C300X ring capture busy: {reason}")
+        self.reason = reason
+        self.message_key = message_key
+
+
+def raise_if_ring_capture_blocked(status: Mapping[str, Any], *, own_answer: bool = False) -> None:
+    """Reject capture when factual media state or RTSP policy blocks it.
+
+    ``own_answer``: the capture answered this ring for its sound and joins
+    the answered call beside the previews that watched the ring.
+    """
 
     media_decision = derive_media_state(media_state_input_from_video_status(status))
+    snapshot = rtsp_resource_snapshot_from_status(status)
     decision = decide_rtsp_admission(
-        RtspConsumer.CAPTURE,
-        rtsp_resource_snapshot_from_status(status),
+        RtspConsumer.RING_ANSWER_CAPTURE if own_answer else RtspConsumer.CAPTURE, snapshot,
     )
     if decision.allowed and not media_decision.capture_blocked:
         return
-    reason = (
-        f"media_state_{media_decision.state.value}"
-        if media_decision.capture_blocked
-        else decision.reason
-    )
-    raise HomeAssistantError(f"C300X ring capture busy: {reason}")
+    if media_decision.capture_blocked:
+        raise RingCaptureBusy(f"media_state_{media_decision.state.value}")
+    message_key = "ring_capture_busy"
+    if decision.kind is RtspAdmissionKind.DENY_BUSY and decision.reason == "rtsp_consumer_active":
+        if snapshot.owner is RtspSessionOwner.RING_ANSWERED and not own_answer:
+            message_key = "ring_capture_call_answered"
+        elif snapshot.owner in (RtspSessionOwner.RING_PREVIEW, RtspSessionOwner.RING_ANSWERED):
+            message_key = "ring_capture_no_place"
+    raise RingCaptureBusy(decision.reason, message_key)
 
 
-def raise_if_ring_answer_would_block_capture(status: Mapping[str, Any]) -> None:
-    """Reject a capture that has to answer the ring while a client watches it.
+def raise_if_ring_answer_blocked(status: Mapping[str, Any], *, sound: bool, talk_sessions: int) -> None:
+    """Reject a capture that has to answer the ring when it could not record the answered call.
 
-    A capture may share an unanswered ring preview. Once the call is answered
-    it may not share the stream with another client, so the check after the
-    answer would fail: the visitor would be answered and hung up on, with no
-    clip. Say no before the call is touched.
+    Said before the call is touched: the check after the answer would fail
+    and the visitor would be answered and hung up on, with no clip. With
+    ``sound`` the capture joins the answered call as one more sound client;
+    the ring's previews stay, so the agent must have a client left for it,
+    counting out the entrance previews its answer retires.
+    An announcement without sound records the picture path, which an
+    answered call shares with nobody. ``talk_sessions``: camera sessions
+    with sound, or still opening, are someone in the call or about to be.
     """
 
     snapshot = rtsp_resource_snapshot_from_status(status)
-    if max(snapshot.rtsp_clients or 0, snapshot.local_sessions) > 0:
-        raise HomeAssistantError("C300X ring capture busy: preview_client_blocks_answer")
+    watched = (snapshot.rtsp_clients or 0) > 0
+    if talk_sessions > 0:
+        raise RingCaptureBusy("camera_session_active", "ring_capture_call_in_use")
+    if watched and snapshot.owner is RtspSessionOwner.RING_ANSWERED:
+        # Answered by someone else, who is in it: not the capture's call.
+        raise RingCaptureBusy("call_answered", "ring_capture_call_answered")
+    if watched and not sound:
+        raise RingCaptureBusy("preview_client_blocks_answer", "ring_capture_announcement_watched")
+    raise_if_ring_capture_blocked(status, own_answer=sound)
 
 
 def ensure_on_demand_capture_runtime(entry: Any, runtime: Any) -> None:
@@ -593,8 +573,14 @@ def ring_capture_media_path(hass: Any, file_name: str) -> Path | None:
     return None
 
 
-def _default_capture_output_dir(hass: Any) -> Path:
+def capture_root(hass: Any) -> Path:
+    """The one folder for clips, work folders, metadata and analysis files."""
+
     return _capture_media_dirs(hass)[0]
+
+
+def _default_capture_output_dir(hass: Any) -> Path:
+    return capture_root(hass)
 
 
 def _capture_media_dirs(hass: Any) -> tuple[Path, ...]:
@@ -670,13 +656,7 @@ def _capture_work_dir(hass: Any, wav_output_dir: str | None = None) -> Path:
                 "C300X capture WAV output must be a directory, not a file"
             )
         return resolved
-    config = getattr(hass, "config", None)
-    target = (
-        Path(config.path("c300x"))
-        if config is not None and hasattr(config, "path")
-        else _CAPTURE_WORK_DIR
-    )
-    return _safe_c300x_path(hass, target, "capture work directory")
+    return _safe_c300x_path(hass, capture_root(hass), "capture work directory")
 
 
 def _announcement_input_path(hass: Any, announcement_path: str | None) -> Path | None:
@@ -709,7 +689,6 @@ async def _async_announcement_input_path(
 
 
 def _safe_c300x_path(hass: Any, target: Path, path_kind: str) -> Path:
-    target = _normalize_ha_www_alias(hass, target)
     if not target.is_absolute():
         raise HomeAssistantError(f"C300X {path_kind} path must be absolute")
     try:
@@ -718,38 +697,13 @@ def _safe_c300x_path(hass: Any, target: Path, path_kind: str) -> Path:
         # ValueError: an embedded NUL byte.
         raise HomeAssistantError(f"Invalid C300X {path_kind} path") from err
 
-    allowed_roots = [Path("/media/c300x"), Path("/config/c300x")]
-    config = getattr(hass, "config", None)
-    if config is not None and hasattr(config, "path"):
-        allowed_roots.append(Path(config.path("c300x")))
-        allowed_roots.append(Path(config.path("media", "c300x")))
-        allowed_roots.append(Path(config.path("www", "c300x")))
-        media_dirs = getattr(config, "media_dirs", None)
-        if isinstance(media_dirs, Mapping):
-            allowed_roots.extend(
-                media_dir / "c300x"
-                for media_dir in (
-                    _media_dir_path(value) for value in media_dirs.values()
-                )
-                if media_dir is not None
-            )
-    else:
-        allowed_roots.append(Path("/config/www/c300x"))
+    allowed_roots = list(_capture_media_dirs(hass))
     allowed = [_resolve_root(root) for root in allowed_roots]
     if not any(resolved == root or root in resolved.parents for root in allowed):
         raise HomeAssistantError(
-            "C300X paths must be below /media/c300x, /config/c300x, or /config/www/c300x"
+            "C300X paths must be below /media/c300x"
         )
     return resolved
-
-
-def _normalize_ha_www_alias(hass: Any, target: Path) -> Path:
-    if target.parts[:3] != ("/", "www", "c300x"):
-        return target
-    config = getattr(hass, "config", None)
-    if config is None or not hasattr(config, "path"):
-        return target
-    return Path(config.path("www", "c300x")).joinpath(*target.parts[3:])
 
 
 def _resolve_root(path: Path) -> Path:
@@ -775,13 +729,6 @@ def _rtsp_url_from_status(
         entry, status, include_audio=include_audio, capture_mode=capture_mode
     )
     return f"rtsp://{host}:{port}{path}"
-
-
-def _agent_host(entry: Any) -> str:
-    host = str(entry_config_value(entry, CONF_AGENT_HOST, "") or "").strip()
-    if not host:
-        raise HomeAssistantError("C300X agent host is not configured")
-    return host
 
 
 def _agent_host_for_socket(host: str) -> str:

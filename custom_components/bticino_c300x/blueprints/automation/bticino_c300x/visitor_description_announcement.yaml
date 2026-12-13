@@ -1,0 +1,76 @@
+blueprint:
+  name: BTicino Visitor description announcement
+  description: Say on speakers in the house who is at the door, as soon as the visitor image of a ring has been described. Needs an AI Task entity in the AI settings of the integration and a text-to-speech entity.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/visitor_description_announcement.yaml
+  input:
+    description_sensor:
+      name: Visitor description
+      description: The Visitor description sensor of the door station.
+      selector:
+        entity:
+          filter:
+            - integration: bticino_c300x
+              domain: sensor
+    tts_entity:
+      name: Text-to-speech entity
+      description: The entity that speaks the description.
+      selector:
+        entity:
+          filter:
+            - domain: tts
+    media_players:
+      name: Speakers
+      description: The media players that say the description. Not the Speaker of the door station; the station needs its sound for the ring.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: media_player
+    intro:
+      name: Introduction
+      description: Said before the description. Empty for the description alone.
+      default: "At the door:"
+      selector:
+        text:
+    only_when:
+      name: Only when
+      description: Conditions that must hold for the announcement, for example that someone is home. Empty to announce always.
+      default: []
+      selector:
+        condition:
+
+mode: queued
+max: 3
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    # Without a state filter: with one, Home Assistant skips a description that
+    # has the same words as the one before.
+    entity_id: !input description_sensor
+
+variables:
+  intro: !input intro
+  description: "{{ trigger.to_state.state | trim if trigger.to_state else '' }}"
+  described_at: "{{ trigger.to_state.attributes.described_at | default('', true) if trigger.to_state else '' }}"
+  described_before: "{{ trigger.from_state.attributes.described_at | default('', true) if trigger.from_state else '' }}"
+
+condition:
+  # A new description, also when its words are those of the visit before. The
+  # sensor has its last description again after a restart; that is no visitor.
+  - condition: template
+    value_template: >-
+      {{ description not in ['', 'unknown', 'unavailable']
+         and described_at not in ['', none] and described_at != described_before
+         and 0 <= as_timestamp(now()) - as_timestamp(described_at, 0) <= 120 }}
+  - condition: and
+    conditions: !input only_when
+
+action:
+  - service: tts.speak
+    target:
+      entity_id: !input tts_entity
+    data:
+      media_player_entity_id: !input media_players
+      message: "{{ (intro | trim ~ ' ' ~ description) | trim }}"

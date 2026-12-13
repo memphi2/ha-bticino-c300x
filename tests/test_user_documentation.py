@@ -714,13 +714,6 @@ def test_announcement_docs_name_each_stations_own_sound_files():
     assert "each station's own sound files" in announcements
 
 
-def test_the_qt5_marker_is_named_as_the_trap_for_the_c100x_merge():
-    audit = (DOCS / "dev/firmware-3.0.6-display.md").read_text(encoding="utf-8")
-    trap = audit.split("## Known Trap: One Marker For Camera And Display\n", 1)[1].split("\n## ", 1)[0]
-    for name in ("libQt5Core.so.5", "camera_quality.c", "qml_patch.sh", "C100X"):
-        assert name in trap
-
-
 def changelog_2_10_0() -> str:
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     return changelog.split("## v2.10.0 - ", 1)[1].split("\n## ", 1)[0]
@@ -1317,9 +1310,6 @@ def test_the_developer_pages_name_the_refusal_the_agent_reports():
     assert "or a route that cannot be read, with `unsupported_active_route`" in test
     details = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
     assert "a regular file, for example one BTicino Companion wrote (`foreign_active_route`)" in details
-    # The field report's station has a regular route.conf.
-    report = flat((DOCS / "dev/c100x-field-report.md").read_text(encoding="utf-8"))
-    assert "The expected self-test result is `foreign_active_route`" in report
 
 
 @pytest.mark.parametrize("document", [
@@ -1356,3 +1346,30 @@ def test_the_release_texts_use_the_names_and_defaults_of_the_integration():
     assert "add a manual function of the type **Stair light**" in migration
     notes = flat((ROOT / ".github/release-notes/v3.1.0.md").read_text(encoding="utf-8"))
     assert "**Wi-Fi link rate** (the link rate is disabled by default)" in notes
+
+
+def test_transcription_is_documented_with_its_data_flow_and_the_removed_wyoming_path() -> None:
+    use = " ".join((ROOT / "docs/classe-300x/2-use.md").read_text(encoding="utf-8").split())
+    reference = " ".join((ROOT / "docs/reference.md").read_text(encoding="utf-8").split())
+    c100x = (ROOT / "docs/classe-100x/2-use.md").read_text(encoding="utf-8")
+    privacy = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    unreleased = " ".join(changelog.split("\n## v3.5.0 - ", 1)[1].split("\n## ", 1)[0].split())
+
+    assert "### Transcription" in (ROOT / "docs/classe-300x/2-use.md").read_text(encoding="utf-8")
+    for text in ("**Speech-to-text entity** under **Configure > AI**", "Without an entity nothing is transcribed",
+                 "PRIVACY.md#transcription", "`latest_message_transcript`", "`latest_message_transcribed_at`",
+                 "transcribed once", "500 characters", "60 seconds"):
+        assert text in use, text
+    for text in ("Speech-to-text entity (empty: off)", "`transcript` and `transcribed_at`",
+                 "`latest_message_transcript`", "`expected_phrase` (required)"):
+        assert text in reference, text
+    assert "2-use.md#transcription" in c100x and "no answering machine" in c100x
+    assert "### Transcription" in privacy and "docs/classe-300x/2-use.md#transcription" in privacy
+    for text in ("speech-to-text entity under **Configure > AI**", "Breaking changes:", "`run_ring_wyoming_analysis`",
+                 "**BTicino Ring capture** blueprint", "`result_path`", "`expected_phrase` is now required"):
+        assert text in unreleased, text
+    # Nothing a user reads today still offers the Wyoming action or blueprint.
+    for path in ("docs/classe-300x/2-use.md", "docs/classe-100x/2-use.md", "docs/reference.md",
+                 "docs/dev/behaviour-details.md", "docs/migrate-to-3.1.md", "PRIVACY.md", "README.md"):
+        assert "wyoming" not in (ROOT / path).read_text(encoding="utf-8").lower(), path

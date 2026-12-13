@@ -455,7 +455,13 @@ def test_the_display_errors_are_kept_in_a_bounded_log(device: Device, tmp_path: 
     device.ok("apply")
     error = "qrc:/skins/default/MainApp.qml:12: ReferenceError: trsl is not defined"
     _start_display(device, tmp_path, 143, f'echo "{error}" >&2\nhead -c 200000 /dev/zero >&2')
-    log = (tmp_path / "display-qt5.log").read_bytes()
+    # The start script keeps the log in the background; it is complete a moment after the display ended.
+    deadline = time.monotonic() + 10
+    while True:
+        log = (tmp_path / "display-qt5.log").read_bytes() if (tmp_path / "display-qt5.log").exists() else b""
+        if len(log) >= 65536 or time.monotonic() > deadline:
+            break
+        time.sleep(0.02)
     assert log.startswith(error.encode() + b"\n")
     assert len(log) == 65536
 

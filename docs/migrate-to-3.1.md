@@ -12,8 +12,7 @@ it ([going back](classe-300x/5-update-and-removal.md#going-back-from-31-to-30x))
    the existing camera entity ID does not need a new one.
 2. **Open every automation made from a BTicino ring blueprint**
    (**Doorbell notification**, **Ring Call Android phone alert**, **Ring
-   Call iOS phone alert**, **Ring capture**, **Ring capture and Wyoming
-   transcription**) and select its **Doorbell** input: the outdoor unit's
+   Call iOS phone alert**, **Ring capture**) and select its **Doorbell** input: the outdoor unit's
    **Doorbell ring event**, or the station's **Station ring** for every
    ring. **These automations do not run until you do.** Then check the
    other automations that use a BTicino device, ring trigger or action. If

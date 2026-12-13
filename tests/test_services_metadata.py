@@ -29,7 +29,7 @@ def test_services_target_devices_or_entities_instead_of_entry_ids() -> None:
             fields = action["fields"]
             assert {key for key, field in fields.items() if field["required"]} == {"entity_id", "unit", "call_id"}
             assert fields["entity_id"]["selector"]["entity"]["filter"] == [{"integration": "bticino_c300x", "domain": "button"}]
-        elif name != "run_ring_wyoming_analysis":
+        else:
             # hassfest refuses filters on a target's device; the entity filter also offers the devices.
             assert "\n  target:\n    entity:\n      integration: bticino_c300x\n" in text, name
             assert "\n    device:\n" not in text, name
@@ -51,11 +51,19 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "\n    include_audio:\n" in sections["capture_doorbell_call"]
     assert "\n    wav_output_dir:\n" in sections["capture_doorbell_call"]
     assert "\n    announcement_path:\n" in sections["capture_doorbell_call"]
-    assert "run_ring_wyoming_analysis" in sections
-    assert "\n    wyoming_host:\n" in sections["run_ring_wyoming_analysis"]
-    assert "\n    wav_path:\n" in sections["run_ring_wyoming_analysis"]
-    assert "/config/c300x/analysis/result.json" in _texts("run_ring_wyoming_analysis")
+    # The response of a ring recording names what was said, once a speech-to-text entity is chosen.
+    assert "transcript" in _strings()["capture_doorbell_call"]["description"]
+    # The Wyoming action is gone: the transcription is built in.
+    assert "run_ring_wyoming_analysis" not in sections
+    assert "run_ring_wyoming_analysis" not in _strings()
+    assert "wyoming" not in "".join(sections.values()).lower()
     assert "evaluate_ring_analysis" in sections
+    decision = yaml.safe_load(sections["evaluate_ring_analysis"])["evaluate_ring_analysis"]["fields"]
+    assert list(decision) == ["expected_phrase", "capture_path", "decision_path", "unlock_on_match"]
+    assert {key for key, field in decision.items() if field["required"]} == {"expected_phrase"}
+    assert list(_strings()["evaluate_ring_analysis"]["fields"]) == list(decision)
+    assert "/media/c300x/latest.capture.json" in _texts("evaluate_ring_analysis")
+    assert "result.json" not in _texts("evaluate_ring_analysis")
     assert "\n    unlock_on_match:\n" in sections["evaluate_ring_analysis"]
     assert "\n    lock_id:\n" not in sections["evaluate_ring_analysis"]
     # It opens the unit the recording names; a target of another unit is refused.
@@ -63,7 +71,7 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "the outdoor unit that rang in the recording" in unlock
     assert "a target of another outdoor unit is refused" in unlock
     assert "otherwise the unit of the current call" not in unlock
-    assert "/config/c300x/analysis/decision.json" in _texts("evaluate_ring_analysis")
+    assert "/media/c300x/analysis/decision.json" in _texts("evaluate_ring_analysis")
 
 
 def test_services_yaml_exposes_home_call_controls() -> None:
@@ -167,6 +175,30 @@ def test_every_action_is_named_and_described_in_every_language() -> None:
                 path.name, name)
         # hassfest refuses HTML and unknown placeholders in a text.
         assert [text for text in _texts_of(texts) if "<" in text or "{" in text] == [], path.name
+
+
+def test_reply_to_call_is_described_as_what_it_does_to_the_call() -> None:
+    import json
+
+    sections = _services_yaml_sections()
+    section = sections["reply_to_call"]
+    for field in ("call_id", "message", "tts_engine", "language"):
+        assert f"\n    {field}:\n" in section
+    # Only the sentence is required; the target is one of the integration's entities.
+    assert section.count("required: true") == 1
+    assert "integration: bticino_c300x" in section
+    for path in TEXT_FILES:
+        texts = _strings(path)["reply_to_call"]
+        assert "200" in texts["fields"]["message"]["description"], path.name
+        errors = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        for key in ("reply_call_not_ringing", "call_reply_busy", "reply_media_not_ready",
+                    "reply_speech_unavailable", "reply_language_unsupported", "reply_codec_unavailable",
+                    "reply_talkback_not_ready", "reply_not_played"):
+            assert errors[key]["message"].strip(), (path.name, key)
+        assert "{language}" in errors["reply_language_unsupported"]["message"], path.name
+        assert "{codec}" in errors["reply_codec_unavailable"]["message"], path.name
+    icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
+    assert icons["services"]["reply_to_call"]["service"].startswith("mdi:")
 
 
 def test_service_icons_name_only_services_that_exist() -> None:

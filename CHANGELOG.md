@@ -1,5 +1,77 @@
 # Changelog
 
+## v3.5.0 - 2026-12-13
+
+New:
+
+- **Who is at the door?** After a ring, Home Assistant can describe the
+  visitor image in one sentence, for example "A courier with a parcel".
+  Choose an AI Task entity under **Configure > AI**; the sentence appears in
+  the new **Visitor description** sensor for notifications and automations,
+  and on the card's image and in its history. The image is sent
+  only to the entity you choose; without one, nothing is sent.
+- **What did the visitor say?** Choose a speech-to-text entity under
+  **Configure > AI**, for example Whisper or Home Assistant Cloud, and Home
+  Assistant writes down what was said in a ring recording with sound and in
+  a new answering-machine video message. The text appears on the recording
+  in the card's history, in the response of `capture_doorbell_call` for
+  your own notifications, and for the latest video message as an attribute
+  of the **Video messages** sensor. The sound is sent only to the entity
+  you choose; without one, nothing is sent.
+- **Quick replies:** when you cannot talk, Home Assistant says one sentence
+  to the visitor, for example "Please leave the parcel at the door": it
+  answers the ringing call, speaks at the outdoor unit with text-to-speech
+  and hangs up. Set your sentences in the card editor (buttons under the
+  picture while a call rings, up to five) and in the Android and iOS phone alert
+  blueprints (up to three; on Android the **Reply** button shows them). For
+  automations there is the action `reply_to_call`. Quick replies need the
+  PCMU audio codec: firmware `3.0.6` always runs it; on `1.7.x` and `2.0.2`
+  choose **PCMU** under **Configure > Video and audio > Audio codec**. They
+  are not available on the Classe 100X, whose codec is Speex.
+- **Longer calls:** a call that you answer from Home Assistant now lasts up
+  to three minutes instead of one. Run the agent update Repair after the
+  update.
+- **Blueprint "BTicino Visitor description announcement":** says the
+  visitor description of a ring on speakers in the house, optionally only
+  when someone is home.
+
+Breaking changes:
+
+- **Wyoming transcription replaced:** the blueprint **BTicino Ring capture
+  and Wyoming transcription** and the action `run_ring_wyoming_analysis`
+  are gone. Choose your speech-to-text entity under **Configure > AI**
+  instead (a Wyoming Whisper service appears there as an entity of Home
+  Assistant's Wyoming integration) and build the automation from the
+  **BTicino Ring capture** blueprint. An automation made from the removed
+  blueprint no longer runs; delete it.
+- **Strict phrase decision:** `evaluate_ring_analysis` and its blueprint
+  compare the phrase with the built-in transcript of the ring recording.
+  The `result_path` field and input are gone, and `expected_phrase` is now
+  required. Upper and lower case, punctuation and extra blanks do not count;
+  the whole text must be the phrase. Open an automation made from the
+  blueprint and save it again.
+- **One folder for recordings:** ring recordings, their work files (sound,
+  pictures, details) and the files of the strict phrase decision now live
+  only in `/media/c300x/`. Paths in `capture_doorbell_call`,
+  `evaluate_ring_analysis` and the blueprints must be below `/media/c300x/`;
+  `/config/c300x/` and `/config/www/c300x/` are no longer accepted. The
+  sound, pictures and details of a recording are therefore listed in Home
+  Assistant's media browser like the clips.
+  Files that earlier versions left in `/config/c300x/` stay there, are no
+  longer used, and can be deleted. If you set paths in an automation, change
+  them to `/media/c300x/`.
+
+Fixed:
+
+- **Ring recording with sound while a card shows the ring:**
+  `capture_doorbell_call` and the **BTicino Ring capture** blueprint were
+  refused as busy whenever a card or another client showed the ringing
+  call. The recording now answers the call, records beside them and hangs
+  up; a card that only shows the ring gets no sound from it. When a
+  recording is refused, the message now names the reason: someone is in the
+  call, all places for viewers are taken, or the call is answered already.
+  Run the agent update Repair after the update.
+
 ## v3.4.4 - 2026-12-12
 
 Fixed:
@@ -1123,8 +1195,6 @@ Settings:
 
 ## v2.8.2 - 2026-11-22
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 Camera:
 
 - Optional **960x576** High video on the verified C300X 1.7.19 and 2.0.2 media builds.
@@ -1166,8 +1236,6 @@ Settings:
 
 ## v2.8.1 - 2026-11-22
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 Fixed:
 
 - The Display restore no longer reports `display_library_restore_failed`
@@ -1189,8 +1257,6 @@ Speaker:
   last result in words, for example **Interrupted by a call or camera view**.
 
 ## v2.8.0 - 2026-11-22
-
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
 
 Camera:
 
@@ -1299,8 +1365,6 @@ Fixed:
 
 ## v2.7.0 - 2026-11-20
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 2.6.0 was withdrawn; this section lists everything since 2.5.1.
 
 Display:
@@ -1397,10 +1461,8 @@ Agent:
 
 ## v2.5.1 - 2026-11-19
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
-- A second test device is wanted: contribute on
-  [Ko-fi](https://ko-fi.com/oliver7557) or with hardware, see the README.
+- A second test device is wanted: contribute
+  hardware, see the README.
   Every contribution is voluntary and very welcome; support and new features
   stay open to everyone either way.
 - Support C300X firmware `2.0.2` in addition to `1.7.x`. The routing patch

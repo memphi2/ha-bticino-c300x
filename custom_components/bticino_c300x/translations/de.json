@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Sprachausgabe",
-        "description": "Gesprochene Meldungen (Notify-Aktion mit tts: true oder dem alten mode speech oder both) nutzen diese Engine und Sprache. Mit einer lokalen Engine wie Piper verlässt nichts dein Netz. Ohne Auswahl nimmt Home Assistant seine Standard-Engine, die mit Home Assistant Cloud die aus der Cloud ist. tts_engine und language in einer Meldung gehen diesen Einstellungen vor.",
+        "description": "Schnellantworten und gesprochene Meldungen (Notify-Aktion mit tts: true oder dem alten mode speech oder both) nutzen diese Engine und Sprache. Mit einer lokalen Engine wie Piper verlässt nichts dein Netz. Ohne Auswahl nimmt Home Assistant seine Standard-Engine, die mit Home Assistant Cloud die aus der Cloud ist. tts_engine und language in einer Meldung gehen diesen Einstellungen vor.",
         "data": {
           "tts_engine": "Sprachausgabe-Engine",
           "tts_language": "Sprache"
@@ -1008,6 +1008,20 @@
         "data_description": {
           "tts_engine": "Eine Sprachausgabe-Entität von Home Assistant, zum Beispiel tts.piper. Leer lassen für die Standard-Engine.",
           "tts_language": "Leer lassen für die Sprache der Engine. Eine Sprache, die die Engine anders benennt, zum Beispiel de für de_DE, wird so gespeichert, wie die Engine sie nennt."
+        }
+      },
+      "ai": {
+        "title": "KI",
+        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und in der Karte auf dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet. Auch was ein Besucher in einer Klingelaufnahme oder in einer Video-Nachricht des Anrufbeantworters sagt, kann aufgeschrieben werden. Dafür wird der Ton der Aufnahme oder Nachricht an die Spracherkennungs-Entität gesendet, die du hier wählst; auch das kann ein Cloud-Dienst sein. Ohne diese Entität wird kein Ton gesendet.",
+        "data": {
+          "ai_task_entity": "AI-Task-Entität",
+          "ai_instructions": "Anweisungen",
+          "stt_entity": "Spracherkennungs-Entität"
+        },
+        "data_description": {
+          "ai_task_entity": "Eine AI-Task-Entität von Home Assistant, die Bilder annimmt. Leer lassen, um die Beschreibung auszuschalten.",
+          "ai_instructions": "Was die Entität zum Bild gefragt wird. Leer lassen für die eingebauten Anweisungen: ein kurzer Satz in der Sprache von Home Assistant, ohne zu raten, wer eine Person ist.",
+          "stt_entity": "Eine Spracherkennungs-Entität (Speech-to-text) von Home Assistant. Sie schreibt den Ton von Klingelaufnahmen und von jeder neuen Video-Nachricht des Anrufbeantworters in der Sprache von Home Assistant auf. Leer lassen, um die Transkription auszuschalten."
         }
       },
       "device_activations": {
@@ -1066,6 +1080,7 @@
           "video_audio": "Video und Audio",
           "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
+          "ai": "KI",
           "display": "Display",
           "done": "Fertig",
           "dashboard_alarm": "Alarmo"
@@ -1075,6 +1090,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
+          "ai": "Entitäten, die das Besucherbild nach einem Klingeln beschreiben und Aufnahmen und Video-Nachrichten transkribieren.",
           "display": "Display-Patch, Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1088,6 +1104,7 @@
           "video_audio": "Video und Audio",
           "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
+          "ai": "KI",
           "display": "Display",
           "done": "Fertig",
           "dashboard_alarm": "Alarmo"
@@ -1097,6 +1114,7 @@
           "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
           "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
+          "ai": "Entitäten, die das Besucherbild nach einem Klingeln beschreiben und Aufnahmen und Video-Nachrichten transkribieren.",
           "display": "Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
           "dashboard_alarm": "Alarmo-Integration, unabhaengig von der Display-Unterstuetzung."
@@ -1524,7 +1542,10 @@
       "audio_codec_unsupported": "Dieser {model} bietet die Einstellung des Audio-Codecs nicht an.",
       "audio_codec_restart_pending": "Gespeichert, aber die Station wurde nicht neu gestartet. Starte die Station neu, um den neuen Audio-Codec zu verwenden (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
-      "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen."
+      "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen.",
+      "ai_task_entity_missing": "Diese AI-Task-Entität gibt es nicht.",
+      "ai_instructions_too_long": "Die Anweisungen sind zu lang (höchstens 1000 Zeichen).",
+      "stt_entity_missing": "Diese Spracherkennungs-Entität gibt es nicht."
     }
   },
   "entity": {
@@ -1867,6 +1888,9 @@
           "recording": "Aufnahme",
           "playback": "Wiedergabe"
         }
+      },
+      "visitor_description": {
+        "name": "Besucherbeschreibung"
       }
     },
     "switch": {
@@ -2019,7 +2043,19 @@
       "message": "Zuhause-Anruf ist nicht aktiviert oder wird vom installierten {model}-Device-Agent nicht unterstützt."
     },
     "ring_capture_busy": {
-      "message": "Die {model}-Ring-Aufnahme ist belegt, weil bereits ein anderer Video-Client verbunden ist."
+      "message": "{model} kann das Klingeln gerade nicht aufnehmen: Eine andere Aufnahme oder eine Antwort läuft, oder die Station ist beschäftigt. Versuche es gleich noch einmal."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Jemand ist im Gespräch, oder eine Karte verbindet sich gerade. Versuche es gleich noch einmal."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Alle Plätze für Zuschauer dieses Anrufs sind belegt. Schließe eine Ansicht des Klingelns und versuche es erneut."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} hat das Klingeln nicht aufgenommen: Der Anruf ist bereits angenommen, und jemand ist im Gespräch."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} hat die Ansage nicht abgespielt: Ohne aufgenommenen Ton geht sie nicht, solange jemand das Klingeln ansieht. Schalte „Mit Audio“ ein oder schließe die Ansichten des Klingelns."
     },
     "capture_announcement_requires_ring": {
       "message": "Ansagen sind nur im Aufnahmemodus Klingelruf verfügbar. Entferne announcement_path für eine Liveaufnahme ohne Klingeln."
@@ -2098,6 +2134,30 @@
     },
     "ring_call_not_active": {
       "message": "Home Assistant ist mit diesem klingelnden Anruf nicht verbunden und kann ihn daher weder annehmen noch auflegen; die Station klingelt weiter. An die Station wurde nichts gesendet."
+    },
+    "reply_call_not_ringing": {
+      "message": "Es klingelt kein Türruf, also gibt es niemanden, dem geantwortet werden kann. An die Station wurde nichts gesendet."
+    },
+    "call_reply_busy": {
+      "message": "Der Anruf ist belegt: Eine Antwort oder eine Klingelaufnahme läuft, oder jemand spricht mit dem Besucher. An die Station wurde nichts gesendet."
+    },
+    "reply_media_not_ready": {
+      "message": "Die Medien-Einrichtung der Station ist nicht bereit, daher kann Home Assistant nicht an der Außenstelle sprechen. Siehe den Sensor Medien-Bereitschaft. An die Station wurde nichts gesendet."
+    },
+    "reply_speech_unavailable": {
+      "message": "Die Sprachausgabe konnte die Antwort nicht erzeugen. Wähle unter Sprachausgabe in den Einstellungen eine Engine und eine Sprache oder gib sie in tts_engine und language an. Der Anruf wurde nicht angenommen."
+    },
+    "reply_language_unsupported": {
+      "message": "Die Sprachausgabe-Engine kann die Sprache {language} nicht sprechen. Wähle unter Sprachausgabe in den Einstellungen eine andere oder gib sie in language an. Der Anruf wurde nicht angenommen."
+    },
+    "reply_codec_unavailable": {
+      "message": "Dieses Home Assistant kann {codec} nicht kodieren, den Audio-Codec der Station, und kann daher nicht an der Außenstelle sprechen. Der Anruf wurde nicht angenommen."
+    },
+    "reply_talkback_not_ready": {
+      "message": "Der Anruf wurde angenommen, aber die Station hat den Tonweg zur Außenstelle nicht rechtzeitig geöffnet. Es wurde nichts gesagt und der Anruf wurde beendet."
+    },
+    "reply_not_played": {
+      "message": "Die Antwort konnte an der Außenstelle nicht abgespielt werden. Der Anruf wurde beendet."
     },
     "unknown_unit": {
       "message": "Die Station hat keine solche Außenstelle."
@@ -2447,7 +2507,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle",
-      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture, Ring capture and Wyoming transcription) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
+      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },
   "selector": {
@@ -2784,9 +2844,31 @@
         }
       }
     },
+    "reply_to_call": {
+      "name": "Auf Anruf antworten",
+      "description": "Nimmt einen klingelnden Anruf an, sagt mit Sprachausgabe einen Satz an der Außenstelle und legt auf. Der Satz wird erzeugt, bevor der Anruf angenommen wird: Gelingt das nicht, klingelt der Anruf weiter. Ein angenommener Anruf wird immer beendet, auch wenn der Satz nicht abgespielt werden konnte. Gibt zurück, ob der Satz abgespielt wurde und wie viele Sekunden er dauerte.",
+      "fields": {
+        "call_id": {
+          "name": "Ruf-ID",
+          "description": "Der Anruf, auf den geantwortet wird, aus dem Attribut call_id eines Klingelereignisses oder Anrufsensors. Schlägt fehl, wenn dieser Anruf nicht mehr der aktuelle ist. Ohne Angabe wird der aktuelle Anruf genommen."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Satz für den Besucher, höchstens 200 Zeichen."
+        },
+        "tts_engine": {
+          "name": "Sprachausgabe-Engine",
+          "description": "Die Engine, die den Satz spricht. Ohne Angabe: die unter Sprachausgabe in den Einstellungen gewählte Engine, sonst die Standard-Engine von Home Assistant."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Die Sprache des Satzes. Ohne Angabe: die unter Sprachausgabe in den Einstellungen gewählte Sprache, sonst die der Engine."
+        }
+      }
+    },
     "capture_doorbell_call": {
       "name": "Türvideo aufnehmen",
-      "description": "Nimmt ein kurzes Video in Home Assistant auf: von einem eingehenden Klingelruf oder ohne Klingeln bei freiem Medienkanal.",
+      "description": "Nimmt ein kurzes Video in Home Assistant auf: von einem eingehenden Klingelruf oder ohne Klingeln bei freiem Medienkanal. Ist in den KI-Einstellungen eine Spracherkennungs-Entität gewählt, enthält die Antwort einer Klingelaufnahme mit Ton auch das Gesagte (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Aufnahmemodus",
@@ -2802,7 +2884,7 @@
         },
         "output_path": {
           "name": "Ausgabepfad",
-          "description": "Absoluter MP4-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe eine eindeutige Datei mit Zeitstempel unter /media/c300x/. Gleichzeitiges Schreiben auf denselben angegebenen Pfad wird abgelehnt."
+          "description": "Absoluter MP4-Pfad unter /media/c300x/. Ohne Angabe eine eindeutige Datei mit Zeitstempel unter /media/c300x/. Gleichzeitiges Schreiben auf denselben angegebenen Pfad wird abgelehnt."
         },
         "duration_seconds": {
           "name": "Dauer",
@@ -2814,67 +2896,29 @@
         },
         "wav_output_dir": {
           "name": "Verzeichnis der Aufnahmedateien",
-          "description": "Basisverzeichnis unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Jede Aufnahme hat eigene WAV-Dateien, Einzelbilder und Metadaten unter captures/ in einem Ordner mit ihrer Aufnahme-ID. Ohne Angabe /config/c300x/. Die Latest-Pfade bleiben als Kompatibilitätsverweise erhalten; nutze response_variable für die genauen Pfade."
+          "description": "Basisverzeichnis unter /media/c300x/. Jede Aufnahme hat eigene WAV-Dateien, Einzelbilder und Metadaten unter captures/ in einem Ordner mit ihrer Aufnahme-ID. Ohne Angabe /media/c300x/. Die Latest-Pfade bleiben als Kompatibilitätsverweise erhalten; nutze response_variable für die genauen Pfade."
         },
         "announcement_path": {
           "name": "Ansagepfad",
-          "description": "Optionale Audiodatei auf Home Assistant unter /media/c300x/, /config/c300x/ oder /config/www/c300x/, die während der Aufnahme über das Gegensprechen der Station abgespielt wird. Nur im Modus Klingelruf verfügbar."
-        }
-      }
-    },
-    "run_ring_wyoming_analysis": {
-      "name": "Klingel-Audio mit Wyoming Whisper transkribieren",
-      "description": "Transkribiert eine vorhandene Roh-WAV-Datei eines Klingelrufs mit einem lokalen Wyoming-Whisper-Dienst und schreibt ein JSON-Ergebnis. Ohne Angabe werden /config/c300x/latest.capture.json und die zugehörige latest.raw.wav verwendet; ohne Aufnahme-Metadaten die neueste *.raw.wav direkt unter /config/c300x/.",
-      "fields": {
-        "wyoming_host": {
-          "name": "Wyoming-Host",
-          "description": "Hostname oder IP-Adresse des Wyoming-Whisper-Dienstes, zum Beispiel core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Wyoming-Port",
-          "description": "TCP-Port von Wyoming Whisper."
-        },
-        "capture_path": {
-          "name": "Pfad der Aufnahme-Metadaten",
-          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/latest.capture.json, falls vorhanden."
-        },
-        "wav_path": {
-          "name": "WAV-Pfad",
-          "description": "Optionaler Pfad einer Mono-WAV-Datei unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe die Roh-WAV aus den Aufnahme-Metadaten, normalerweise /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Ergebnispfad",
-          "description": "Optionaler JSON-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Leer bedeutet analysis/result.json neben den Aufnahme-Metadaten oder /config/c300x/analysis/result.json bei einer einzelnen WAV-Datei. Verwende eigene Pfade nicht für mehrere Geräte."
-        },
-        "language": {
-          "name": "Sprache",
-          "description": "Optionaler Sprachhinweis für Whisper, zum Beispiel de oder en."
-        },
-        "expected_phrase": {
-          "name": "Erwarteter Satz",
-          "description": "Optionaler Satz, der genau mit dem Transkript verglichen wird."
+          "description": "Optionale Audiodatei auf Home Assistant unter /media/c300x/, die während der Aufnahme über das Gegensprechen der Station abgespielt wird. Nur im Modus Klingelruf verfügbar."
         }
       }
     },
     "evaluate_ring_analysis": {
       "name": "Klingel-Analyse auswerten",
-      "description": "Wertet das JSON-Ergebnis einer lokalen Klingel-Transkription aus und öffnet auf Wunsch die Tür, aber nur bei genauer Übereinstimmung des Satzes. Dieser Dienst führt selbst keine KI aus.",
+      "description": "Vergleicht, was ein Besucher in einer Klingelaufnahme gesagt hat, mit einem genauen Satz und öffnet auf Wunsch die Tür, aber nur bei Übereinstimmung. Der Text stammt aus der eingebauten Transkription der Aufnahme (Spracherkennungs-Entität in den KI-Einstellungen); diese Aktion sendet selbst keinen Ton.",
       "fields": {
-        "result_path": {
-          "name": "Ergebnispfad",
-          "description": "JSON-Ergebnispfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/result.json."
-        },
-        "decision_path": {
-          "name": "Entscheidungspfad",
-          "description": "JSON-Pfad der Entscheidung unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/decision.json."
+        "expected_phrase": {
+          "name": "Erwarteter Satz",
+          "description": "Genauer Satz, dem die Transkription der Aufnahme entsprechen muss. Groß- und Kleinschreibung, Satzzeichen und zusätzliche Leerzeichen spielen keine Rolle; mehr oder weniger Wörter passen nie."
         },
         "capture_path": {
           "name": "Pfad der Aufnahme-Metadaten",
-          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe der capture_path aus dem Ergebnis-JSON."
+          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, wie capture_doorbell_call sie in metadata_path zurückgibt. Ohne Angabe /media/c300x/latest.capture.json, die neueste Aufnahme."
         },
-        "expected_phrase": {
-          "name": "Erwarteter Satz",
-          "description": "Genauer gesprochener Satz, der übereinstimmen muss, wenn das Ergebnis-JSON kein phrase_match enthält."
+        "decision_path": {
+          "name": "Entscheidungspfad",
+          "description": "JSON-Pfad der Entscheidung unter /media/c300x/. Ohne Angabe /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Bei Übereinstimmung öffnen",

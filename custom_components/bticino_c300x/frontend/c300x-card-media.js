@@ -1,7 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=76993ac84eb08fd6";
-import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=76993ac84eb08fd6";
-import "./c300x-media-controls.js?v=76993ac84eb08fd6";
-import "./c300x-picture-controls.js?v=76993ac84eb08fd6";
+import { c300xMediaState } from "./c300x-state-model.js?v=67bd68d69f8aa7c4";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=67bd68d69f8aa7c4";
+import "./c300x-media-controls.js?v=67bd68d69f8aa7c4";
+import "./c300x-picture-controls.js?v=67bd68d69f8aa7c4";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -130,6 +130,10 @@ export class C300XCardMedia {
       hasAudio: [card._webrtc, card._unitPlayer?.client].some(client => client?.remoteStream?.getAudioTracks?.().length > 0),
       volume: card._playbackVolume ?? 1, muted: card._playbackMuted === true,
       still: this.card._snapshotEl?.hidden === false,
+      // Only for the image the still shows: the camera names its latest one.
+      caption: card._snapshotUrl && typeof posterAttrs?.snapshot_description === "string"
+        && Math.abs(Number(posterAttrs.snapshot_captured_at) - card._snapshotCapturedAt) < 0.001
+        ? posterAttrs.snapshot_description : "",
       // While browsing the still is hidden, but it is what the card returns to.
       stillAt: card._snapshotUrl && (card._snapshotEl?.hidden === false || this.browsing)
         ? card._snapshotCapturedAt : null,

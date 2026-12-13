@@ -28,9 +28,8 @@ from test_ring_talkback import (
 )
 
 
-@pytest.mark.parametrize("announcement", [False, True])
 def test_capture_shutdown_during_unadmitted_talkback(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, announcement: bool,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     hass, entry, target = _talkback_failure_entry(tmp_path)
     source = target.parent / "announcement.wav"
@@ -69,17 +68,12 @@ def test_capture_shutdown_during_unadmitted_talkback(
     async def run():
         pending = capture.async_capture_doorbell_ring_call(
             hass, entry, output_path=str(target), duration_seconds=1,
-            announcement_path=str(source) if announcement else None,
+            announcement_path=str(source),
         )
-        if announcement:
-            with pytest.raises(capture.HomeAssistantError, match="announcement"):
-                await pending
-            assert not target.exists()
-            assert _capture_workspaces(tmp_path) == []
-        else:
-            result = await pending
-            assert result["announcement_used"] is False
-            assert target.read_bytes() == b"clip"
+        with pytest.raises(capture.HomeAssistantError, match="announcement"):
+            await pending
+        assert not target.exists()
+        assert _capture_workspaces(tmp_path) == []
         assert finished.is_set()
 
     asyncio.run(run())

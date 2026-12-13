@@ -189,6 +189,10 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
         dispatcher, "async_dispatcher_send", lambda *args: signals.append(args)
     )
     import custom_components.bticino_c300x.call_sync as call_sync
+    import custom_components.bticino_c300x.message_transcript as message_transcript
+
+    message_transcripts = AsyncMock()
+    monkeypatch.setattr(message_transcript, "async_setup_message_transcripts", message_transcripts)
 
     call_signals = []
     monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: call_signals.append(args[1:]))
@@ -306,6 +310,7 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
 
     asyncio.run(setup())
     snapshot_runtime_boundary.assert_awaited_once_with(hass, entry)
+    message_transcripts.assert_awaited_once_with(hass, entry)
     assert len(signals) == 1
     # The units and calls are read before the platforms load.
     assert call_signals == [(call_sync.SIGNAL_CALLS_CHANGED, "entry-1")]
@@ -384,6 +389,7 @@ def test_setup_failure_releases_callbacks_and_allows_retry(
     monkeypatch.setattr(services, "async_setup_services", service_setup)
     monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *args: None)
     monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *args: None)
+    monkeypatch.setattr(runtime_manager, "_async_remove_unconfigured_ai_entities", lambda *args: None)
     manager_type = runtime_manager.C300XRuntimeManager
     monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
     monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())
@@ -442,6 +448,7 @@ def test_an_entry_builds_entities_only_with_the_station_id(
     monkeypatch.setattr(services, "async_setup_services", noop)
     monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *args: None)
     monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *args: None)
+    monkeypatch.setattr(runtime_manager, "_async_remove_unconfigured_ai_entities", lambda *args: None)
     manager_type = runtime_manager.C300XRuntimeManager
     monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
     monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())
@@ -483,6 +490,10 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
     monkeypatch.setattr(notify_names, "async_remove_name", remove_name)
     remove_index = AsyncMock()
     monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", remove_index)
+    remove_transcripts = AsyncMock()
+    monkeypatch.setattr(
+        "custom_components.bticino_c300x.message_transcript.async_remove_message_transcripts", remove_transcripts,
+    )
     cleared: list[str] = []
     cancelled: list[str] = []
     callbacks: list[str] = []
@@ -522,6 +533,7 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
     asyncio.run(integration.async_remove_entry(hass, entry))
     remove_journal.assert_awaited_once_with(hass, entry.entry_id)
     remove_index.assert_awaited_once_with(hass, entry.entry_id)
+    remove_transcripts.assert_awaited_once_with(hass, entry.entry_id)
 
     remove_name.assert_awaited_once_with(hass, entry.entry_id)
     assert cleared == [entry.entry_id]

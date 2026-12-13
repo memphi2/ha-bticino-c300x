@@ -28,6 +28,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
 | Visitor images, ring recordings | Yes | In test |
 | Audio codec setting | `1.7.x` and `2.0.2`; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
+| [Quick replies](classe-300x/2-use.md#quick-replies) (`reply_to_call`), announcement in a ring recording (`announcement_path`) | With the PCMU audio codec: `3.0.6` always; `1.7.x` and `2.0.2` with **Audio codec** set to **PCMU** | No; the station's codec is Speex |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
 | Fine adjustment | Yes | In test |
 | Ringer volume | Yes | In test; after the display activation |
@@ -64,7 +65,8 @@ video to be on; the station determines which quality settings are available.
 | Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
 | Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
 | Devices and functions | View device names, functions and addresses. **Edit manual functions** adds your own. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). Changes are saved with **Continue** on the overview. | Viewing inventory does not change the station. |
-| Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
+| Speech (Classe 300X) | Text-to-speech engine; Language. | No. |
+| AI | AI Task entity (empty: off); Instructions (empty: built-in, at most 1,000 characters). [Visitor description](classe-300x/2-use.md#visitor-description). Speech-to-text entity (empty: off). [Transcription](classe-300x/2-use.md#transcription). | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
 | Display > Display pages, Display tiles | Pages, their entities, weather and tile sizes. On a C300X `1.7.19` or `2.0.2` a camera tile also has a **Live stream address** (empty): the camera's H.264 stream over RTSP with a numeric IPv4 address, `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255 characters, for up to 8 tiles. The station reads this stream itself and stretches it to its 800x480 display, so use a stream of about that size, usually the camera's sub stream. A stream that is not H.264 or is much larger has to be converted by your own means. The station logs in with Basic login only; for a camera that asks for Digest login, enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc built into Home Assistant serves RTSP to Home Assistant only). | No; the display asks Home Assistant, which names the cameras to the station. |
 | Display > Alarm (Alarmo) | Alarmo alarm panel; Quick action. | No. |
@@ -205,11 +207,12 @@ Station entities:
 | General call, Pager call | button | The station calls every indoor unit at once, with its general call or its pager, as from its display; the first unit that answers talks with the station. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, or when the station has no general call or no pager set up. | In test |
 | Hang up intercom call | button | Ends the station's intercom call, with whichever unit, ringing or in conversation. Available while the station is connected; without an intercom call a press is refused with a message. It does not end door calls or camera views. | In test |
 | Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `calling` (the station placed a call itself, for example an intercom call), `conversation`, `answering_machine`, `greeting`, `recording`, `playback` (it plays a stored message or a stream to an app); attribute `code`. | In test |
+| Visitor description | sensor | Only while an AI Task entity is chosen under **Configure > AI**: the sentence that describes the visitor image of the latest described ring; attributes `visit_id`, `call_id`, `unit`, `described_at`, `media_content_id`. [Visitor description](classe-300x/2-use.md#visitor-description) | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
 | Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
-| Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
+| Video messages, Text memos, Voice memos | sensor | Counts and latest item. With a speech-to-text entity chosen under **Configure > AI**, Video messages also has `latest_message_transcript` and `latest_message_transcribed_at`. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. Ringing HA alongside the manufacturer's app is an optional setting under Smartphone, not a fourth mode. | In test |
 | Ringer volume | number | `0` to `10`. | After the display activation |
@@ -238,8 +241,8 @@ noAuth maintenance**, **Agent mDNS discovery**, **API firewall patch**,
 
 ## Actions
 
-All actions are `bticino_c300x.<name>`. Except for `run_ring_wyoming_analysis`
-and the call-bound `unlock_call`, they
+All actions are `bticino_c300x.<name>`. Except for the call-bound
+`unlock_call`, they
 take a target: one station or one outdoor unit, as a device or one of its
 entities. With one station the target can be left out; with more than one it
 is required. A station target means the unit of the current call, else the
@@ -251,7 +254,8 @@ equipment (or their entities) are refused.
 | `list_video_sources` | Lists named camera sources from the selected station on request. Does not start a stream. Camera addresses are not door or light targets. | None |
 | `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. For about a minute after an outdoor unit did not answer the station, a new start of that unit is refused with "The outdoor unit did not answer the station's request for its picture", and nothing is sent to the station. | `audio` |
-| `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
+| `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A call answered from Home Assistant lasts up to three minutes; the station ends it then. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
+| `reply_to_call` | Answers the ringing call, says `message` to the visitor at the outdoor unit with text-to-speech and hangs up ([Quick replies](classe-300x/2-use.md#quick-replies)). Returns `call_id`, `played` and `duration` (seconds of speech). The sentence is made before the call is answered: without a ringing call, without a usable text-to-speech engine or while the station is busy, the call is refused and keeps ringing. The station must run the PCMU audio codec: Home Assistant cannot encode Speex, so a station that runs Speex is refused the same way (`reply_codec_unavailable`). After the answer the call is always hung up, also when the sentence could not be played. One reply per station at a time, and not during a ring recording. | `message` (required, up to 200 characters), `call_id`, `tts_engine`, `language` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
 | `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
@@ -259,8 +263,7 @@ equipment (or their entities) are refused.
 | `show_display_notification` | Quiet notice on the display. | `notification_id`, `title`, `message`, `icon` (`info`, `warning`, `calendar`), `priority` (`normal`, `important`, `urgent`), `expires_in` (1-604800 s), `actions` (up to two allowed actions) |
 | `dismiss_display_notification` | Removes that notice. | `notification_id` |
 | `capture_doorbell_call` | Records a clip ([below](#recording-clips)). | |
-| `run_ring_wyoming_analysis` | Transcribes a recording with a local Wyoming service. | `wyoming_host`, `wyoming_port`, `language`, paths |
-| `evaluate_ring_analysis` | Checks a transcription for an exact phrase. An unlock requires a recording tied to the confirmed press and entrance. If Home Assistant answered and ended the call, the same press can still be used briefly, provided no other call has started. An on-demand recording, another entrance or a newer press cannot unlock. | `expected_phrase`, `unlock_on_match` |
+| `evaluate_ring_analysis` | Checks the transcript of a ring recording (by default the latest) for an exact phrase; needs a speech-to-text entity in the **AI** settings. The whole transcript must be the phrase: upper and lower case, punctuation and extra blanks are ignored (`Open the door.` is `open the door`), more or fewer words never match. An unlock requires a recording tied to the confirmed press and entrance. If Home Assistant answered and ended the call, the same press can still be used briefly, provided no other call has started. An on-demand recording, another entrance or a newer press cannot unlock. | `expected_phrase` (required), `capture_path`, `decision_path`, `unlock_on_match` |
 | `play_latest_video_message`, `play_latest_voice_memo` | Plays the latest item. Classe 300X only. | `media_player_entity_id` |
 | `write_text_memo` | Writes a text memo. Classe 300X only; not during a call. | `text`, `read` |
 
@@ -270,7 +273,7 @@ message or memo, reboot and display reload are buttons: press them with
 `tts.speak` on the **Speaker**.
 
 **Permissions for these actions:** non-admin users need control of the
-station's doorbell camera for video, camera listing and calls. `unlock_call`
+station's doorbell camera for video, camera listing and calls, `reply_to_call` included. `unlock_call`
 requires control of the specific door button; camera access is not enough.
 `alarm_command` requires control of the configured alarm panel. A user can
 request an allowlisted `run_action`; the target Home Assistant service still
@@ -322,6 +325,16 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 | `ring` (default) | A ringing Ring Call. | With `include_audio` (on by default) or `announcement_path` the call is answered first. |
 | `on_demand` | No ring; the camera must be free. | Never answers or hangs up. |
 
+A `ring` recording with audio also runs while cards show the ring. It is
+refused, and the call keeps ringing, when a card listens or talks, when the
+call is answered already and watched, or when three clients show the ring.
+
+`announcement_path` needs a station that runs the PCMU audio codec
+([Audio codec](classe-300x/2-use.md#audio-codec)): Home Assistant sends the
+announcement in the station's codec and cannot encode Speex. On a station
+that runs Speex the announcement is not played and the action ends with an
+error.
+
 ```yaml
 - action: bticino_c300x.capture_doorbell_call
   data:
@@ -332,11 +345,15 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 ```
 
 - MP4 files go to `/media/c300x/`; WAV audio, three JPEG frames and metadata
-  to `/config/c300x/captures/<capture_id>/`.
-- Output paths must stay below `/media/c300x/`, `/config/c300x/` or
-  `/config/www/c300x/`.
+  to `/media/c300x/captures/<capture_id>/`.
+- Output paths must stay below `/media/c300x/`.
 - The response holds `capture_id`, `metadata_path`, `output_path` and, with
   audio, `raw_wav_path`. Use these paths in later steps.
+- With a speech-to-text entity chosen under **Configure > AI**, a `ring`
+  recording with audio is [transcribed](classe-300x/2-use.md#transcription):
+  the action returns after the transcript (at most 60 seconds later), and the
+  response and the metadata file also hold `transcript` and
+  `transcribed_at`. They are missing when nothing was understood.
 - One recording per station at a time. MP4 files are never deleted
   automatically.
 

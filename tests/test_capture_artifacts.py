@@ -15,7 +15,7 @@ import pytest
 from test_ring_capture import _FakeApi, _FakeEntry, _FakeHass, _FakeRuntimeData
 
 from custom_components.bticino_c300x import capture_artifacts as artifacts
-from custom_components.bticino_c300x import ring_ai, ring_capture
+from custom_components.bticino_c300x import ring_capture, ring_decision
 
 
 def test_short_video_extracts_real_frames_and_removes_absent_aliases(tmp_path):
@@ -80,7 +80,7 @@ def test_frame_extraction_rejects_success_without_output(monkeypatch, tmp_path):
         asyncio.run(ring_capture._async_extract_capture_frames(tmp_path / "clip.mp4", tmp_path, duration_seconds=5))
 
 
-def test_two_devices_capture_and_analyse_independent_files(monkeypatch, tmp_path):
+def test_two_devices_capture_independent_files_and_the_latest_is_one_of_them(monkeypatch, tmp_path):
     async def run():
         hass = _FakeHass(tmp_path)
         arrived = asyncio.Event()
@@ -98,13 +98,9 @@ def test_two_devices_capture_and_analyse_independent_files(monkeypatch, tmp_path
                 wav.setframerate(16000)
                 wav.writeframes(urlsplit(url).hostname.encode().ljust(16, b" "))
 
-        async def transcribe(host, port, wav, **kwargs):
-            return wav["audio"].decode().strip()
-
         monkeypatch.setattr(ring_capture, "_async_run_ffmpeg", ffmpeg)
         monkeypatch.setattr(ring_capture, "_async_wait_rtsp_ready", AsyncMock())
         monkeypatch.setattr(ring_capture, "_async_keep_talkback_alive_when_ready", AsyncMock())
-        monkeypatch.setattr(ring_ai, "_async_wyoming_transcribe", transcribe)
         entries = [_FakeEntry(
             _FakeRuntimeData(_FakeApi({"available": True})),
             {"agent_host": f"192.0.2.{i}"}, entry_id=f"entry-{i}",
@@ -115,22 +111,15 @@ def test_two_devices_capture_and_analyse_independent_files(monkeypatch, tmp_path
         ))
         for key in ("capture_id", "output_path", "metadata_path", "raw_wav_path"):
             assert captures[0][key] != captures[1][key]
-        results = await asyncio.gather(*(
-            ring_ai.async_run_wyoming_ring_analysis(
-                hass, wyoming_host="synthetic", capture_path=item["metadata_path"],
-            ) for item in captures
-        ))
-        assert results[0] != results[1]
-        for i, (capture, result) in enumerate(zip(captures, results, strict=True), 1):
-            payload = json.loads(result.read_text())
+        for i, capture in enumerate(captures, 1):
             assert capture["entry_id"] == f"entry-{i}"
-            assert payload["capture_id"] == capture["capture_id"]
-            assert payload["wav_path"] == capture["raw_wav_path"]
-            assert payload["transcript"] == f"192.0.2.{i}"
-        latest = ring_ai._ring_analysis_source(hass, capture_path=None, wav_path=None)
-        assert str(latest["capture_path"]) in {item["metadata_path"] for item in captures}
-        assert latest["capture_payload"]["raw_wav_path"] == str(latest["wav_path"])
-        assert (tmp_path / "c300x" / "analysis" / "result.json").resolve() in results
+            with wave.open(capture["raw_wav_path"], "rb") as wav:
+                assert wav.readframes(16).decode().strip() == f"192.0.2.{i}"
+            stored = json.loads(await asyncio.to_thread(Path(capture["metadata_path"]).read_text))
+            assert stored["raw_wav_path"] == capture["raw_wav_path"]
+        # The latest pointer the phrase decision reads by default is one whole recording.
+        latest = ring_decision._ring_capture_metadata_path(hass, None)
+        assert str(latest) in {item["metadata_path"] for item in captures}
 
     asyncio.run(run())
 
@@ -194,70 +183,7 @@ def test_guarded_unlock_rejects_another_devices_capture(monkeypatch, tmp_path):
     )
     with pytest.raises(ring_analysis.HomeAssistantError, match="another device"):
         asyncio.run(ring_analysis.RingAnalysisUseCase(_FakeHass(tmp_path)).evaluate(
-            unlock_on_match=True, unlock_entry=entry,
+            expected_phrase="open", unlock_on_match=True, unlock_entry=entry,
         ))
     reserve.assert_not_called()
     unlock.assert_not_called()
-
-
-def test_explicit_result_pointer_does_not_overwrite_previous_recording(tmp_path):
-    from custom_components.bticino_c300x.json_io import async_write_json_file
-
-    hass = _FakeHass(tmp_path)
-    old = tmp_path / "c300x" / "captures" / ("a" * 32) / "analysis" / "result.json"
-    old.parent.mkdir(parents=True)
-    old.write_text('{"capture_id":"old"}')
-    alias = tmp_path / "c300x" / "analysis" / "result.json"
-    artifacts.publish_alias(old, alias)
-    target = ring_ai._result_path(hass, str(alias))
-    asyncio.run(async_write_json_file(hass, target, {"capture_id": "new"}))
-    assert json.loads(old.read_text()) == {"capture_id": "old"}
-    assert json.loads(alias.read_text()) == {"capture_id": "new"}
-    assert not alias.is_symlink()
-
-
-@pytest.mark.parametrize("confirmed", [False, True])
-def test_a_ring_capture_records_the_call_and_the_unit_that_rang(monkeypatch, tmp_path, confirmed):
-    # An unlock after the analysis opens this unit, while the agent keeps
-    # this call: not the unit of a later ring.
-    from custom_components.bticino_c300x._api_calls import normalize_calls
-    from custom_components.bticino_c300x.call_registry import C300XCallRegistry
-
-    async def ffmpeg(url, target, *, work_dir, **kwargs):
-        target.write_bytes(b"mp4")
-        with wave.open(str(work_dir / "latest.raw.wav"), "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(16000)
-            wav.writeframes(b"\0" * 32)
-
-    monkeypatch.setattr(ring_capture, "_async_run_ffmpeg", ffmpeg)
-    monkeypatch.setattr(ring_capture, "_async_wait_rtsp_ready", AsyncMock())
-    monkeypatch.setattr(ring_capture, "_async_keep_talkback_alive_when_ready", AsyncMock())
-    runtime = _FakeRuntimeData(_FakeApi({"available": True}))
-    runtime.calls = C300XCallRegistry()
-    call = {"call_id": "0badc0de-7", "kind": "ring", "state": "ringing", "unit": "21"}
-    if confirmed:
-        call.update(attribution="caller_frame", press_seq=2)
-    runtime.calls.set_calls(normalize_calls({"current_call_id": "0badc0de-7", "calls": [call]}))
-    # Home Assistant saw the ring start; nothing switched the display since,
-    # as the agent confirms.
-    runtime.calls.open_evidence("0badc0de-7")
-    runtime.api.async_calls = AsyncMock(return_value=normalize_calls(
-        {"current_call_id": "0badc0de-7", "calls": [{**call, "display_other": False}]},
-    ))
-    entry = _FakeEntry(runtime, {"agent_host": "192.0.2.1"}, entry_id="entry-1")
-    capture = asyncio.run(ring_capture.async_capture_doorbell_ring_call(_FakeHass(tmp_path), entry))
-    stored = json.loads(Path(capture["metadata_path"]).read_text(encoding="utf-8"))
-    for payload in (capture, stored):
-        expected = ("0badc0de-7", "21", 2) if confirmed else (None, None, None)
-        assert (payload["call_id"], payload["unit_id"], payload["press_seq"]) == expected
-
-    # Without a live ring the current call is an on-demand view: it is no
-    # ring, so the capture names no call and an unlock opens no unit by it.
-    runtime.calls.set_calls(normalize_calls({"current_call_id": "0badc0de-8", "calls": [
-        {"call_id": "0badc0de-8", "kind": "view", "state": "viewing", "unit": "20"},
-        {"call_id": "0badc0de-7", "kind": "ring", "state": "ended", "unit": "21"},
-    ]}))
-    capture = asyncio.run(ring_capture.async_capture_doorbell_ring_call(_FakeHass(tmp_path), entry))
-    assert (capture["call_id"], capture["unit_id"]) == (None, None)

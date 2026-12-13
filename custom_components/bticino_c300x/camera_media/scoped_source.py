@@ -78,7 +78,7 @@ _OFFER_SOURCE: ContextVar[tuple[ScopedSourceCamera, Callable[[], str | None]] | 
 class ScopedSourceCamera(ManagedStreamCamera):
     """Each fixed camera is opened by WebRTC, never by an auto-retrying HLS worker."""
 
-    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at"})
+    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at", "snapshot_description"})
 
     def __init__(self, entry: BticinoC300XConfigEntry, scope: Scope) -> None:
         super().__init__()

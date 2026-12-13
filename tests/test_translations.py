@@ -567,7 +567,7 @@ def test_options_menu_names_and_explains_every_area() -> None:
 
     menus = {
         "init": {
-            "video_audio", "device_activations", "speech", "connection",
+            "video_audio", "device_activations", "speech", "ai", "connection",
             "display", "dashboard_alarm", "done",
         },
         "display": {
@@ -1034,13 +1034,13 @@ def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:
     ring = sorted(path.name for path in blueprints.glob("*.yaml")
                   if "\n    doorbell_event:\n      name: Doorbell\n" in path.read_text(encoding="utf-8"))
     assert ring == ["doorbell_call_android.yaml", "doorbell_call_ios.yaml", "doorbell_notification.yaml",
-                    "ring_capture.yaml", "ring_capture_wyoming.yaml"]
+                    "ring_capture.yaml"]
     for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
         steps = _load_json(path)["issues"]["outdoor_units_breaking_change"]["description"].split("\n\n", 1)[1]
         first = steps.split("\n2. ", 1)[0]
-        for name in ("Doorbell notification", "Ring Call Android", "iOS phone alert", "Ring capture,",
-                     "Ring capture and Wyoming transcription"):
+        for name in ("Doorbell notification", "Ring Call Android", "iOS phone alert", "Ring capture)"):
             assert name in first, (path.name, name)
+        assert "Wyoming" not in first, path.name
         # The input to select, by the name the blueprint gives it.
         assert re.search(r"\bDoorbell\b(?! notification)", first), path.name
 
@@ -1150,3 +1150,22 @@ def test_ssh_and_display_leftover_texts_name_no_root_tool_and_no_old_agent() -> 
         for text in texts:
             assert not forbidden.search(text), (path.name, text)
         assert "SSH" in texts[1] and "root" in texts[1].casefold(), path.name
+
+
+def test_every_reason_a_ring_capture_is_refused_with_has_its_own_words_in_every_language() -> None:
+    component = TRANSLATIONS.parent
+    used = set()
+    for source in ("ring_capture.py", "use_cases/ring_capture.py"):
+        used |= set(re.findall(r'"(ring_capture_[a-z_]+)"', (component / source).read_text(encoding="utf-8")))
+    assert used == {
+        "ring_capture_busy", "ring_capture_call_in_use", "ring_capture_no_place", "ring_capture_call_answered",
+        "ring_capture_announcement_watched",
+    }
+    for path in (component / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        exceptions = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        messages = [exceptions[key]["message"] for key in sorted(used)]
+        assert len(set(messages)) == len(used), path.name
+        for message in messages:
+            assert message.startswith("{model} "), (path.name, message)
+            # The old text blamed a video client for every refusal.
+            assert not re.search(r"video.client|client.*v[ií]deo|Video-Client", message), (path.name, message)

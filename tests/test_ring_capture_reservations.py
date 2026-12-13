@@ -15,8 +15,8 @@ from custom_components.bticino_c300x.use_cases.ring_analysis import RingAnalysis
 
 
 def analysis(root, capture_id):
-    base = root / "c300x"
-    base.mkdir(exist_ok=True)
+    base = root / "media" / "c300x"
+    base.mkdir(parents=True, exist_ok=True)
     wav = base / f"{capture_id}.wav"
     wav.write_bytes(b"synthetic")
     capture = base / f"{capture_id}.capture.json"
@@ -26,22 +26,12 @@ def analysis(root, capture_id):
                 "capture_id": capture_id,
                 "created_at": datetime.now(UTC).isoformat(),
                 "raw_wav_path": str(wav),
-            }
-        )
-    )
-    result = base / f"{capture_id}.json"
-    result.write_text(
-        json.dumps(
-            {
-                "capture_id": capture_id,
-                "capture_path": str(capture),
-                "wav_path": str(wav),
                 "transcript": "open",
             }
         )
     )
     return {
-        "result_path": str(result),
+        "capture_path": str(capture),
         "decision_path": str(base / f"{capture_id}.decision.json"),
         "expected_phrase": "open",
     }
@@ -169,7 +159,7 @@ def test_legacy_reservation_is_preserved_and_atomic_write_failure_denies(
 
 def _rang(root, capture_id, **call):
     params = analysis(root, capture_id)
-    capture = root / "c300x" / f"{capture_id}.capture.json"
+    capture = root / "media" / "c300x" / f"{capture_id}.capture.json"
     capture.write_text(json.dumps({**json.loads(capture.read_text()), "capture_mode": "ring", "press_seq": 1, **call}))
     return params
 

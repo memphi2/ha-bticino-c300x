@@ -37,6 +37,7 @@ Card options (in the card editor):
 | **Show Stair light button** | On |
 | **Browse saved images and videos** | On |
 | **Show picture controls for supported live video** | On |
+| **Quick replies** | None |
 | **Home Call ringback tone and volume** | On, 12 % |
 
 ### Pinned Entrances
@@ -94,10 +95,48 @@ answering, turn the extra option off; leave media access on for live video.
 A **Station ring** event by itself does not mean HA can answer. Check for
 **Answer** on a fresh ring. [What leaves the station](../../PRIVACY.md#smartphone-ring-forwarding).
 
+A call answered from Home Assistant lasts up to three minutes; then the
+station ends it. Press **Hang Up** when you are done.
+
 Several browsers can show a ring. After one answers, only that one keeps the
 call controls. Automations answer with `bticino_c300x.answer_call` and end
 the call with `bticino_c300x.hangup_call`
 ([Reference](../reference.md#actions)).
+
+### Quick Replies
+
+When you cannot talk, Home Assistant can say one sentence to the visitor,
+for example "Please leave the parcel at the door." It answers the ringing
+call, says the sentence at the outdoor unit with text-to-speech and hangs
+up. This takes about ten seconds and needs no microphone.
+
+- **Card:** enter your sentences under **Quick replies** in the card
+  editor of the station card. While a call rings, each sentence is a button
+  under the picture: up to five, each up to 200 characters.
+- **Phone:** enter up to three sentences in the
+  [Android or iOS phone alert](#blueprints). On an iPhone each sentence is
+  one more button of the alert. Android shows three buttons, so **Reply**
+  takes the place of **Open** and shows the sentences; a tap on the
+  notification itself still opens the dashboard. If the sentence could not
+  be said and the visitor still rings, the alert comes back with the
+  **Reply failed message**, so you can still answer.
+- **Automations:** `bticino_c300x.reply_to_call` with `message`
+  ([Reference](../reference.md#actions)).
+
+The voice and language are the ones under **Configure > Speech**, else
+Home Assistant's default text-to-speech engine. The sentence goes to that
+engine ([Privacy](../../PRIVACY.md)). A reply needs an answerable ring call,
+like **Answer**. If the visitor has left or someone answered at the
+station, nothing is said. A ring recording and a reply do not run at the
+same time: the second one is refused.
+
+Quick replies need the **PCMU** audio codec, because Home Assistant sends
+the sentence in the codec the station runs and cannot encode Speex.
+Firmware `3.0.6` always runs PCMU. On `1.7.x` and `2.0.2`, choose **PCMU**
+under **Configure > Video and audio > Audio codec**
+([Audio codec](#audio-codec)). While the station runs Speex, the card shows
+no reply buttons and `reply_to_call` is refused before the call is
+answered; the call keeps ringing.
 
 ### Talking to the Door
 
@@ -539,6 +578,56 @@ the incoming call, even in separate browsers. The entrance preview is
 video-only until you answer. It stops if the call ends or the station
 reports a different caller. Other entrance cards do not start playback.
 
+### Visitor Description
+
+Home Assistant can say in one sentence who or what the visitor image of a
+ring shows. Choose an **AI Task entity** that accepts images under
+**Configure > AI**. Without an entity nothing is described and no image is
+sent. With one, the saved image of each ring is sent to that entity once;
+depending on the entity this is a local model or a cloud service
+([Privacy](../../PRIVACY.md#visitor-image-description)). A ring without a saved image,
+for example with **Save images** off, is not described.
+
+| Where | What you get |
+| --- | --- |
+| **Visitor description** sensor on the indoor station | The sentence of the latest described ring; unknown until the first one. Attributes: `visit_id`, `call_id`, `unit` (the outdoor unit, when the station named it), `described_at` and `media_content_id` of the image, for notifications. The sensor exists while an entity is chosen. |
+| Card | The sentence is written on the visitor image: on the last image the card shows and on the image and recording of that ring in the history. |
+
+The built-in instructions ask for one short sentence in the language of
+Home Assistant that describes only what can be seen and names nobody.
+**Instructions** replaces them with your own text. The answer is cut to one
+line of 255 characters and kept with the ring for as long as its image
+(**Keep images (days)**). The entity has 30 seconds to answer; when it
+fails, nothing is stored and the Home Assistant log names the cause once.
+
+### Transcription
+
+Home Assistant can write down what a visitor said. Choose a
+**Speech-to-text entity** under **Configure > AI**, for example Whisper or
+Home Assistant Cloud. Without an entity nothing is transcribed and no sound
+is sent; with one, the sound goes to that entity, which is a local engine or
+a cloud service ([Privacy](../../PRIVACY.md#transcription)). The language is
+the one of Home Assistant, or the closest one the entity supports.
+
+| What is transcribed | Where you find the text |
+| --- | --- |
+| A [ring recording](#recording-a-ring) with sound | On the recording in the card's history, in quotation marks; in the response of `capture_doorbell_call` as `transcript` for your own notification. |
+| A new answering-machine video message | Attributes `latest_message_transcript` and `latest_message_transcribed_at` of the **Video messages** sensor. |
+
+Each recording and each message is transcribed once, also across restarts
+of Home Assistant; messages that were already on the station when you
+choose the entity are not transcribed, except the latest one. The text is
+cut to 500 characters and at most the first two minutes are used. The entity
+has 60 seconds. When nothing was said, no text is stored; when the entity
+fails, the Home Assistant log names the cause once.
+
+If the text of a ring recording stays empty although somebody spoke, the
+voice may be too quiet: raise the [Door level](#door-level-and-fine-adjustment).
+
+The **BTicino strict phrase decision** blueprint compares this text of the
+latest ring recording with a phrase you set. The whole text must be the
+phrase; upper and lower case, punctuation and extra blanks do not count.
+
 ## Recording a Ring
 
 The card does not record. Use the **BTicino Ring capture** blueprint:
@@ -550,9 +639,11 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
    station's **Station ring** event to record every ring at once, and the
    length (5 seconds by default, 1-15).
 4. **Include audio** is on by default and **answers the call** to record
-   sound. Turn it off for video only.
+   sound. Turn it off for video only. A card that shows the ring does not
+   prevent the recording.
 
-MP4 files go to `/media/c300x/` and show up in the card's history. For a
+MP4 files go to `/media/c300x/` and show up in the card's history, with
+what was said when a [speech-to-text entity](#transcription) is chosen. For a
 clip, the image retention setting does not delete the file; manage recordings
 in Home Assistant. For recording without a ring and all action fields, see
 [Recording](../reference.md#recording-clips).
@@ -656,12 +747,12 @@ Blueprints** at its start. If one is missing, restart Home Assistant once.
 | Blueprint | Does |
 | --- | --- |
 | **BTicino Doorbell notification** | Runs your own action on a ring. Does not answer. |
-| **BTicino Ring Call Android phone alert** | Rings an Android phone with **Answer**, **Hang Up** and **Open**. |
-| **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**. |
+| **BTicino Ring Call Android phone alert** | Rings an Android phone with **Answer**, **Hang Up** and **Open**; optional [quick replies](#quick-replies). |
+| **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**; optional [quick replies](#quick-replies). |
 | **BTicino Ring capture** | Records a clip on a ring. |
-| **BTicino Ring capture and Wyoming transcription** | Records and transcribes with a local Wyoming Whisper service. Always answers the call. |
-| **BTicino strict phrase decision** | Checks a transcription for an exact phrase; can open the door of the outdoor unit that rang (off by default). |
+| **BTicino strict phrase decision** | Checks what was said in the latest ring recording for an exact phrase (needs a speech-to-text entity in the **AI** settings); can open the door of the outdoor unit that rang (off by default). |
 | **BTicino Calendar display reminder** | Shows a notice on the station before a calendar event. |
+| **BTicino Visitor description announcement** | Says the [visitor description](#visitor-description) of a ring on speakers in the house, with a text-to-speech entity you choose; optionally only while your own conditions hold, for example someone is home. |
 
 The ring blueprints start from the **Doorbell ring event** of the outdoor
 unit you select and act on that unit's call. For the fastest reaction select

@@ -231,6 +231,33 @@ idle (1.5 s after `*#8**35*0`) or after 90 s without a change.
 The timer exists only while a call is live or ended less than 60 s ago; an
 idle agent has no extra wakeup.
 
+### Length of a conversation
+
+`bt_vct` ends a conversation when its timer TCONV (60 s) runs out, and arms
+it again with every answer frame of the outdoor unit (SCS `B4`, on the
+monitor channel `*8*100#…` for the first and `*8*40#…` for a later one). The
+frame `*8*67*<where>##` makes `bt_vct` ask the unit for one (SCS `9E`). The
+station's own `bt_answering_machine` sends it every 51 s for up to 300 s
+when its configuration has `LongSessionCall`, which no firmware sets: an
+answered call lasts 60 s (captures `c300x-ha-device-20260615-233423` and
+`c300x-ha-device-20260616-000849`: 60.1 s from Home Assistant's answer to
+the station's end frame). Timer, frame and the vendor's keep-alive are the
+same in 1.7.19, 2.0.2, 3.0.6 and C100X 1.5.8.
+
+The agent sends the frame for a ring call that Home Assistant answered, 51 s,
+102 s and 120 s after the answer; the station's timer then ends the call at
+180 s (`C300X_CALL_KEEP_MAX_MS` in `call_keepalive.h` is the one limit).
+
+| Call | Frame |
+| --- | --- |
+| Answered by Home Assistant on the agent's ring leg, station state `6`, unit named by a caller frame | `*8*67*<where of the caller frame>##` |
+| Ringing | None: `*8*67` is the frame with which the answering machine takes an unanswered call. |
+| Answered on the display, the app or by the answering machine | None: the station's own machinery holds it. |
+| Hang-up running, ring leg gone, station state other than `6` | None. |
+| Unit from the default (`default_fallback`) or not named | None: the call ends after 60 s. |
+| A later press of another entrance changed the caller's address | None from then on. |
+| Intercom call | None; `bt_vct` gives it 180 s itself. |
+
 ## Agent API
 
 Capabilities report `api_version: "2"` and `capabilities.outdoor_units: true`,
@@ -282,7 +309,8 @@ so it is unknown after a restart until the next frame. Same frame and sender
     {"call_id": "8f3a1c2e-7", "kind": "ring", "state": "ringing",
      "unit": "21", "attribution": "caller_frame", "answered_by": null,
      "end_reason": null, "age_ms": 1200, "can_hangup": true, "press_seq": 1,
-     "display_other": false}
+     "display_other": false, "media_unit_confirmed": true,
+     "keepalives": 0, "keepalive_errors": 0}
   ]
 }
 ```
@@ -293,7 +321,9 @@ answered one. `can_hangup`: a hang-up of the call would be taken now (see
 Current call); `false` for an ended call. `display_other`: a view frame
 since the call started showed something other than its unit, or it names no
 unit; Home Assistant keeps a ring recording's or a station image's unit only
-while it is `false` (see the agent's API).
+while it is `false` (see the agent's API). `keepalives`, `keepalive_errors`:
+the keep-alive frames of the call that the station took and that it refused
+or the agent could not send (see Length of a conversation).
 
 ### `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`
 

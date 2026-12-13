@@ -231,6 +231,8 @@ class C300XRuntimeResources:
     prepare_doorbell_video_stop: Callable[..., Awaitable[None]] | None = None
     prepare_home_call_stop: Callable[[], Awaitable[None]] | None = None
     media_session_count: Callable[[], int] | None = None
+    # The same without the ring previews that only watch: who is in a call or about to be.
+    media_talk_session_count: Callable[[], int] | None = None
     # Each open fixed camera's close, with the reason its viewers are told.
     fixed_view_closers: dict[object, Callable[[str], None]] = field(default_factory=dict)
     on_demand_capture_active: bool = False
@@ -274,6 +276,7 @@ class C300XRuntimeResources:
         self.prepare_doorbell_video_stop = None
         self.prepare_home_call_stop = None
         self.media_session_count = None
+        self.media_talk_session_count = None
         self.on_demand_capture_active = False
         self.on_demand_capture_task = None
         self.ring_capture_task = None

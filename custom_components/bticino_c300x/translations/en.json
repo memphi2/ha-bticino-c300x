@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Speech",
-        "description": "Spoken notifications (Notify action with tts: true, or the legacy mode speech or both) use this engine and language. With a local engine such as Piper, nothing leaves your network. Without a choice, Home Assistant uses its default engine, which is the cloud one where Home Assistant Cloud is set up. tts_engine and language in a notification come before these settings.",
+        "description": "Quick replies and spoken notifications (Notify action with tts: true, or the legacy mode speech or both) use this engine and language. With a local engine such as Piper, nothing leaves your network. Without a choice, Home Assistant uses its default engine, which is the cloud one where Home Assistant Cloud is set up. tts_engine and language in a notification come before these settings.",
         "data": {
           "tts_engine": "Text-to-speech engine",
           "tts_language": "Language"
@@ -1008,6 +1008,20 @@
         "data_description": {
           "tts_engine": "A text-to-speech entity of Home Assistant, for example tts.piper. Leave empty for the default engine.",
           "tts_language": "Leave empty for the language of the engine. A language the engine names differently, for example de for de_DE, is saved as the engine names it."
+        }
+      },
+      "ai": {
+        "title": "AI",
+        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and on the image in the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording or in a video message of the answering machine can be written down as well. For this, the sound of the recording or message is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
+        "data": {
+          "ai_task_entity": "AI Task entity",
+          "ai_instructions": "Instructions",
+          "stt_entity": "Speech-to-text entity"
+        },
+        "data_description": {
+          "ai_task_entity": "An AI Task entity of Home Assistant that accepts images. Leave empty to switch the description off.",
+          "ai_instructions": "What the entity is asked about the image. Leave empty for the built-in instructions: one short sentence in the language of Home Assistant, without guessing who a person is.",
+          "stt_entity": "A speech-to-text entity of Home Assistant. It writes down the sound of ring recordings and of each new video message of the answering machine in the language of Home Assistant. Leave empty to switch the transcription off."
         }
       },
       "device_activations": {
@@ -1066,6 +1080,7 @@
           "video_audio": "Video and audio",
           "device_activations": "Devices and functions",
           "speech": "Speech",
+          "ai": "AI",
           "display": "Display",
           "done": "Done",
           "dashboard_alarm": "Alarmo"
@@ -1075,6 +1090,7 @@
           "video_audio": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
           "display": "Display patch, pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
           "dashboard_alarm": "Alarmo integration, independent of device display support."
@@ -1088,6 +1104,7 @@
           "video_audio": "Video and audio",
           "device_activations": "Devices and functions",
           "speech": "Speech",
+          "ai": "AI",
           "display": "Display",
           "done": "Done",
           "dashboard_alarm": "Alarmo"
@@ -1097,6 +1114,7 @@
           "video_audio": "Live picture, talking, volumes and the video and audio access on the C100X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
           "display": "Pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
           "dashboard_alarm": "Alarmo integration, independent of device display support."
@@ -1524,7 +1542,10 @@
       "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
       "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",
-      "tts_language_unsupported": "The engine cannot speak this language."
+      "tts_language_unsupported": "The engine cannot speak this language.",
+      "ai_task_entity_missing": "This AI Task entity does not exist.",
+      "ai_instructions_too_long": "The instructions are too long (1000 characters at most).",
+      "stt_entity_missing": "This speech-to-text entity does not exist."
     }
   },
   "entity": {
@@ -1867,6 +1888,9 @@
           "recording": "Recording",
           "playback": "Playback"
         }
+      },
+      "visitor_description": {
+        "name": "Visitor description"
       }
     },
     "switch": {
@@ -2019,7 +2043,19 @@
       "message": "Home call is not enabled or is not supported by the installed {model} device agent."
     },
     "ring_capture_busy": {
-      "message": "{model} ring capture is busy because another video client is already connected."
+      "message": "{model} cannot record the ring right now: another recording or a reply is running, or the station is busy. Try again in a moment."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} did not record the ring: someone is in the call, or a card is just connecting to it. Try again in a moment."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} did not record the ring: all places for viewers of this call are taken. Close a view of the ring and try again."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} did not record the ring: the call is already answered and someone is in it."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} did not play the announcement: without recorded sound it cannot run while the ring is being watched. Turn on Include audio, or close the views of the ring."
     },
     "capture_announcement_requires_ring": {
       "message": "Announcements are only available in ring capture mode. Remove announcement_path for an on-demand recording."
@@ -2098,6 +2134,30 @@
     },
     "ring_call_not_active": {
       "message": "Home Assistant is not connected to this ringing call, so it cannot answer or hang it up; the station keeps ringing. Nothing was sent to the station."
+    },
+    "reply_call_not_ringing": {
+      "message": "No doorbell call is ringing, so there is nobody to reply to. Nothing was sent to the station."
+    },
+    "call_reply_busy": {
+      "message": "The call is in use: a reply or a ring recording is running, or someone is talking to the visitor. Nothing was sent to the station."
+    },
+    "reply_media_not_ready": {
+      "message": "The media setup of the station is not ready, so Home Assistant cannot speak at the outdoor unit. See the Media readiness sensor. Nothing was sent to the station."
+    },
+    "reply_speech_unavailable": {
+      "message": "Text-to-speech could not make the reply. Choose an engine and a language under Speech in the settings, or name them in tts_engine and language. The call was not answered."
+    },
+    "reply_language_unsupported": {
+      "message": "The text-to-speech engine cannot speak the language {language}. Choose another under Speech in the settings or name it in language. The call was not answered."
+    },
+    "reply_codec_unavailable": {
+      "message": "This Home Assistant cannot encode {codec}, the audio codec the station runs, so it cannot speak at the outdoor unit. The call was not answered."
+    },
+    "reply_talkback_not_ready": {
+      "message": "The call was answered, but the station did not open the sound path to the outdoor unit in time. Nothing was said and the call was ended."
+    },
+    "reply_not_played": {
+      "message": "The reply could not be played at the outdoor unit. The call was ended."
     },
     "unknown_unit": {
       "message": "The station has no such outdoor unit."
@@ -2447,7 +2507,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Ring event and door button on the default outdoor unit",
-      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture, Ring capture and Wyoming transcription) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {
@@ -2784,9 +2844,31 @@
         }
       }
     },
+    "reply_to_call": {
+      "name": "Reply to call",
+      "description": "Answer a ringing call, say one sentence at the outdoor unit with text-to-speech and hang up. The sentence is made before the call is answered: when it cannot be made, the call keeps ringing. An answered call is always ended, also when the sentence could not be played. Returns whether the sentence was played and how many seconds it took.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to reply to, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current. Without it the current call is taken."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The sentence to say to the visitor, at most 200 characters."
+        },
+        "tts_engine": {
+          "name": "Text-to-speech engine",
+          "description": "The engine that speaks the sentence. Without it: the engine chosen under Speech in the settings, else Home Assistant's default engine."
+        },
+        "language": {
+          "name": "Language",
+          "description": "The language of the sentence. Without it: the language chosen under Speech in the settings, else the engine's own."
+        }
+      }
+    },
     "capture_doorbell_call": {
       "name": "Capture doorbell video",
-      "description": "Record a short video on Home Assistant from an incoming ring call or an idle on-demand stream.",
+      "description": "Record a short video on Home Assistant from an incoming ring call or an idle on-demand stream. With a speech-to-text entity chosen in the AI settings, the response of a ring recording with sound also holds what was said (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Capture mode",
@@ -2802,7 +2884,7 @@
         },
         "output_path": {
           "name": "Output path",
-          "description": "Absolute MP4 path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
+          "description": "Absolute MP4 path below /media/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
         },
         "duration_seconds": {
           "name": "Duration",
@@ -2814,67 +2896,29 @@
         },
         "wav_output_dir": {
           "name": "Capture file directory",
-          "description": "Base directory below /media/c300x/, /config/c300x/, or /config/www/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /config/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
+          "description": "Base directory below /media/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /media/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
         },
         "announcement_path": {
           "name": "Announcement path",
-          "description": "Optional HA-local audio file below /media/c300x/, /config/c300x/, or /config/www/c300x/ to play through the station talkback while capturing. Available only in ring mode."
-        }
-      }
-    },
-    "run_ring_wyoming_analysis": {
-      "name": "Transcribe ring audio with Wyoming Whisper",
-      "description": "Transcribe an existing ring raw WAV file with a local Wyoming Whisper service and write a JSON result. Defaults to /config/c300x/latest.capture.json and its latest.raw.wav; without capture metadata it falls back to the newest *.raw.wav directly below /config/c300x/.",
-      "fields": {
-        "wyoming_host": {
-          "name": "Wyoming host",
-          "description": "Hostname or IP address of the Wyoming Whisper service, for example core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Wyoming port",
-          "description": "Wyoming Whisper TCP port."
-        },
-        "capture_path": {
-          "name": "Capture metadata path",
-          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/latest.capture.json when present."
-        },
-        "wav_path": {
-          "name": "WAV path",
-          "description": "Optional mono WAV path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture metadata raw WAV, normally /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Result path",
-          "description": "Optional JSON path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Empty selects analysis/result.json beside the capture metadata, or /config/c300x/analysis/result.json for standalone WAV input. Do not share custom paths between devices."
-        },
-        "language": {
-          "name": "Language",
-          "description": "Optional language hint for Whisper, for example de or en."
-        },
-        "expected_phrase": {
-          "name": "Expected phrase",
-          "description": "Optional phrase to compare exactly against the transcript."
+          "description": "Optional HA-local audio file below /media/c300x/ to play through the station talkback while capturing. Available only in ring mode."
         }
       }
     },
     "evaluate_ring_analysis": {
       "name": "Evaluate ring analysis",
-      "description": "Evaluate a local ring transcription JSON result and optionally open the door only on a strict phrase match. This service does not run AI itself.",
+      "description": "Compare what a visitor said in a ring recording with an exact phrase and, if asked to, open the door only on a match. The words come from the built-in transcription of the recording (speech-to-text entity in the AI settings); this action sends no sound anywhere.",
       "fields": {
-        "result_path": {
-          "name": "Result path",
-          "description": "JSON result path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/result.json."
-        },
-        "decision_path": {
-          "name": "Decision path",
-          "description": "JSON decision path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/decision.json."
+        "expected_phrase": {
+          "name": "Expected phrase",
+          "description": "Exact phrase the transcript of the recording must be. Upper and lower case, punctuation and extra blanks are ignored; more or fewer words never match."
         },
         "capture_path": {
           "name": "Capture metadata path",
-          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture_path recorded in the result JSON."
+          "description": "Optional capture metadata JSON below /media/c300x/, as capture_doorbell_call returns it in metadata_path. Defaults to /media/c300x/latest.capture.json, the latest recording."
         },
-        "expected_phrase": {
-          "name": "Expected phrase",
-          "description": "Exact spoken phrase to match when the result JSON does not provide phrase_match."
+        "decision_path": {
+          "name": "Decision path",
+          "description": "JSON decision path below /media/c300x/. Defaults to /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Unlock on match",

@@ -7,8 +7,8 @@ device events from the native C300X agent to Home Assistant webhooks and sends
 Home Assistant service requests back to the local agent.
 
 The project maintainers do not operate a service that collects or receives
-device data. Optional speech features can send data to a service you select:
-see [Video and Audio](#video-and-audio).
+device data. Optional speech and image description features can send data to
+a service you select: see [Video and Audio](#video-and-audio).
 
 Opening or refreshing **Devices and functions** requests inventory from the
 local station. The agent returns function types, display names and addresses,
@@ -112,19 +112,17 @@ camera snapshots as sensitive local data.
 Stored video and voice-message playback uses a RAM-only cache in Home Assistant
 for up to 30 seconds. It is not written to the device or disk.
 
-If you enable Ring Capture and run Wyoming speech analysis, Home Assistant
-sends the recorded audio to the configured Wyoming host over unencrypted TCP.
-Use a host and network you trust. The recording stays on disk; Home Assistant
-also writes the transcript, the expected phrase (if supplied) and capture
-paths to an analysis JSON file (normally `analysis/result.json`). These files
-and any backups can reveal what was said at the door.
-
 Speech and other sounds for the device's speaker are made in Home Assistant.
 The text of a spoken notification goes to the text-to-speech engine selected
 in Home Assistant: a cloud engine sends it to its provider, a local engine
 keeps it in your network. The converted sound is sent to the device as a
 temporary file that is removed when the sound has ended. See
 [Speaker Announcements and TTS](docs/classe-300x/2-use.md#speaker-and-announcements).
+
+A [quick reply](docs/classe-300x/2-use.md#quick-replies) to a visitor is made
+the same way: its sentence goes to the text-to-speech engine, and the sound
+goes from Home Assistant to the station during the call. Nothing of it is
+stored.
 
 Where the station is an Assist satellite, its microphone is open only after
 a press of **Talk to Assist** or a tap on the talk key of its display (the
@@ -140,6 +138,38 @@ not store the sound or the text; **Download diagnostics** contains only the
 microphone's state and how the last capture ended. Home Assistant's own
 Assist debug view keeps its recent runs with their text. See
 [Assist Satellite](docs/reference.md#assist-satellite).
+
+### Visitor Image Description
+
+If you choose an AI Task entity under **Configure > AI**, Home Assistant
+sends the saved visitor image of each ring, with the instructions, to that
+entity: a cloud entity sends them to its provider, a local one keeps them in
+your network. Nothing is sent while no entity is chosen, and nothing but the
+image of a ring. The answer, one sentence, is kept with the ring in the
+media-history metadata until the image expires, and shown by the **Visitor
+description** sensor and the card; with the recorder enabled, the sensor's
+history keeps it as long as your Recorder retention.
+**Download diagnostics** says only whether an entity is chosen. See
+[Visitor Description](docs/classe-300x/2-use.md#visitor-description).
+
+### Transcription
+
+If you choose a speech-to-text entity under **Configure > AI**, Home
+Assistant hands the recorded audio of each ring recording with sound, and
+the sound of a new answering-machine video message, to that entity: a cloud
+service receives the audio at its provider, a local engine keeps it in your
+network. Nothing is sent without a chosen entity, and at most the first two
+minutes of a recording or message. The recording stays on disk. The
+transcript, at most 500 characters, is kept in the recording's metadata
+file, with the ring in the visitor history until its image expires, and for
+video messages in Home Assistant's storage until the message is deleted on
+the station; the voicemail sensor (**Video messages**) shows the one of the
+latest message as an attribute that the Recorder does not keep. A strict
+phrase decision also writes the transcript and the expected phrase to a
+decision JSON file (normally `analysis/decision.json`). These files and any
+backups can reveal what was said at the door. **Download diagnostics** says
+only whether an entity is chosen. See
+[Transcription](docs/classe-300x/2-use.md#transcription).
 
 ## What Is Not Included
 

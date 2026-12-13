@@ -49,6 +49,7 @@ from custom_components.bticino_c300x.ring_capture import (
     _safe_c300x_path,
     _validate_duration,
     async_capture_doorbell_ring_call,
+    raise_if_ring_answer_blocked,
     raise_if_ring_capture_blocked,
     ring_capture_media_items,
     ring_capture_media_path,
@@ -268,10 +269,15 @@ def test_capture_output_path_rejects_paths_outside_allowed_roots(tmp_path: Path)
 
     assert _capture_output_path(
         hass,
-        str(tmp_path / "config" / "www" / "c300x" / "clip.mp4"),
+        str(tmp_path / "config" / "media" / "c300x" / "clip.mp4"),
     ).name == "clip.mp4"
-    with pytest.raises(HomeAssistantError):
-        _capture_output_path(hass, str(tmp_path / "config" / "www" / "bad.mp4"))
+    for refused in (
+        tmp_path / "config" / "www" / "bad.mp4",
+        tmp_path / "config" / "www" / "c300x" / "clip.mp4",
+        tmp_path / "config" / "c300x" / "clip.mp4",
+    ):
+        with pytest.raises(HomeAssistantError):
+            _capture_output_path(hass, str(refused))
     with pytest.raises(HomeAssistantError):
         _capture_output_path(hass, "/media/c300x/clip.mkv")
 
@@ -323,15 +329,15 @@ def test_capture_media_dirs_include_configured_media_roots(tmp_path: Path) -> No
     )
 
 
-def test_capture_work_dir_defaults_below_config_c300x(tmp_path: Path) -> None:
+def test_capture_work_dir_defaults_below_the_media_root(tmp_path: Path) -> None:
     hass = _FakeHass(tmp_path / "config")
 
-    assert _capture_work_dir(hass) == tmp_path / "config" / "c300x"
+    assert _capture_work_dir(hass) == tmp_path / "config" / "media" / "c300x"
 
 
 def test_capture_work_dir_accepts_directory_not_wav_file(tmp_path: Path) -> None:
     hass = _FakeHass(tmp_path / "config")
-    wav_dir = tmp_path / "config" / "c300x" / "analysis"
+    wav_dir = tmp_path / "config" / "media" / "c300x" / "analysis"
 
     assert _capture_work_dir(hass, str(wav_dir)) == wav_dir
     with pytest.raises(HomeAssistantError):
@@ -345,9 +351,9 @@ def test_capture_duration_validation_rejects_invalid_values() -> None:
             _validate_duration(value)
 
 
-def test_announcement_path_allows_only_c300x_media_roots(tmp_path: Path) -> None:
+def test_announcement_path_allows_only_the_media_root(tmp_path: Path) -> None:
     hass = _FakeHass(tmp_path / "config")
-    announcement = tmp_path / "config" / "www" / "c300x" / "announce.wav"
+    announcement = tmp_path / "config" / "media" / "c300x" / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
 
@@ -357,17 +363,25 @@ def test_announcement_path_allows_only_c300x_media_roots(tmp_path: Path) -> None
     with pytest.raises(HomeAssistantError):
         _announcement_input_path(
             hass,
-            str(tmp_path / "config" / "www" / "c300x" / "missing.wav"),
+            str(tmp_path / "config" / "media" / "c300x" / "missing.wav"),
         )
 
 
-def test_announcement_path_accepts_ha_www_alias(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "folder", [("www", "c300x"), ("c300x",)], ids=["www", "config"]
+)
+def test_announcement_path_refuses_the_config_folders(
+    tmp_path: Path, folder: tuple[str, ...]
+) -> None:
     hass = _FakeHass(tmp_path / "config")
-    announcement = tmp_path / "config" / "www" / "c300x" / "announce.wav"
+    announcement = tmp_path / "config" / Path(*folder) / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
 
-    assert _announcement_input_path(hass, "/www/c300x/announce.wav") == announcement
+    with pytest.raises(HomeAssistantError, match="below /media/c300x"):
+        _announcement_input_path(hass, str(announcement))
+    with pytest.raises(HomeAssistantError, match="below /media/c300x"):
+        _announcement_input_path(hass, "/www/c300x/announce.wav")
 
 
 def test_announcement_path_async_fallback_without_executor(
@@ -375,7 +389,7 @@ def test_announcement_path_async_fallback_without_executor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_root = tmp_path / "config"
-    announcement = config_root / "www" / "c300x" / "announce.wav"
+    announcement = config_root / "media" / "c300x" / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
     hass = types.SimpleNamespace(config=_FakeConfig(config_root))
@@ -387,25 +401,29 @@ def test_announcement_path_async_fallback_without_executor(
     )
 
 
-def test_safe_c300x_path_accepts_static_config_www_root_without_config() -> None:
+def test_safe_c300x_path_accepts_the_static_media_root_without_config() -> None:
     assert _safe_c300x_path(
         types.SimpleNamespace(),
-        Path("/config/www/c300x/clip.mp4"),
+        Path("/media/c300x/clip.mp4"),
         "output",
-    ) == Path("/config/www/c300x/clip.mp4")
+    ) == Path("/media/c300x/clip.mp4")
+    with pytest.raises(HomeAssistantError):
+        _safe_c300x_path(
+            types.SimpleNamespace(), Path("/config/www/c300x/clip.mp4"), "output"
+        )
 
 
 def test_safe_c300x_path_reports_a_nul_byte_as_an_invalid_path() -> None:
     from homeassistant.exceptions import HomeAssistantError
 
     with pytest.raises(HomeAssistantError, match="Invalid C300X output path"):
-        _safe_c300x_path(types.SimpleNamespace(), Path("/config/c300x/a\x00.mp4"), "output")
+        _safe_c300x_path(types.SimpleNamespace(), Path("/media/c300x/a\x00.mp4"), "output")
 
 
 def test_resolve_root_returns_original_path_on_os_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    target = Path("/config/c300x")
+    target = Path("/media/c300x")
 
     def _raise_os_error(self: Path, *, strict: bool = False) -> Path:
         raise OSError
@@ -419,7 +437,7 @@ def test_async_mkdir_uses_thread_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    target = tmp_path / "config" / "c300x" / "analysis"
+    target = tmp_path / "config" / "media" / "c300x" / "analysis"
     monkeypatch.setattr(asyncio, "to_thread", _to_thread_inline)
 
     asyncio.run(_async_mkdir(types.SimpleNamespace(), target))
@@ -431,8 +449,8 @@ def test_capture_resolves_announcement_path_in_executor(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
-    announcement = tmp_path / "config" / "www" / "c300x" / "announce.wav"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
+    announcement = tmp_path / "config" / "media" / "c300x" / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
     hass = _FakeHass(tmp_path / "config")
@@ -602,7 +620,7 @@ def test_wait_rtsp_ready_raises_after_probe_failures(
 
 def test_capture_runs_ffmpeg_after_rtsp_ready(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[tuple[str, Any]] = []
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
@@ -681,8 +699,9 @@ def test_capture_runs_ffmpeg_after_rtsp_ready(monkeypatch: pytest.MonkeyPatch, t
                 True,
         ),
     ) in calls
-    assert ("talkback", ("192.0.2.10", None, False)) in calls
-    metadata_path = _capture_metadata_path(tmp_path / "config" / "c300x")
+    # Without an announcement Home Assistant sends no sound of its own.
+    assert not [call for call in calls if call[0] == "talkback"]
+    metadata_path = _capture_metadata_path(tmp_path / "config" / "media" / "c300x")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     assert metadata["capture_id"]
     assert metadata["output_path"] == str(target)
@@ -703,7 +722,7 @@ def test_capture_blocks_when_rtsp_client_is_active(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
@@ -755,7 +774,7 @@ def test_capture_allows_shared_ring_preview_when_agent_reports_capacity(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
@@ -807,11 +826,91 @@ def test_capture_allows_shared_ring_preview_when_agent_reports_capacity(
     assert ("ready", "rtsp://192.0.2.10:6554/doorbell-recorder") in calls
 
 
+def _answered_ring(clients: int) -> dict[str, Any]:
+    """An answered ring as the agent reports it: the previews stay, its preview flag is off."""
+    return {
+        "stream_path": "/doorbell-video",
+        "audio_stream_path": "/doorbell",
+        "recorder_stream_path": "/doorbell-recorder",
+        "bridge": {
+            "media_owner": "ring", "ring_call_active": True, "ring_media_active": True,
+            "ring_answered": True, "ring_audio_active": True,
+            "clients": clients, "max_clients": 3, "ring_preview_sharing": False,
+        },
+    }
+
+
+@pytest.mark.parametrize(("clients", "own_answer", "include_audio", "recorded"), [
+    (1, True, True, True),
+    (2, True, True, True),
+    (3, True, True, False),  # no client left
+    (1, False, True, False),  # someone else's answered call
+    (1, True, False, False),  # the picture path is not shared on an answered call
+])
+def test_capture_records_its_answered_call_beside_the_previews(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    clients: int, own_answer: bool, include_audio: bool, recorded: bool,
+) -> None:
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
+    entry = _FakeEntry(
+        runtime_data=_FakeRuntimeData(_FakeApi(_answered_ring(clients))),
+        data={CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554},
+    )
+    urls: list[str] = []
+
+    async def _ready(rtsp_url: str) -> None:
+        urls.append(rtsp_url)
+
+    async def _capture(rtsp_url: str, output: Path, **kwargs: Any) -> None:
+        urls.append(rtsp_url)
+
+    module = "custom_components.bticino_c300x.ring_capture."
+    monkeypatch.setattr(module + "_async_wait_rtsp_ready", _ready)
+    monkeypatch.setattr(module + "_async_run_ffmpeg", _capture)
+    monkeypatch.setattr(module + "_async_keep_talkback_alive_when_ready", _noop_talkback)
+    run = async_capture_doorbell_ring_call(
+        _FakeHass(tmp_path / "config"), entry, output_path=str(target),
+        include_audio=include_audio, own_answer=own_answer,
+    )
+    if recorded:
+        asyncio.run(run)
+        # The sound path: the only one an answered call gives a further client.
+        assert urls == ["rtsp://192.0.2.10:6554/doorbell"] * 2
+    else:
+        with pytest.raises(HomeAssistantError, match="ring capture busy"):
+            asyncio.run(run)
+        assert urls == []
+
+
+@pytest.mark.parametrize(("clients", "sound", "talk_sessions", "refused"), [
+    (0, True, 0, None), (1, True, 0, None), (2, True, 0, None),
+    (3, True, 0, "rtsp_consumer_active"),
+    (0, True, 1, "camera_session_active"), (1, True, 2, "camera_session_active"),
+    (0, False, 0, None), (1, False, 0, "preview_client_blocks_answer"),
+])
+@pytest.mark.parametrize("entrance", [0, 1])
+def test_answer_is_refused_before_the_call_is_touched(
+    clients: int, sound: bool, talk_sessions: int, refused: str | None, entrance: int,
+) -> None:
+    """entrance: a preview of the ring's entrance, which the answer retires, takes no place of the call."""
+    status = _answered_ring(clients + entrance)
+    status["bridge"].update(
+        ring_answered=False, ring_audio_active=False, ring_preview_sharing=True, ring_preview_clients=entrance,
+    )
+    if entrance and not sound and not talk_sessions:
+        refused = "preview_client_blocks_answer"
+    if refused is None:
+        raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=talk_sessions)
+    else:
+        with pytest.raises(HomeAssistantError, match=f"ring capture busy: {refused}$"):
+            raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=talk_sessions)
+
+
 def test_video_only_capture_shares_ring_preview_without_talkback(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
@@ -868,7 +967,7 @@ def test_video_only_capture_shares_ring_preview_without_talkback(
             "rtsp://192.0.2.10:6554/doorbell-recorder",
             target,
             {
-                "work_dir": _capture_metadata_path(tmp_path / "config" / "c300x").resolve().parent,
+                "work_dir": _capture_metadata_path(tmp_path / "config" / "media" / "c300x").resolve().parent,
                 "duration_seconds": 5,
                 "include_audio": False,
             },
@@ -1185,8 +1284,8 @@ def test_announcement_speex_encoder_accepts_runtime_codec_alias() -> None:
 
 def test_capture_plays_announcement_in_parallel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[tuple[str, Any]] = []
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
-    announcement = tmp_path / "config" / "www" / "c300x" / "announce.wav"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
+    announcement = tmp_path / "config" / "media" / "c300x" / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
     hass = _FakeHass(tmp_path / "config")
@@ -1261,8 +1360,8 @@ def test_capture_reports_announcement_that_ignores_stop_signal(
     tmp_path: Path,
 ) -> None:
     events: list[str] = []
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
-    announcement = tmp_path / "config" / "www" / "c300x" / "announce.wav"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
+    announcement = tmp_path / "config" / "media" / "c300x" / "announce.wav"
     announcement.parent.mkdir(parents=True)
     announcement.write_bytes(b"fake")
     hass = _FakeHass(tmp_path / "config")
@@ -1463,7 +1562,7 @@ def test_a_failed_capture_removes_its_workspace(
     capture is then refused until the oldest expires.
     """
 
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(_FakeApi({"audio_stream_path": "/doorbell"})),
@@ -1485,7 +1584,7 @@ def test_a_failed_capture_removes_its_workspace(
 def test_a_failed_capture_leaves_no_partial_clip(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(_FakeApi({"audio_stream_path": "/doorbell"})),
@@ -1514,7 +1613,7 @@ def test_a_failed_capture_keeps_the_previous_clip_it_never_touched(
     """A fixed output path serves the latest clip: a run that fails before
     FFmpeg opens it must not take the earlier recording with it."""
 
-    target = tmp_path / "config" / "www" / "c300x" / "latest.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "latest.mp4"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"previous clip")
     hass = _FakeHass(tmp_path / "config")
@@ -1541,7 +1640,7 @@ def test_a_capture_cancelled_before_it_starts_leaves_no_workspace(
     """The signature of the output is read in a thread; a cancellation (the
     ring guard, an unload) during that hop must not orphan the workspace."""
 
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(_FakeApi({"audio_stream_path": "/doorbell"})),
@@ -1579,7 +1678,7 @@ def test_a_capture_cancelled_before_it_starts_leaves_no_workspace(
 
 
 def _talkback_failure_entry(tmp_path: Path) -> tuple[Any, Any, Path]:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     return (
         _FakeHass(tmp_path / "config"),
         _FakeEntry(
@@ -1588,33 +1687,6 @@ def _talkback_failure_entry(tmp_path: Path) -> tuple[Any, Any, Path]:
         ),
         target,
     )
-
-
-def test_a_talkback_failure_does_not_fail_a_finished_recording(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    hass, entry, target = _talkback_failure_entry(tmp_path)
-
-    async def _ffmpeg(_url: Any, path: Path, **_kwargs: Any) -> None:
-        await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-        await asyncio.to_thread(path.write_bytes, b"clip")
-
-    async def _failing_talkback(*_args: Any, **_kwargs: Any) -> None:
-        raise HomeAssistantError("C300X talkback was not ready for announcement playback")
-
-    _capture_fakes(monkeypatch, _ffmpeg)
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.ring_capture._async_keep_talkback_alive_when_ready",
-        _failing_talkback,
-    )
-
-    metadata = asyncio.run(
-        async_capture_doorbell_ring_call(hass, entry, output_path=str(target), include_audio=True)
-    )
-
-    assert metadata["output_path"] == str(target)
-    assert target.read_bytes() == b"clip"
-    assert "talkback keepalive ended with an error" in caplog.text
 
 
 def test_an_announcement_failure_still_fails_the_capture(
@@ -1648,7 +1720,7 @@ def test_an_announcement_failure_still_fails_the_capture(
 
 @pytest.mark.parametrize("replaced", [False, True])
 def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_path, replaced):
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     api = _FakeApi({"audio_stream_path": "/doorbell"})
     runtime = _FakeRuntimeData(api)
@@ -1690,7 +1762,7 @@ def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_
 def test_a_finished_capture_keeps_its_workspace(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    target = tmp_path / "config" / "media" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(_FakeApi({"audio_stream_path": "/doorbell"})),
@@ -1736,3 +1808,15 @@ def test_capture_resolves_its_paths_off_the_event_loop(
     with pytest.raises(RuntimeError, match="stop after the path checks"):
         asyncio.run(async_capture_doorbell_ring_call(types.SimpleNamespace(), entry))
     assert seen == {"output": False, "work_dir": False}
+
+
+@pytest.mark.parametrize(("clients", "sound", "refused"), [
+    (0, True, None), (0, False, None), (1, True, "call_answered"), (1, False, "call_answered"),
+])
+def test_call_answered_by_someone_else_is_not_the_captures(clients: int, sound: bool, refused: str | None) -> None:
+    status = _answered_ring(clients)
+    if refused is None:
+        raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=0)
+    else:
+        with pytest.raises(HomeAssistantError, match=f"ring capture busy: {refused}$"):
+            raise_if_ring_answer_blocked(status, sound=sound, talk_sessions=0)

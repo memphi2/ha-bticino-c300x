@@ -23,6 +23,8 @@ _OBSOLETE_BLUEPRINT_FILES = frozenset(
     {
         "doorbell_call_mobile_dashboard.yaml",
         "doorbell_call_notification.yaml",
+        # Replaced by the built-in transcription with a speech-to-text entity.
+        "ring_capture_wyoming.yaml",
     }
 )
 # Content this integration shipped before the managed-blueprint manifest existed
@@ -56,12 +58,6 @@ _LEGACY_SHIPPED_DIGESTS: dict[str, frozenset[str]] = {
         {
             "8499064c5f83514056c6d7f2bb14199c19f93a8d7cb3742c4798561158c1baed",
             "e4d2ed865bea20d71d23c8041aa90b15206aaceed30c5abb26323f5f49e33db8",
-        }
-    ),
-    "ring_capture_wyoming.yaml": frozenset(
-        {
-            "2301bb63c7f29bb21ee1626de14ccaff7c4d697700a9e431429f50c32fd39563",
-            "332241bf093f0ead1ca4b4e83c51f873bc9e21e92e87168dbc3ae787e3a2d8d4",
         }
     ),
     "strict_phrase_decision.yaml": frozenset(

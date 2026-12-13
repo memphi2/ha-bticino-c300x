@@ -24,7 +24,7 @@ WRAPPED = (
     "dlopen", "dlsym", "dlclose", "bind", "c300x_mqtt_publish_event",
     "c300x_video_bridge_station_busy", "c300x_media_gop_reset", "c300x_media_sip_send_bye",
     "send_rtsp_response", "c300x_video_bridge_client_disconnected", "c300x_video_bridge_media_starting",
-    "c300x_media_sip_poll_message", "c300x_media_sip_send_all",
+    "c300x_media_sip_poll_message", "c300x_media_sip_send_all", "c300x_openwebnet_send",
 )
 CASES = {
     "smartphone_ring_route": 0, "ring_receiver_unregister": 0,
@@ -58,10 +58,11 @@ CASES = {
     "named_camera": 1,
     "camera_archive_reappears": 0,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "display_other_mid_ring": 0, "caller_changes_mid_press": 0, "ha_answer": 0, "two_units": 0,
-    "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
+    "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0, "ha_answered_call_kept": 0,
     "ring_preview_exact": 0,
     "sip_high_ring": 0, "ring_low_flip_on": 0, "unit_view_low": 1, "unit_view_high": 1,
     "ring_answer_three_rtsp_clients": 0,
+    "ring_answer_takes_the_entrance_preview_place": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
     "lifecycle_ondemand_view": 1, "live_quality_kept": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
     "call_id_lengths": 0, "pending_unit_video": 1, "boot_id_at_start": 0,
@@ -263,11 +264,12 @@ def test_the_idle_ring_leg_sleeps_until_its_next_keepalive(replay_binary):
     assert result.returncode == 0, result.stdout + result.stderr
     seen = {key: int(value) for key, value in re.findall(r"(\w+)=(-?\d+)", result.stdout)}
     assert seen["idle_seconds"] == 250
-    assert 24 <= seen["keepalives"] <= 25
-    assert seen["wakeups"] <= 27, seen
-    assert 9000 < seen["longest_wait_ms"] <= 10000
-    assert 240_000 <= seen["register_after_ms"] < 242_000
-    assert seen["ring_progress_ms"] < 1000 and seen["stop_ms"] < 1000, seen
+    # Simulated time, exact on any host: a wake-up per keepalive, both intervals kept.
+    assert seen["keepalives"] == 24 and seen["wakeups"] == 25, seen
+    assert seen["longest_wait_ms"] == 10_000 and seen["register_after_ms"] == 240_000, seen
+    # Real time: what ended the leg's long wait, not how fast the host was.
+    assert seen["ring_wait_ms"] > 1000 and seen["stop_wait_result"] < 0, seen
+    assert seen["stop_ms"] < ring_register_timing()[0] * 1000, seen
     assert seen["ondemand_invites"] == 0
 
 

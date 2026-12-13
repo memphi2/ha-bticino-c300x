@@ -2586,7 +2586,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     )
     # Without the Display patch there are no pages or tiles to set up.
     assert _options_menu_of(entry) == [
-        "connection", "video_audio", "device_activations", "dashboard", "dashboard_alarm",
+        "connection", "video_audio", "device_activations", "ai", "dashboard", "dashboard_alarm",
     ]
 
     _flow, result = _options_area(entry, "connection", {
@@ -2639,7 +2639,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     _save_options_area(entry, result)
     # The patch is on: pages can be set up, and there are no tiles yet.
     assert _options_menu_of(entry) == [
-        "connection", "video_audio", "device_activations",
+        "connection", "video_audio", "device_activations", "ai",
         "dashboard", "dashboard_page_list", "dashboard_alarm",
     ]
 
@@ -2688,7 +2688,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     })
     _save_options_area(entry, result)
     assert _options_menu_of(entry) == [
-        "connection", "video_audio", "device_activations",
+        "connection", "video_audio", "device_activations", "ai",
         "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm",
     ]
     # The areas saved since then left the visitor image settings alone.
@@ -3092,7 +3092,7 @@ def test_options_flow_opens_every_area_from_the_saved_settings() -> None:
 
     menu = _options_menu_of(entry)
     assert menu == [
-        "connection", "video_audio", "device_activations",
+        "connection", "video_audio", "device_activations", "ai",
         "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm",
     ]
     for step_id in menu:
@@ -3110,7 +3110,7 @@ def test_options_flow_opens_every_area_from_the_saved_settings() -> None:
     # Tiles need something to show: without an entity the menu leaves them out.
     entry.data[CONF_DASHBOARD_ENTITIES] = []
     assert _options_menu_of(entry) == [
-        "connection", "video_audio", "device_activations",
+        "connection", "video_audio", "device_activations", "ai",
         "dashboard", "dashboard_page_list", "dashboard_alarm",
     ]
 

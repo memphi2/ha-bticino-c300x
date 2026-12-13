@@ -54,6 +54,18 @@ static inline void c300x_ring_preview_publish(media_bridge_t *b, const char *id,
     }
 }
 
+/* The entrance preview's clients that still play: the answer retires them,
+ * and a client of the answered call takes a retired one's place. */
+static inline int c300x_ring_preview_clients(const media_bridge_t *b)
+{
+    int count = 0;
+    for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+        const rtsp_client_slot_t *slot = &b->rtsp_clients[i];
+        count += slot->active && slot->fd >= 0 && !slot->parked && slot->ring_preview;
+    }
+    return count;
+}
+
 static inline const char *c300x_ring_preview_path(const char *uri)
 {
     const char *path = !strncmp(uri, "rtsp://", 7) ? strchr(uri + 7, '/') : uri;

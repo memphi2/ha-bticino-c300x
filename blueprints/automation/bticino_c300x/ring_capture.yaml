@@ -1,6 +1,6 @@
 blueprint:
   name: BTicino Ring capture
-  description: Capture a short MP4/WAV/JPEG set when the doorbell of the door station rings. No transcription or decision is run.
+  description: Capture a short MP4/WAV/JPEG set when the doorbell of the door station rings. With a speech-to-text entity chosen in the AI settings of the integration, a recording with sound is also transcribed and the text is kept with the capture. No decision is run.
   domain: automation
   source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/ring_capture.yaml
   input:
@@ -31,11 +31,13 @@ blueprint:
     capture_file_dir:
       name: Capture file directory
       description: Base directory for isolated recording workspaces. Latest WAV, frame and metadata paths remain pointers to the most recent capture.
-      default: /config/c300x
+      default: /media/c300x
       selector:
         text:
 
-mode: single
+# The action returns after the transcript; the next ring is recorded meanwhile.
+mode: parallel
+max: 3
 max_exceeded: silent
 
 trigger:

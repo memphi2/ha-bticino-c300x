@@ -25,6 +25,7 @@ import { checkHassUpdates } from "./hass_updates.mjs";
 import { checkSharedSubscription } from "./shared_subscription.mjs";
 import { checkStillUntilLive } from "./still_until_live.mjs";
 import { checkMicrophoneParallel } from "./microphone_parallel.mjs";
+import { checkQuickReplies } from "./quick_replies.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, "../../custom_components/bticino_c300x/frontend");
@@ -108,6 +109,7 @@ try {
   const microphoneStart = await checkMicrophoneParallel(page);
   await checkRingEndStart(page);
   await checkAnsweredRing(page);
+  await checkQuickReplies(page, artifacts);
   await checkEditorFocus(page);
   await checkReadinessKeyboard(page);
   await checkBlockedSound(origin);

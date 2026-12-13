@@ -519,3 +519,38 @@ test("editing keeps the one ha-form and changes its schema in place", async () =
   assert.equal(form.hass, hass);
   assert.equal(form.schema, schema, "an unchanged language rebuilt the schema");
 });
+
+test("editor takes quick replies as a list of sentences and saves none as no option", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const { editor, form, events, change } = createEditor(module);
+  assert.deepEqual(form.schema.find((field) => field.name === "quick_replies").selector, { text: { multiple: true } });
+  assert.equal(form.data.quick_replies, undefined);
+  change({ ...form.data, quick_replies: ["Please wait."] });
+  assert.deepEqual(events.at(-1).detail.config.quick_replies, ["Please wait."]);
+  // A row just added, or emptied to type it again, stays in the form.
+  change({ ...form.data, quick_replies: ["Please wait.", ""] });
+  editor.setConfig(editor._config); // The dashboard hands the change back.
+  assert.deepEqual(form.data.quick_replies, ["Please wait.", ""]);
+  change({ ...form.data, quick_replies: ["", "Later."] });
+  editor.setConfig(editor._config); // The dashboard hands the change back.
+  assert.deepEqual(form.data.quick_replies, ["", "Later."]);
+  change({ ...editor._config, name: "Front door" });
+  assert.deepEqual(editor._config.quick_replies, ["", "Later."]);
+  change({ ...editor._config, quick_replies: [] });
+  assert.equal("quick_replies" in editor._config, false);
+  for (const language of ["en", "de", "fr", "it", "es"]) {
+    const { C300X_TRANSLATIONS } = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
+    for (const key of ["quick_replies", "reply_sending", "reply_sent", "reply_call_ended"]) {
+      assert.ok(C300X_TRANSLATIONS[language][key], `${language}.${key}`);
+      if (language !== "en") assert.notEqual(C300X_TRANSLATIONS[language][key], C300X_TRANSLATIONS.en[key]);
+    }
+  }
+});
+
+test("the equipment cards have no quick replies", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const { form } = createEditor(module, { card_type: "outdoor_unit" });
+  assert.equal(form.schema.some((field) => field.name === "quick_replies"), false);
+});

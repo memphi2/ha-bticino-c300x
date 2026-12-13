@@ -549,8 +549,8 @@ def _config_default(
 def options_menu(config_entry: BticinoC300XConfigEntry) -> list[str]:
     """Return the settings areas the options menu offers.
 
-    They follow the setup: connection, video and audio, activations, then
-    the display. Everything about the display (its patch, pages, tiles and
+    They follow the setup: connection, video and audio, activations, speech
+    and AI, then the display. Everything about the display (its patch, pages, tiles and
     Alarmo) is in the Display submenu of config_flow_display_menu.
     """
 
@@ -558,5 +558,6 @@ def options_menu(config_entry: BticinoC300XConfigEntry) -> list[str]:
     menu.append("device_activations")
     if speech_offered(config_entry):
         menu.append("speech")
+    menu.append("ai")
     menu.append("display" if entry_display_supported(config_entry) else "dashboard_alarm")
     return menu

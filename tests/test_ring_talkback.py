@@ -322,6 +322,75 @@ def test_keep_talkback_alive_sync_sends_preroll_file_audio_and_flush(
     assert len(sock.sent) >= 3
 
 
+def _wav(samples: int, rate: int = 8000) -> bytes:
+    import io
+    import wave
+
+    sound = io.BytesIO()
+    with wave.open(sound, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(b"\x10\x20" * samples)
+    return sound.getvalue()
+
+
+def test_sound_end_is_sent_as_a_full_pcmu_packet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real PyAV: a sound of 5.55 frames leaves as packets of 160 bytes only."""
+
+    monkeypatch.setattr(ring_talkback, "_ANNOUNCEMENT_PREROLL_SECONDS", 0.02)
+    sock = _FakeSocket()
+    monkeypatch.setattr(ring_talkback, "_open_talkback_socket", lambda _host: (sock, ("fake", 0)))
+    stop_event = threading.Event()
+    monkeypatch.setattr(stop_event, "wait", lambda _seconds: False)
+
+    played = ring_talkback._keep_talkback_alive_sync(
+        "fake", _wav(888), stop_event, codec_pcmu=True, keep_alive=False, tail_seconds=0.02,
+    )
+
+    payloads = [data[12:] for data, _target in sock.sent]
+    # Preroll, six frames of sound, tail.
+    assert [len(payload) for payload in payloads] == [160] * 8
+    silence = bytes([0xFF])
+    assert payloads[6][:88].count(silence) == 0
+    assert payloads[6][88:] == silence * 72
+    timestamps = [int.from_bytes(data[4:8], "big") for data, _target in sock.sent]
+    assert [(b - a) & 0xFFFFFFFF for a, b in zip(timestamps, timestamps[1:], strict=False)] == [160] * 7
+    assert played == pytest.approx(0.12)
+
+
+@pytest.mark.parametrize("codec_pcmu", [False, True])
+def test_sound_end_reaches_the_encoder_as_a_full_frame(
+    monkeypatch: pytest.MonkeyPatch, codec_pcmu: bool,
+) -> None:
+    _install_fake_av(monkeypatch, with_audio=True)
+    monkeypatch.setattr(ring_talkback, "_ANNOUNCEMENT_PREROLL_SECONDS", 0.0)
+    encoded: list[int] = []
+
+    class Encoder(_FakeEncoder):
+        def encode(self, frame: Any = None) -> list[_FakePacket]:
+            if frame is None:
+                return []
+            encoded.append(frame.samples)
+            return super().encode(frame)
+
+    class Input(_FakeInputContainer):
+        def decode(self, _stream: Any) -> list[_FakeAudioFrame]:
+            return [_FakeAudioFrame(samples=248)]
+
+    monkeypatch.setattr(sys.modules["av"], "open", lambda *_args: Input(True))
+    monkeypatch.setattr(ring_talkback, "_create_talkback_encoder", lambda *_args, **_kwargs: Encoder())
+    monkeypatch.setattr(ring_talkback, "_open_talkback_socket", lambda _host: (_FakeSocket(), ("fake", 0)))
+    stop_event = threading.Event()
+    monkeypatch.setattr(stop_event, "wait", lambda _seconds: False)
+
+    ring_talkback._keep_talkback_alive_sync(
+        "fake", Path("fake.wav"), stop_event, codec_pcmu=codec_pcmu, keep_alive=False,
+    )
+
+    assert encoded == [160, 160]
+
+
 def test_keep_talkback_alive_sync_does_not_flush_after_stop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

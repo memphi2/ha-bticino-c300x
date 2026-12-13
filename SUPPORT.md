@@ -12,15 +12,16 @@
 
 ## Supported Release Line
 
-- `3.4.x`: current stable (3.4.4): Home Assistant dashboard page on the Classe 300X display, Home Assistant ringing with Smartphone forwarding and encrypted camera streams on the display. Tested on a Classe 300X with firmware 1.7.19; other firmware and the Classe 100X were checked offline only. Includes 3.3.x ([version history](CHANGELOG.md)).
-- `3.3.x`: previous stable; upgrade to 3.4.x for maintenance fixes
-- `3.2.x`: no longer maintained; upgrade to 3.4.x
-- `3.1.x`: no longer maintained; upgrade to 3.4.x
-- `3.0.x`: no longer maintained; upgrade to 3.4.x
-- `2.10.x`: no longer maintained; upgrade to 3.4.x
-- `2.9.x`: no longer maintained; upgrade to 3.4.x
-- `2.8.x`: no longer maintained; upgrade to 3.4.x
-- `2.7.x`: no longer maintained; upgrade to 3.4.x
+- `3.5.x`: current stable (3.5.0): visitor description, transcription of ring recordings and video messages, quick replies and calls up to three minutes. Tested on a Classe 300X with firmware 1.7.19; other firmware and the Classe 100X were checked offline only. Includes 3.4.x ([version history](CHANGELOG.md)).
+- `3.4.x`: previous stable; upgrade to 3.5.x for maintenance fixes
+- `3.3.x`: no longer maintained; upgrade to 3.5.x
+- `3.2.x`: no longer maintained; upgrade to 3.5.x
+- `3.1.x`: no longer maintained; upgrade to 3.5.x
+- `3.0.x`: no longer maintained; upgrade to 3.5.x
+- `2.10.x`: no longer maintained; upgrade to 3.5.x
+- `2.9.x`: no longer maintained; upgrade to 3.5.x
+- `2.8.x`: no longer maintained; upgrade to 3.5.x
+- `2.7.x`: no longer maintained; upgrade to 3.5.x
 - `2.6.0`: withdrawn because the energy page did not load on the display
 - `2.2.0`: withdrawn because its display update can cause repeated device restarts
 

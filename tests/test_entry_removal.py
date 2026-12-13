@@ -19,13 +19,17 @@ from custom_components.bticino_c300x.notify import (
 )
 
 
-@pytest.mark.parametrize("failed", [(), ("journal",), ("name",), ("index",), ("journal", "name", "index")])
+@pytest.mark.parametrize("failed", [(), ("journal",), ("name",), ("index",), ("transcripts",),
+                                    ("journal", "name", "index", "transcripts")])
 def test_removal_attempts_all_cleanups_and_preserves_errors(monkeypatch, failed):
     errors = {name: OSError(f"{name} failed") for name in failed}
-    removers = [AsyncMock(side_effect=errors.get(name)) for name in ("journal", "name", "index")]
+    removers = [AsyncMock(side_effect=errors.get(name)) for name in ("journal", "name", "index", "transcripts")]
     monkeypatch.setattr(visitor_journal, "async_remove_journal", removers[0])
     monkeypatch.setattr(notify_names, "async_remove_name", removers[1])
     monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", removers[2])
+    monkeypatch.setattr(
+        "custom_components.bticino_c300x.message_transcript.async_remove_message_transcripts", removers[3],
+    )
     monkeypatch.setattr(repair_issues, "async_clear_entry_repair_issues", lambda *_: None)
     hass = SimpleNamespace(data={})
     release = AsyncMock()

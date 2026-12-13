@@ -23,16 +23,15 @@ ATTR_WAV_OUTPUT_DIR = "wav_output_dir"
 ATTR_ANNOUNCEMENT_PATH = "announcement_path"
 ATTR_CAPTURE_MODE = "capture_mode"
 ATTR_CAPTURE_PATH = "capture_path"
-ATTR_WAV_PATH = "wav_path"
-ATTR_RESULT_PATH = "result_path"
-ATTR_WYOMING_HOST = "wyoming_host"
-ATTR_WYOMING_PORT = "wyoming_port"
-ATTR_LANGUAGE = "language"
 ATTR_EXPECTED_PHRASE = "expected_phrase"
 ATTR_DECISION_PATH = "decision_path"
 ATTR_UNLOCK_ON_MATCH = "unlock_on_match"
 ATTR_READ = "read"
 ATTR_TEXT = "text"
+ATTR_MESSAGE = "message"
+ATTR_TTS_ENGINE = "tts_engine"
+ATTR_LANGUAGE = "language"
+MAX_REPLY_MESSAGE = 200
 
 
 def boolean_service_value(value: Any) -> bool:
@@ -91,18 +90,6 @@ def capture_duration_seconds(value: Any) -> int:
     return duration_seconds
 
 
-def wyoming_port(value: Any) -> int:
-    """Validate Wyoming service port."""
-
-    try:
-        port = int(value)
-    except (TypeError, ValueError) as err:
-        raise vol.Invalid("invalid Wyoming port") from err
-    if port < 1 or port > 65535:
-        raise vol.Invalid("invalid Wyoming port")
-    return port
-
-
 def text_memo_text(value: Any) -> str:
     """Validate service-level text memo content."""
 
@@ -110,6 +97,17 @@ def text_memo_text(value: Any) -> str:
         return normalize_text_memo_text(value)
     except C300XAgentApiResponseError as err:
         raise vol.Invalid(str(err)) from err
+
+
+def reply_message(value: Any) -> str:
+    """One sentence to say to a visitor: a line of 1 to 200 printable characters."""
+
+    if not isinstance(value, str):
+        raise vol.Invalid("the message is not text")
+    message = " ".join("".join(char if char.isprintable() else " " for char in value).split())
+    if not message or len(message) > MAX_REPLY_MESSAGE:
+        raise vol.Invalid(f"the message needs 1 to {MAX_REPLY_MESSAGE} characters")
+    return message
 
 
 def _service_string(value: Any) -> str:

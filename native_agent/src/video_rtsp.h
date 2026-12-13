@@ -23,6 +23,7 @@ struct c300x_video_status {
     int clients;
     int max_clients;
     int unit_view_clients; /* Clients of a fixed unit or camera path among clients. */
+    int ring_preview_clients; /* Clients of the ring's entrance preview path among clients: the answer retires them. */
     int view_running; /* A view runs that a connection could join; view says what it dials. */
     int view_fixed; /* A fixed path owns that view. */
     int view_station_joins; /* A station-path start joins that fixed view rather than ending it. */

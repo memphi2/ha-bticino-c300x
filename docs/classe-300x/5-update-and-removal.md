@@ -142,7 +142,9 @@ does not uninstall the device agent and does not reset the station.
   does not revoke the agent's keys.
 - **Visitor images:** under `<HA media root>/c300x/snapshots/`; they are no
   longer cleaned up. A new entry does not take over the old images.
-- **Recordings:** under `/media/c300x/` and `/config/c300x/`.
+- **Recordings:** under `/media/c300x/`, with their sound, pictures and
+  transcripts in `captures/` and `analysis/`. Delete the whole folder to
+  remove what visitors said.
 - **Settings file:** `.storage/bticino_c300x.snapshots.<entry_id>` can remain.
   Do not edit `.storage` while Home Assistant is running.
 - **History and blueprints:** Home Assistant's history and the copied

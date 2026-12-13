@@ -680,7 +680,7 @@ void c300x_calls_answered(struct c300x_calls *calls, const struct c300x_call_sin
     call->closing = NULL;
     call->closed_ms = 0;
     call->probe_ms = now + C300X_CALL_GUARD_MS;
-    call->updated_ms = now;
+    call->updated_ms = call->answered_ms = now;
     snprintf(data, sizeof(data), "{\"call_id\":\"%s\",\"unit\":%s,\"answered_by\":\"%s\"}",
              call->id, unit_json(call, unit, sizeof(unit)), by);
     emit(sink, "call.answered", data);
@@ -757,7 +757,7 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
         if (!c300x_appendf(out, out_len, &used,
                 "%s{\"call_id\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"unit\":%s,\"attribution\":\"%s\","
                 "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s,\"press_seq\":%u,"
-                "\"display_other\":%s,\"media_unit_confirmed\":%s}",
+                "\"display_other\":%s,\"media_unit_confirmed\":%s,\"keepalives\":%u,\"keepalive_errors\":%u}",
                 index > 0 ? "," : "", call->id, call->view ? "view" : "ring", state_name(call->state),
                 unit_json(call, unit, sizeof(unit)), call->attribution,
                 call->answered_by ? "\"" : "null", call->answered_by ? call->answered_by : "",
@@ -765,7 +765,8 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
                 call->end_reason ? "\"" : "null", call->end_reason ? call->end_reason : "",
                 call->end_reason ? "\"" : "", now - call->started_ms,
                 c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false", call->press_seq,
-                shows_other(call) ? "true" : "false", call->media_unit_confirmed ? "true" : "false")) {
+                shows_other(call) ? "true" : "false", call->media_unit_confirmed ? "true" : "false",
+                call->keepalives, call->keepalive_errors)) {
             return 0;
         }
     }

@@ -106,8 +106,11 @@ window.lab.installMediaHistory = async () => {
   const now = Math.floor(Date.now() / 1000);
   lab.historyItems = [
     { id: "c".repeat(64), kind: "image", at: now - 180, expires_at: now + 3600, revision: "3" },
-    { id: "a".repeat(64), kind: "image", at: now - 60, expires_at: now + 3600, revision: "1" },
-    { id: "b".repeat(64), kind: "video", at: now - 120, expires_at: now + 3600, revision: "2" },
+    { id: "a".repeat(64), kind: "image", at: now - 60, expires_at: now + 3600, revision: "1",
+      description: "A courier in a yellow jacket stands at the door and holds a large parcel with both hands up to the camera." },
+    { id: "b".repeat(64), kind: "video", at: now - 120, expires_at: now + 3600, revision: "2",
+      description: "A courier in a yellow jacket walks back to the van at the gate.",
+      transcript: "Good morning, I have a parcel for you, it needs a signature. Is somebody at home? Otherwise I will leave a note in the letterbox and take it back to the depot." },
   ];
   lab.historyFetches = [];
   lab.historyListeners = new Set();

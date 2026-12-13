@@ -15,14 +15,16 @@ from homeassistant.exceptions import HomeAssistantError
 from ..camera_media.capture_binding import RingCaptureBinding, bind_ring_capture
 from ..camera_media.capture_lifecycle import RingCaptureCallGuard
 from ..camera_media.session_lifecycle import media_owner_stopping, media_stop_scope
+from ..capture_transcript import async_with_transcript
 from ..doorstation_audio import async_ensure_doorstation_audio_level
 from ..entry_locks import entry_lock
 from ..exceptions import home_assistant_error, service_validation_error
 from ..ring_capture import (
+    RingCaptureBusy,
     async_capture_doorbell_ring_call,
     ensure_on_demand_capture_runtime,
     raise_if_on_demand_capture_blocked,
-    raise_if_ring_answer_would_block_capture,
+    raise_if_ring_answer_blocked,
     raise_if_ring_capture_blocked,
 )
 from ..visitor_journal import get_journal
@@ -51,7 +53,16 @@ class RingCaptureUseCase:
         self._hass = hass
         self._entry = entry
 
-    async def capture(
+    async def capture(self, **options: Any) -> dict[str, Any]:
+        """Capture a clip and, with a speech-to-text entity chosen, say what was said in it.
+
+        The options are those of ``record``. The transcription waits outside
+        the capture lock: the next capture can start meanwhile.
+        """
+
+        return await async_with_transcript(self._hass, self._entry, await self.record(**options))
+
+    async def record(
         self,
         *,
         capture_mode: str = "ring",
@@ -127,7 +138,10 @@ class RingCaptureUseCase:
                         # Reserve HA admission through recording and cleanup;
                         # existing/opening consumers are checked separately.
                         admission.enter_context(media_stop_scope(resources, "doorbell"))
-                status = await self._async_ensure_not_busy(capture_mode)
+                status = await self._async_ensure_not_busy(
+                    capture_mode, answers=not on_demand and (include_audio or announcement_path is not None),
+                    sound=include_audio,
+                )
                 if not on_demand:
                     self._ensure_ring_capture_runtime(runtime)
                     if unit_id is not None or call_id is not None:
@@ -144,11 +158,7 @@ class RingCaptureUseCase:
                     await self._async_ensure_not_busy(capture_mode)
                     ensure_on_demand_capture_runtime(self._entry, runtime)
                 elif include_audio or announcement_path is not None:
-                    try:
-                        raise_if_ring_answer_would_block_capture(status)
-                    except HomeAssistantError as err:
-                        raise service_validation_error("ring_capture_busy", entry=self._entry) from err
-                    answered_call = await self._async_answer_ring(runtime, binding)
+                    answered_call = await self._async_answer_ring(runtime, binding, sound=include_audio)
                     self._ensure_ring_capture_runtime(runtime)
                     status = await self._async_wait_for_answered_ring(runtime)
                     assert call_guard is not None
@@ -168,6 +178,7 @@ class RingCaptureUseCase:
                     capture_mode=capture_mode,
                     binding=binding,
                     after_recording=None if on_demand else hang_up_owned_ring,
+                    own_answer=answered_call,
                 )
                 if call_guard is not None:
                     call_guard.finished = True
@@ -216,10 +227,12 @@ class RingCaptureUseCase:
         if not self._owns_ring_capture(runtime):
             raise HomeAssistantError("C300X ring capture was cancelled or the integration reloaded")
 
-    async def _async_answer_ring(self, runtime: Any, binding: RingCaptureBinding | None) -> bool:
+    async def _async_answer_ring(
+        self, runtime: Any, binding: RingCaptureBinding | None, *, sound: bool,
+    ) -> bool:
         status = await runtime.api.async_doorbell_video_status()
         self._ensure_ring_capture_runtime(runtime)
-        self._raise_if_ring_answer_blocked(runtime, status)
+        self._raise_if_ring_answer_blocked(runtime, status, sound)
         if _ring_answer_media_ready(status) or _status_bridge(status).get("ring_answer_requested"):
             return False
         await async_ensure_doorstation_audio_level(self._entry, status=status)
@@ -227,7 +240,7 @@ class RingCaptureUseCase:
         # Gain synchronization can yield to a native client or another answer.
         status = await runtime.api.async_doorbell_video_status()
         self._ensure_ring_capture_runtime(runtime)
-        self._raise_if_ring_answer_blocked(runtime, status)
+        self._raise_if_ring_answer_blocked(runtime, status, sound)
         if _ring_answer_media_ready(status) or _status_bridge(status).get("ring_answer_requested"):
             return False
         ensure_doorbell_call_supported(self._entry)
@@ -236,15 +249,14 @@ class RingCaptureUseCase:
         await raise_agent_command_failed(answer, entry=self._entry)
         return True
 
-    def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any]) -> None:
-        session_count = getattr(runtime.resources, "media_session_count", None)
+    def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any], sound: bool) -> None:
+        talk_sessions = getattr(runtime.resources, "media_talk_session_count", None)
         try:
-            raise_if_ring_capture_blocked(status)
-            raise_if_ring_answer_would_block_capture(status)
-            if callable(session_count) and session_count():
-                raise HomeAssistantError("C300X camera consumer is already active or opening")
-        except HomeAssistantError as err:
-            raise service_validation_error("ring_capture_busy", entry=self._entry) from err
+            raise_if_ring_answer_blocked(
+                status, sound=sound, talk_sessions=talk_sessions() if callable(talk_sessions) else 0,
+            )
+        except RingCaptureBusy as err:
+            raise service_validation_error(err.message_key, entry=self._entry) from err
 
     async def _async_hangup_owned_ring(
         self, runtime: Any, guard: RingCaptureCallGuard, binding: RingCaptureBinding | None,
@@ -273,21 +285,26 @@ class RingCaptureUseCase:
             return self._owns_ring_capture(runtime) and guard.matches(status)
         return False
 
-    async def _async_ensure_not_busy(self, capture_mode: str = "ring") -> Mapping[str, Any]:
+    async def _async_ensure_not_busy(
+        self, capture_mode: str = "ring", *, answers: bool = False, sound: bool = False,
+    ) -> Mapping[str, Any]:
         try:
             status = await self._entry.runtime_data.api.async_doorbell_video_status()
         except Exception as err:
             raise home_assistant_error("agent_command_failed", entry=self._entry) from err
+        if answers:
+            # Its room on the answered call, not on the ring as it is.
+            self._raise_if_ring_answer_blocked(self._entry.runtime_data, status, sound)
+            return cast(Mapping[str, Any], status)
         try:
             if capture_mode == "on_demand":
                 raise_if_on_demand_capture_blocked(self._entry, status)
             else:
                 raise_if_ring_capture_blocked(status)
+        except RingCaptureBusy as err:
+            raise service_validation_error(err.message_key, entry=self._entry) from err
         except HomeAssistantError as err:
-            raise service_validation_error(
-                "on_demand_capture_busy" if capture_mode == "on_demand" else "ring_capture_busy",
-                entry=self._entry,
-            ) from err
+            raise service_validation_error("on_demand_capture_busy", entry=self._entry) from err
         return cast(Mapping[str, Any], status)
 
     async def _async_wait_for_answered_ring(self, runtime: Any) -> Mapping[str, Any]:

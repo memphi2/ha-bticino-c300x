@@ -157,6 +157,30 @@ hangup_call:
       selector:
         text:
 
+reply_to_call:
+  target:
+    entity:
+      integration: bticino_c300x
+  fields:
+    call_id:
+      required: false
+      selector:
+        text:
+    message:
+      required: true
+      example: Please leave the parcel at the door.
+      selector:
+        text:
+    tts_engine:
+      required: false
+      selector:
+        entity:
+          domain: tts
+    language:
+      required: false
+      selector:
+        language:
+
 capture_doorbell_call:
   target:
     entity:
@@ -206,59 +230,20 @@ capture_doorbell_call:
       selector:
         text:
 
-run_ring_wyoming_analysis:
-  fields:
-    wyoming_host:
-      required: true
-      selector:
-        text:
-    wyoming_port:
-      required: false
-      default: 10300
-      selector:
-        number:
-          min: 1
-          max: 65535
-          mode: box
-    capture_path:
-      required: false
-      selector:
-        text:
-    wav_path:
-      required: false
-      selector:
-        text:
-    result_path:
-      required: false
-      selector:
-        text:
-    language:
-      required: false
-      selector:
-        text:
-    expected_phrase:
-      required: false
-      selector:
-        text:
-
 evaluate_ring_analysis:
   target:
     entity:
       integration: bticino_c300x
   fields:
-    result_path:
-      required: false
-      selector:
-        text:
-    decision_path:
-      required: false
+    expected_phrase:
+      required: true
       selector:
         text:
     capture_path:
       required: false
       selector:
         text:
-    expected_phrase:
+    decision_path:
       required: false
       selector:
         text:

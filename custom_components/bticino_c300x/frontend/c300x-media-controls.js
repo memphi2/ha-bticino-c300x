@@ -1,6 +1,6 @@
-import { C300XMediaHistory } from "./c300x-media-history.js?v=76993ac84eb08fd6";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=76993ac84eb08fd6";
-import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=76993ac84eb08fd6";
+import { C300XMediaHistory } from "./c300x-media-history.js?v=67bd68d69f8aa7c4";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=67bd68d69f8aa7c4";
+import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=67bd68d69f8aa7c4";
 
 const boundedVolume = (value) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 const time = (value) => {
@@ -25,7 +25,7 @@ export class C300XMediaControls extends HTMLElement {
     super();
     this.config = { enabled: true, busy: false, live: false, hasAudio: false,
       volume: 1, muted: false, fullscreenAvailable: false, fullscreen: false,
-      expandAvailable: false, expanded: false, still: false };
+      expandAvailable: false, expanded: false, still: false, caption: "" };
     this.history = new C300XMediaHistory(() => this.changed(), () => this.dispatchEvent(new Event("archive-refused")));
     this.archiveVolume = 1;
     this.archiveMuted = false;
@@ -40,7 +40,7 @@ export class C300XMediaControls extends HTMLElement {
   connectedCallback() {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).innerHTML = MEDIA_CONTROLS_TEMPLATE;
-      this.nodes = Object.fromEntries(["archive", "stamp", "toolbar", "mode", "status", "timeline", "seek",
+      this.nodes = Object.fromEntries(["archive", "stamp", "caption", "toolbar", "mode", "status", "timeline", "seek",
         "elapsed", "info", "previous", "next", "play", "mute", "volume", "fullscreen", "expand", "close"]
         .map((name) => [name, this.shadowRoot.querySelector(`.${name}`)]));
       this.video = this.shadowRoot.querySelector("video");
@@ -85,10 +85,11 @@ export class C300XMediaControls extends HTMLElement {
 
   configure({ hass, entryId, scope, enabled = true, busy = false, live = false, hasAudio = false,
     volume = 1, muted = false, label = "", fullscreenAvailable = false, fullscreen = false,
-    expandAvailable = false, expanded = false, still = false, stillAt = null } = {}) {
+    expandAvailable = false, expanded = false, still = false, stillAt = null, caption = "" } = {}) {
     const next = { hass, entryId, scope, enabled, busy, live, hasAudio, volume: boundedVolume(volume),
       muted: !!muted, label: typeof label === "string" ? label : "", fullscreenAvailable, fullscreen,
-      expandAvailable: !!expandAvailable, expanded: !!expanded, still: !!still, stillAt };
+      expandAvailable: !!expandAvailable, expanded: !!expanded, still: !!still, stillAt,
+      caption: typeof caption === "string" ? caption : "" };
     this.config = next;
     // Always refresh transport/auth, but batch its synchronous invalidations.
     const wasActive = this.history.active;
@@ -97,7 +98,7 @@ export class C300XMediaControls extends HTMLElement {
     finally { this.configuring = false; }
     if (!this.nodes) return;
     const signature = JSON.stringify([enabled, busy, live, hasAudio, next.volume,
-      next.muted, next.label, fullscreenAvailable, fullscreen, next.expandAvailable, next.expanded, next.still, next.stillAt, this.history.active,
+      next.muted, next.label, fullscreenAvailable, fullscreen, next.expandAvailable, next.expanded, next.still, next.stillAt, next.caption, this.history.active,
       hass?.language || hass?.locale?.language || "en"]);
     const changed = this.historyChanged || wasActive !== this.history.active
       || signature !== this.configureSignature;
@@ -208,6 +209,12 @@ export class C300XMediaControls extends HTMLElement {
     n.status.title = n.status.textContent;
     n.status.hidden = !n.status.textContent;
     n.info.hidden = !n.mode.textContent && !n.status.textContent;
+    // A saved item says what it shows itself; the still, what the card was told about it.
+    // A recording with speech shows the words, in quotation marks; otherwise what the picture shows.
+    const said = this.browsing && h.selected.transcript;
+    const caption = said ? `\u201c${said}\u201d` : this.browsing ? h.selected.description || "" : c.still ? c.caption : "";
+    n.caption.textContent = n.caption.title = caption;
+    n.caption.hidden = !caption;
     n.stamp.hidden = !this.isVideo;
     if (this.isVideo) n.toolbar.setAttribute("data-dated", "");
     else n.toolbar.removeAttribute("data-dated");
@@ -248,6 +255,8 @@ export class C300XMediaControls extends HTMLElement {
     n.seek.setAttribute("aria-valuetext", `${time(video.currentTime)} / ${time(duration)}`);
     n.elapsed.textContent = `${time(video.currentTime)} / ${time(duration)}`;
     n.toolbar.hidden = n.play.hidden && n.mute.hidden;
+    if (n.toolbar.hidden) n.caption.removeAttribute("data-raised");
+    else n.caption.setAttribute("data-raised", "");
   }
 }
 

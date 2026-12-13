@@ -46,6 +46,7 @@ from .const import (
     SIGNAL_SYSTEM_METRICS_CHANGED,
 )
 from .entity import C300XEntity
+from .entry_config import visitor_ai_configured
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .inventory_sensors import inventory_address_sensors
@@ -55,6 +56,7 @@ from .message_refresh import (
     async_answering_machine_messages,
     async_memos,
 )
+from .message_transcript import get_message_transcripts, latest_transcript_attributes
 from .station_call_state import C300XStationCallStateSensor
 from .stored_items import MEMO_ITEMS, VIDEO_MESSAGE_ITEMS, StoredItemsSpec
 from .system_metrics import async_system_metrics as _async_system_metrics
@@ -71,6 +73,7 @@ from .value_parsing import (
 from .video_messages import (
     latest_video_message_attributes,
 )
+from .visitor_description import C300XVisitorDescriptionSensor
 
 PARALLEL_UPDATES = 1
 _PERCENT = "%"
@@ -218,6 +221,9 @@ async def async_setup_entry(
         entities.append(C300XAgentDiagnosticsSensor(entry))
     if answering_machine_messages_supported(entry.runtime_data.capabilities):
         await _async_refresh_initial_answering_machine_messages(entry)
+        # The latest stored message is written down once, if a speech-to-text entity is chosen.
+        if (transcripts := get_message_transcripts(hass, entry.entry_id)) is not None:
+            transcripts.check()
         message_sensor = C300XVoicemailMessagesSensor(entry)
         entities.append(message_sensor)
     if capability_is_supported(entry.runtime_data.capabilities, "calls"):
@@ -228,6 +234,8 @@ async def async_setup_entry(
         # A C100X records no voice memos: a count that stays 0 is not shown.
         if voice_memos_supported(entry.runtime_data.capabilities):
             entities.append(C300XVoiceMemosSensor(entry))
+    if visitor_ai_configured(entry):
+        entities.append(C300XVisitorDescriptionSensor(entry))
     async_add_entities(entities)
     if capability_is_supported(entry.runtime_data.capabilities, "doorbell_events"):
 
@@ -1026,6 +1034,8 @@ class C300XVoicemailMessagesSensor(C300XStoredItemsSensor):
     _attr_native_unit_of_measurement = "messages"
     _attr_translation_key = "voicemail_messages"
     _items_spec = VIDEO_MESSAGE_ITEMS
+    # What a caller said is shown, not kept in the recorder's history.
+    _unrecorded_attributes = frozenset({"latest_message_transcript"})
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "voicemail_messages")
@@ -1045,6 +1055,9 @@ class C300XVoicemailMessagesSensor(C300XStoredItemsSensor):
             "read": self._items.get("read"),
             "newest_at": self._items.get("newest_at"),
             **latest_video_message_attributes(self._items, self._entry.entry_id),
+            **latest_transcript_attributes(
+                getattr(self, "hass", None), self._entry.entry_id, self._items,
+            ),
         }
 
 

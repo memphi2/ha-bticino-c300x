@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
+import pytest
+
 from custom_components.bticino_c300x.camera_media.rtsp_policy import (
     RtspAdmissionKind,
     RtspConsumer,
@@ -399,3 +401,62 @@ def test_ring_preview_dual_client_policy_matrix() -> None:
         decide_rtsp_admission(RtspConsumer.CAPTURE, answered).kind
         is RtspAdmissionKind.DENY_BUSY
     )
+
+
+@pytest.mark.parametrize("owner", [RtspSessionOwner.RING_PREVIEW, RtspSessionOwner.RING_ANSWERED])
+@pytest.mark.parametrize(("clients", "allowed"), [(0, True), (1, True), (2, True), (3, False), (4, False)])
+def test_answer_capture_takes_a_client_the_agent_has_left(owner, clients, allowed) -> None:
+    """The agent's limit decides, not its preview flag, which turns off at the answer."""
+    snapshot = RtspResourceSnapshot(owner=owner, rtsp_clients=clients, max_clients=3, sharing_supported=False)
+
+    decision = decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, snapshot)
+
+    assert decision.allowed is allowed
+    if clients and allowed:
+        assert decision.kind is RtspAdmissionKind.ALLOW_SHARED
+    if not allowed:
+        assert decision.kind is RtspAdmissionKind.DENY_BUSY
+
+
+def test_answer_capture_shares_only_a_ring() -> None:
+    for owner in (RtspSessionOwner.DOORBELL_CARD, RtspSessionOwner.CAPTURE, RtspSessionOwner.UNKNOWN):
+        snapshot = RtspResourceSnapshot(owner=owner, rtsp_clients=1, max_clients=3, sharing_supported=True)
+        assert not decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, snapshot).allowed
+    home_call = RtspResourceSnapshot(owner=RtspSessionOwner.HOME_CALL, rtsp_clients=0, max_clients=3)
+    assert not decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, home_call).allowed
+    external = RtspResourceSnapshot(
+        owner=RtspSessionOwner.RING_PREVIEW, rtsp_clients=1, max_clients=3, external_media_active=True,
+    )
+    assert not decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, external).allowed
+
+
+def test_answered_call_stays_closed_to_a_capture_that_did_not_answer_it() -> None:
+    answered = RtspResourceSnapshot(owner=RtspSessionOwner.RING_ANSWERED, rtsp_clients=1, max_clients=3)
+    assert decide_rtsp_admission(RtspConsumer.CAPTURE, answered).kind is RtspAdmissionKind.DENY_BUSY
+    # A second card does not join an answered call through this either.
+    assert decide_rtsp_admission(RtspConsumer.RING_ANSWERED, answered).kind is RtspAdmissionKind.DENY_BUSY
+
+
+@pytest.mark.parametrize(("clients", "ring_preview_clients", "allowed"), [
+    (3, 1, True),  # two station previews and the entrance preview the answer retires
+    (3, 3, True),
+    (3, 0, False),
+    (3, None, False),  # the agent does not say: every client counts as taken
+    (4, 1, False),
+    (3, 4, False), (3, -1, False), (3, "x", False),  # a count that does not fit is not believed
+    (1, 1, True),
+])
+def test_answer_capture_takes_the_place_of_a_preview_the_answer_retires(clients, ring_preview_clients, allowed) -> None:
+    bridge = {
+        "media_owner": "ring", "ring_call_active": True, "ring_media_active": True,
+        "clients": clients, "max_clients": 3, "ring_preview_sharing": True,
+    }
+    if ring_preview_clients is not None:
+        bridge["ring_preview_clients"] = ring_preview_clients
+    snapshot = rtsp_resource_snapshot_from_status({"bridge": bridge})
+
+    assert snapshot.rtsp_clients == clients
+    assert decide_rtsp_admission(RtspConsumer.RING_ANSWER_CAPTURE, snapshot).allowed is allowed
+    # Only the capture that answers gains the place: a preview or a picture-only capture joins the ring as it is.
+    assert not decide_rtsp_admission(RtspConsumer.CAPTURE, snapshot).allowed or clients < 3
+    assert not decide_rtsp_admission(RtspConsumer.RING_PREVIEW, snapshot).allowed or clients < 3

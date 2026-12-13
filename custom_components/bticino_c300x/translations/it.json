@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Sintesi vocale",
-        "description": "Le notifiche parlate (azione Notify con tts: true o con il vecchio mode speech o both) usano questo motore e questa lingua. Con un motore locale come Piper nulla lascia la tua rete. Senza una scelta Home Assistant usa il suo motore predefinito, quello cloud se è configurato Home Assistant Cloud. tts_engine e language in una notifica hanno la precedenza su queste impostazioni.",
+        "description": "Le risposte rapide e le notifiche parlate (azione Notify con tts: true o con il vecchio mode speech o both) usano questo motore e questa lingua. Con un motore locale come Piper nulla lascia la tua rete. Senza una scelta Home Assistant usa il suo motore predefinito, quello cloud se è configurato Home Assistant Cloud. tts_engine e language in una notifica hanno la precedenza su queste impostazioni.",
         "data": {
           "tts_engine": "Motore di sintesi vocale",
           "tts_language": "Lingua"
@@ -1008,6 +1008,20 @@
         "data_description": {
           "tts_engine": "Un'entità di sintesi vocale di Home Assistant, per esempio tts.piper. Lasciare vuoto per il motore predefinito.",
           "tts_language": "Lasciare vuoto per la lingua del motore. Una lingua che il motore chiama diversamente, per esempio de per de_DE, viene salvata con il nome del motore."
+        }
+      },
+      "ai": {
+        "title": "IA",
+        "description": "Dopo una chiamata dal campanello, l'immagine salvata del visitatore può essere descritta in una frase. La frase appare nel sensore Descrizione del visitatore e sull'immagine nella scheda. Per questo l'immagine viene inviata all'entità AI Task scelta qui; a seconda dell'entità può essere un servizio cloud. Senza entità non viene inviato nulla. Anche ciò che un visitatore dice in una registrazione della chiamata o in un messaggio video della segreteria telefonica può essere messo per iscritto. Per questo l'audio della registrazione o del messaggio viene inviato all'entità di riconoscimento vocale scelta qui, che può essere anch'essa un servizio cloud. Senza questa entità non viene inviato alcun audio.",
+        "data": {
+          "ai_task_entity": "Entità AI Task",
+          "ai_instructions": "Istruzioni",
+          "stt_entity": "Entità di riconoscimento vocale"
+        },
+        "data_description": {
+          "ai_task_entity": "Un'entità AI Task di Home Assistant che accetta immagini. Lasciare vuoto per disattivare la descrizione.",
+          "ai_instructions": "Che cosa viene chiesto all'entità sull'immagine. Lasciare vuoto per le istruzioni integrate: una frase breve nella lingua di Home Assistant, senza indovinare chi sia una persona.",
+          "stt_entity": "Un'entità di riconoscimento vocale (speech-to-text) di Home Assistant. Mette per iscritto l'audio delle registrazioni delle chiamate e di ogni nuovo messaggio video della segreteria telefonica nella lingua di Home Assistant. Lasciare vuoto per disattivare la trascrizione."
         }
       },
       "device_activations": {
@@ -1066,6 +1080,7 @@
           "video_audio": "Video e audio",
           "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
+          "ai": "IA",
           "display": "Display",
           "done": "Fatto",
           "dashboard_alarm": "Alarmo"
@@ -1075,6 +1090,7 @@
           "video_audio": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
           "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
+          "ai": "Entità che descrivono l'immagine del visitatore dopo una chiamata dal campanello e trascrivono le registrazioni e i messaggi video.",
           "display": "Patch display, pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
           "dashboard_alarm": "Integrazione Alarmo, indipendente dal supporto del display."
@@ -1088,6 +1104,7 @@
           "video_audio": "Video e audio",
           "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
+          "ai": "IA",
           "display": "Display",
           "done": "Fatto",
           "dashboard_alarm": "Alarmo"
@@ -1097,6 +1114,7 @@
           "video_audio": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C100X.",
           "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
+          "ai": "Entità che descrivono l'immagine del visitatore dopo una chiamata dal campanello e trascrivono le registrazioni e i messaggi video.",
           "display": "Pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
           "dashboard_alarm": "Integrazione Alarmo, indipendente dal supporto del display."
@@ -1524,7 +1542,10 @@
       "audio_codec_unsupported": "Questo {model} non offre l'impostazione del codec audio.",
       "audio_codec_restart_pending": "Salvato, ma la stazione non si è riavviata. Riavvia la stazione per usare il nuovo codec audio (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",
-      "tts_language_unsupported": "Il motore non sa parlare questa lingua."
+      "tts_language_unsupported": "Il motore non sa parlare questa lingua.",
+      "ai_task_entity_missing": "Questa entità AI Task non esiste.",
+      "ai_instructions_too_long": "Le istruzioni sono troppo lunghe (al massimo 1000 caratteri).",
+      "stt_entity_missing": "Questa entità di riconoscimento vocale non esiste."
     }
   },
   "entity": {
@@ -1867,6 +1888,9 @@
           "recording": "Registrazione",
           "playback": "Riproduzione"
         }
+      },
+      "visitor_description": {
+        "name": "Descrizione del visitatore"
       }
     },
     "switch": {
@@ -2019,7 +2043,19 @@
       "message": "La chiamata casa non è abilitata o non è supportata dal device agent {model} installato."
     },
     "ring_capture_busy": {
-      "message": "La registrazione della chiamata {model} è occupata perché un altro client video è già connesso."
+      "message": "{model} non può registrare la chiamata in questo momento: è in corso un'altra registrazione o una risposta, oppure la stazione è occupata. Riprova tra un momento."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} non ha registrato la chiamata: qualcuno è nella chiamata, oppure una scheda si sta collegando. Riprova tra un momento."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} non ha registrato la chiamata: tutti i posti per chi guarda questa chiamata sono occupati. Chiudi una vista della chiamata e riprova."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} non ha registrato la chiamata: la chiamata ha già avuto risposta e qualcuno vi partecipa."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} non ha riprodotto l'annuncio: senza audio registrato non è possibile finché qualcuno guarda la chiamata. Attiva «Includi audio» oppure chiudi le viste della chiamata."
     },
     "capture_announcement_requires_ring": {
       "message": "Gli annunci sono disponibili solo nella modalità campanello. Rimuovi announcement_path per registrare senza suonare."
@@ -2098,6 +2134,30 @@
     },
     "ring_call_not_active": {
       "message": "Home Assistant non è collegato a questa chiamata in arrivo, quindi non può rispondere né riagganciare; la stazione continua a squillare. Alla stazione non è stato inviato nulla."
+    },
+    "reply_call_not_ringing": {
+      "message": "Nessuna chiamata del campanello sta squillando, quindi non c'è nessuno a cui rispondere. Alla stazione non è stato inviato nulla."
+    },
+    "call_reply_busy": {
+      "message": "La chiamata è in uso: è in corso una risposta o una registrazione della chiamata, oppure qualcuno sta parlando con il visitatore. Alla stazione non è stato inviato nulla."
+    },
+    "reply_media_not_ready": {
+      "message": "La configurazione media della stazione non è pronta, quindi Home Assistant non può parlare al posto esterno. Vedi il sensore Prontezza media. Alla stazione non è stato inviato nulla."
+    },
+    "reply_speech_unavailable": {
+      "message": "La sintesi vocale non ha potuto generare la risposta. Scegli un motore e una lingua in Sintesi vocale nelle impostazioni, oppure indicali in tts_engine e language. Non è stato risposto alla chiamata."
+    },
+    "reply_language_unsupported": {
+      "message": "Il motore di sintesi vocale non può parlare la lingua {language}. Scegline un'altra in Sintesi vocale nelle impostazioni o indicala in language. Non è stato risposto alla chiamata."
+    },
+    "reply_codec_unavailable": {
+      "message": "Questo Home Assistant non può codificare {codec}, il codec audio usato dalla stazione, quindi non può parlare al posto esterno. Non è stato risposto alla chiamata."
+    },
+    "reply_talkback_not_ready": {
+      "message": "È stato risposto alla chiamata, ma la stazione non ha aperto in tempo la via audio verso il posto esterno. Non è stato detto nulla e la chiamata è stata terminata."
+    },
+    "reply_not_played": {
+      "message": "La risposta non è stata riprodotta al posto esterno. La chiamata è stata terminata."
     },
     "unknown_unit": {
       "message": "La stazione non ha questo posto esterno."
@@ -2447,7 +2507,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Evento campanello e apertura porta sul posto esterno predefinito",
-      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
+      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
     }
   },
   "selector": {
@@ -2784,9 +2844,31 @@
         }
       }
     },
+    "reply_to_call": {
+      "name": "Rispondi con una frase",
+      "description": "Risponde a una chiamata che squilla, dice una frase al posto esterno con la sintesi vocale e riaggancia. La frase viene generata prima di rispondere: se non è possibile, la chiamata continua a squillare. Una chiamata a cui si è risposto viene sempre terminata, anche se la frase non è stata riprodotta. Restituisce se la frase è stata riprodotta e quanti secondi è durata.",
+      "fields": {
+        "call_id": {
+          "name": "ID chiamata",
+          "description": "La chiamata a cui rispondere, dall'attributo call_id di un evento campanello o di un sensore di chiamata. Non riesce se quella chiamata non è più quella attuale. Senza, viene presa la chiamata attuale."
+        },
+        "message": {
+          "name": "Messaggio",
+          "description": "La frase per il visitatore, al massimo 200 caratteri."
+        },
+        "tts_engine": {
+          "name": "Motore di sintesi vocale",
+          "description": "Il motore che dice la frase. Senza: il motore scelto in Sintesi vocale nelle impostazioni, altrimenti il motore predefinito di Home Assistant."
+        },
+        "language": {
+          "name": "Lingua",
+          "description": "La lingua della frase. Senza: la lingua scelta in Sintesi vocale nelle impostazioni, altrimenti quella del motore."
+        }
+      }
+    },
     "capture_doorbell_call": {
       "name": "Registra il video del campanello",
-      "description": "Registra un breve video in Home Assistant da una chiamata in arrivo o a richiesta quando le risorse multimediali sono libere.",
+      "description": "Registra un breve video in Home Assistant da una chiamata in arrivo o a richiesta quando le risorse multimediali sono libere. Con un'entità di riconoscimento vocale scelta nelle impostazioni IA, la risposta di una registrazione della chiamata con audio contiene anche ciò che è stato detto (transcript).",
       "fields": {
         "capture_mode": {
           "name": "Modalità di registrazione",
@@ -2802,7 +2884,7 @@
         },
         "output_path": {
           "name": "Percorso di uscita",
-          "description": "Percorso MP4 assoluto sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, un file univoco con data e ora sotto /media/c300x/. Le scritture simultanee sullo stesso percorso indicato vengono rifiutate."
+          "description": "Percorso MP4 assoluto sotto /media/c300x/. Per impostazione predefinita, un file univoco con data e ora sotto /media/c300x/. Le scritture simultanee sullo stesso percorso indicato vengono rifiutate."
         },
         "duration_seconds": {
           "name": "Durata",
@@ -2814,67 +2896,29 @@
         },
         "wav_output_dir": {
           "name": "Cartella dei file di registrazione",
-          "description": "Cartella di base sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Ogni registrazione ha i propri WAV, fotogrammi e metadati sotto captures/, in una cartella con il suo ID di registrazione. Per impostazione predefinita, /config/c300x/. I percorsi latest restano come puntatori di compatibilità; usa response_variable per i percorsi esatti."
+          "description": "Cartella di base sotto /media/c300x/. Ogni registrazione ha i propri WAV, fotogrammi e metadati sotto captures/, in una cartella con il suo ID di registrazione. Per impostazione predefinita, /media/c300x/. I percorsi latest restano come puntatori di compatibilità; usa response_variable per i percorsi esatti."
         },
         "announcement_path": {
           "name": "Percorso dell'annuncio",
-          "description": "File audio facoltativo su Home Assistant sotto /media/c300x/, /config/c300x/ o /config/www/c300x/, riprodotto attraverso il canale di conversazione della stazione durante la registrazione. Disponibile solo nella modalità campanello."
-        }
-      }
-    },
-    "run_ring_wyoming_analysis": {
-      "name": "Trascrivi l'audio del campanello con Wyoming Whisper",
-      "description": "Trascrive un file WAV grezzo esistente di una chiamata dal campanello con un servizio Wyoming Whisper locale e scrive un risultato JSON. Per impostazione predefinita usa /config/c300x/latest.capture.json e il suo latest.raw.wav; senza metadati di registrazione, il *.raw.wav più recente direttamente sotto /config/c300x/.",
-      "fields": {
-        "wyoming_host": {
-          "name": "Host Wyoming",
-          "description": "Nome host o indirizzo IP del servizio Wyoming Whisper, ad esempio core-whisper."
-        },
-        "wyoming_port": {
-          "name": "Porta Wyoming",
-          "description": "Porta TCP di Wyoming Whisper."
-        },
-        "capture_path": {
-          "name": "Percorso dei metadati di registrazione",
-          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/latest.capture.json se presente."
-        },
-        "wav_path": {
-          "name": "Percorso WAV",
-          "description": "Percorso facoltativo di un WAV mono sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, il WAV grezzo dei metadati di registrazione, di norma /config/c300x/latest.raw.wav."
-        },
-        "result_path": {
-          "name": "Percorso del risultato",
-          "description": "Percorso JSON facoltativo sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Vuoto seleziona analysis/result.json accanto ai metadati di registrazione, oppure /config/c300x/analysis/result.json per un WAV singolo. Non condividere percorsi personalizzati tra più dispositivi."
-        },
-        "language": {
-          "name": "Lingua",
-          "description": "Indicazione facoltativa della lingua per Whisper, ad esempio de o en."
-        },
-        "expected_phrase": {
-          "name": "Frase attesa",
-          "description": "Frase facoltativa da confrontare esattamente con la trascrizione."
+          "description": "File audio facoltativo su Home Assistant sotto /media/c300x/, riprodotto attraverso il canale di conversazione della stazione durante la registrazione. Disponibile solo nella modalità campanello."
         }
       }
     },
     "evaluate_ring_analysis": {
       "name": "Valuta l'analisi del campanello",
-      "description": "Valuta il risultato JSON di una trascrizione locale del campanello e, se richiesto, apre la porta solo quando la frase corrisponde esattamente. Questo servizio non esegue alcuna IA.",
+      "description": "Confronta ciò che un visitatore ha detto in una registrazione della chiamata con una frase esatta e, se richiesto, apre la porta solo in caso di corrispondenza. Il testo proviene dalla trascrizione integrata della registrazione (entità di riconoscimento vocale nelle impostazioni IA); questa azione non invia alcun audio.",
       "fields": {
-        "result_path": {
-          "name": "Percorso del risultato",
-          "description": "Percorso del risultato JSON sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/analysis/result.json."
-        },
-        "decision_path": {
-          "name": "Percorso della decisione",
-          "description": "Percorso JSON della decisione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/analysis/decision.json."
+        "expected_phrase": {
+          "name": "Frase attesa",
+          "description": "Frase esatta a cui deve corrispondere la trascrizione della registrazione. Maiuscole e minuscole, punteggiatura e spazi in più non contano; con più o meno parole non corrisponde mai."
         },
         "capture_path": {
           "name": "Percorso dei metadati di registrazione",
-          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, il capture_path registrato nel JSON del risultato."
+          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, come restituito da capture_doorbell_call in metadata_path. Per impostazione predefinita, /media/c300x/latest.capture.json, la registrazione più recente."
         },
-        "expected_phrase": {
-          "name": "Frase attesa",
-          "description": "Frase pronunciata esatta da far corrispondere quando il JSON del risultato non fornisce phrase_match."
+        "decision_path": {
+          "name": "Percorso della decisione",
+          "description": "Percorso JSON della decisione sotto /media/c300x/. Per impostazione predefinita, /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Apri se corrisponde",

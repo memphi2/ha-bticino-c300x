@@ -1,9 +1,8 @@
-"""Ring audio analysis service use cases."""
+"""The phrase decision on a transcribed ring recording."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -11,61 +10,33 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from ..exceptions import service_validation_error
-from ..ring_ai import async_run_wyoming_ring_analysis
 from ..ring_decision import async_evaluate_ring_analysis, async_mark_ring_capture_used
 from .common import raise_agent_command_failed
 
 
 class RingAnalysisUseCase:
-    """Run ring transcription and decision commands."""
+    """Decide on the transcript of a ring recording and optionally open the door."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
 
-    async def transcribe(
-        self,
-        *,
-        wyoming_host: str,
-        wyoming_port: int = 10300,
-        capture_path: str | None = None,
-        wav_path: str | None = None,
-        result_path: str | None = None,
-        language: str | None = None,
-        expected_phrase: str | None = None,
-    ) -> Path:
-        """Transcribe the latest C300X ring raw WAV through Wyoming Whisper."""
-
-        return await async_run_wyoming_ring_analysis(
-            self._hass,
-            wyoming_host=wyoming_host,
-            wyoming_port=wyoming_port,
-            capture_path=capture_path,
-            wav_path=wav_path,
-            result_path=result_path,
-            language=language,
-            expected_phrase=expected_phrase,
-        )
-
     async def evaluate(
         self,
         *,
-        result_path: str | None = None,
-        decision_path: str | None = None,
+        expected_phrase: str,
         capture_path: str | None = None,
-        expected_phrase: str | None = None,
+        decision_path: str | None = None,
         unlock_on_match: bool = False,
         unlock_entry: Any | None = None,
         unlock_target_provider: Callable[[], tuple[Any, str | None]] | None = None,
     ) -> None:
-        """Evaluate a ring-analysis result and optionally unlock."""
+        """Compare a recording's transcript with the phrase and optionally unlock."""
 
         decision = await async_evaluate_ring_analysis(
             self._hass,
-            result_path=result_path,
-            decision_path=decision_path,
-            capture_path=capture_path,
             expected_phrase=expected_phrase,
-            require_capture=unlock_on_match,
+            capture_path=capture_path,
+            decision_path=decision_path,
         )
         if not (decision.matched and unlock_on_match):
             return

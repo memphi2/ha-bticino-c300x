@@ -4779,6 +4779,7 @@ void c300x_media_bridge_status(const struct c300x_video *video, struct c300x_vid
     if (g_bridge.video == video) {
         status->bridge_running = g_bridge.running ? 1 : 0;
         status->unit_view_clients = view_unit_clients_locked(&g_bridge);
+        status->ring_preview_clients = c300x_ring_preview_clients(&g_bridge);
         status->view_running = view_status_locked(&g_bridge, &status->view, &status->view_fixed);
         status->view_station_joins = view_station_joins_locked(&g_bridge);
         status->picture_session = g_bridge.picture_session;

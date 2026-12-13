@@ -46,10 +46,9 @@ max_exceeded: silent
 
 trigger:
   - platform: state
+    # Without a state filter: with one, Home Assistant skips a description that
+    # has the same words as the one before.
     entity_id: !input description_sensor
-    not_to:
-      - unavailable
-      - unknown
 
 variables:
   intro: !input intro

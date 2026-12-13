@@ -16,6 +16,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.script import Script, async_validate_actions_config
+from homeassistant.helpers.trigger import (
+    async_initialize_triggers,
+    async_validate_trigger_config,
+)
 from homeassistant.util import dt as dt_util
 from homeassistant.util import yaml as ha_yaml
 
@@ -509,7 +513,6 @@ async def announce(phone: Phone, blueprint: dict[str, Any], old: core.State | No
 
 def test_a_new_description_is_spoken_on_the_speakers(tmp_path: Path) -> None:
     blueprint = announcement()
-    assert blueprint["trigger"] == [{"platform": "state", "entity_id": SENSOR, "not_to": ["unavailable", "unknown"]}]
     assert blueprint["mode"] == "queued"
 
     async def scenario(phone: Phone) -> None:
@@ -525,6 +528,33 @@ def test_a_new_description_is_spoken_on_the_speakers(tmp_path: Path) -> None:
         phone.called.clear()
         await announce(phone, blueprint, None, description_state("A neighbour.", 1))
         assert [call[1]["message"] for call in phone.called] == ["At the door: A neighbour."]
+
+    with_phone(tmp_path, scenario)
+
+
+def test_the_same_words_for_the_next_visitor_start_the_announcement(tmp_path: Path) -> None:
+    """Through Home Assistant's own trigger: only the attributes of the sensor change."""
+
+    blueprint = announcement()
+
+    async def scenario(phone: Phone) -> None:
+        hass = phone.hass
+        started: list[core.State] = []
+
+        async def run(variables: dict[str, Any], context: core.Context | None = None) -> None:
+            started.append(variables["trigger"]["to_state"])
+
+        config = await async_validate_trigger_config(hass, cv.TRIGGER_SCHEMA(blueprint["trigger"]))
+        remove = await async_initialize_triggers(
+            hass, config, run, "automation", "announcement", lambda *args, **kwargs: None,
+        )
+        assert remove is not None
+        for visit in ("a", "b"):
+            new = description_state("A courier.", 1, visit)
+            hass.states.async_set(SENSOR, new.state, new.attributes)
+            await hass.async_block_till_done()
+        remove()
+        assert [state.attributes["visit_id"] for state in started] == ["a", "b"]
 
     with_phone(tmp_path, scenario)
 

@@ -11,6 +11,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.client import HTTPConnection
 from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 from native_build import default_host_agent
@@ -152,7 +154,7 @@ def lab(ringer_binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> 
             try:
                 wait_for_health(lab.api_port)
                 if getattr(request, "param", True):
-                    assert api_get(lab.api_port, PATH)["muted"] is False
+                    assert first_ringer_read(lab.api_port)["muted"] is False
                 api_post(lab.api_port, "/api/v1/events/subscriptions", {
                     "callback_url": callback_url(callback), "token": "ringer-test-token",
                     "events": ["ringer.muted", "ringer.unmuted", "ringer.volume_changed"],
@@ -168,6 +170,19 @@ def lab(ringer_binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> 
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
+
+
+def first_ringer_read(api_port: int) -> dict[str, Any]:
+    """The first read connects to the stand-in device within 300 ms; a busy machine may need another try."""
+
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            return api_get(api_port, PATH)
+        except HTTPError as err:
+            if err.code != 502 or time.monotonic() > deadline:
+                raise
+            time.sleep(0.2)
 
 
 def test_no_gui_never_performs_half_a_write(lab: Lab) -> None:

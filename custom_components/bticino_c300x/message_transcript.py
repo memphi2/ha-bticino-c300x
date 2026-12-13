@@ -136,9 +136,11 @@ class MessageTranscripts:
             text = await async_transcribe_pcm(self.hass, entity, pcm) if pcm else None
         except C300XAgentApiError as err:
             self._failed(f"message_unavailable:{type(err).__name__}")
+            self._check_next()
             return
         except TranscriptionFailed as err:
             self._failed(err.cause)
+            self._check_next()
             return
         if self.closed:
             return
@@ -150,7 +152,13 @@ class MessageTranscripts:
         self.store.async_delay_save(self._payload, 1)
         # The sensor writes its state again; a message that came in meanwhile is next.
         async_dispatcher_send(self.hass, SIGNAL_VIDEO_MESSAGES_CHANGED, self.entry.entry_id)
-        asyncio.get_running_loop().call_soon(self.check)
+        self._check_next()
+
+    def _check_next(self) -> None:
+        """A message that came in during this transcription is next, also after a failure."""
+
+        if not self.closed:
+            asyncio.get_running_loop().call_soon(self.check)
 
     def _forget_deleted(self, messages: dict[str, Any]) -> None:
         """Drop the text of a message the station no longer stores."""

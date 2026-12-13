@@ -571,6 +571,33 @@ def test_messages_are_transcribed_one_after_the_other(monkeypatch) -> None:
     asyncio.run(run())
 
 
+def test_a_message_that_came_in_during_a_failed_transcription_is_transcribed_next(monkeypatch) -> None:
+    async def run() -> None:
+        lab = Lab(monkeypatch, message(1), stt_entity=ENTITY)
+        release = asyncio.Event()
+
+        async def first_fails() -> str:
+            await release.wait()
+            if len(lab.calls) == 1:
+                raise TranscriptionFailed("timeout")
+            return "Zweite Nachricht."
+
+        lab.answer = first_fails
+        transcripts = await lab.setup()
+        transcripts.check()
+        await asyncio.sleep(0.01)
+        # The second message arrives while the first is transcribed; its notice is ignored then.
+        lab.messages(message(1), message(2))
+        transcripts.messages_changed("entry-1")
+        assert len(lab.calls) == 1
+        release.set()
+        await settle(transcripts)
+        assert len(lab.calls) == 2
+        assert {key: record["text"] for key, record in transcripts.records.items()} == {"message_2": "Zweite Nachricht."}
+
+    asyncio.run(run())
+
+
 def test_an_unload_cancels_a_running_transcription_and_stores_nothing(monkeypatch, caplog) -> None:
     async def run() -> None:
         lab = Lab(monkeypatch, message(1), stt_entity=ENTITY)

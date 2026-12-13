@@ -699,8 +699,7 @@ def test_capture_runs_ffmpeg_after_rtsp_ready(monkeypatch: pytest.MonkeyPatch, t
                 True,
         ),
     ) in calls
-    # A recording sends nothing to the station: the talk path is half duplex and
-    # the outdoor unit's voice would not reach the clip.
+    # Without an announcement Home Assistant sends no sound of its own.
     assert not [call for call in calls if call[0] == "talkback"]
     metadata_path = _capture_metadata_path(tmp_path / "config" / "media" / "c300x")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))

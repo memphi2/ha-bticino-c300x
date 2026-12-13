@@ -195,9 +195,8 @@ async def _async_capture_to_output(
     )
     talkback_stop = threading.Event()
     talkback_task: asyncio.Task[None] | None = None
-    # Only an announcement sends to the station. The station's talk path is
-    # half duplex: while the indoor side sends, even silence, the outdoor
-    # unit's voice does not reach the recording.
+    # Only an announcement is sent from here. Without one the agent itself
+    # keeps the answered call's sound path open.
     if not on_demand and announcement is not None:
         talkback_task = asyncio.create_task(
             _async_keep_talkback_alive_when_ready(

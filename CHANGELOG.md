@@ -1187,8 +1187,6 @@ Settings:
 
 ## v2.8.2 - 2026-11-22
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 Camera:
 
 - Optional **960x576** High video on the verified C300X 1.7.19 and 2.0.2 media builds.
@@ -1230,8 +1228,6 @@ Settings:
 
 ## v2.8.1 - 2026-11-22
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 Fixed:
 
 - The Display restore no longer reports `display_library_restore_failed`
@@ -1253,8 +1249,6 @@ Speaker:
   last result in words, for example **Interrupted by a call or camera view**.
 
 ## v2.8.0 - 2026-11-22
-
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
 
 Camera:
 
@@ -1363,8 +1357,6 @@ Fixed:
 
 ## v2.7.0 - 2026-11-20
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
 2.6.0 was withdrawn; this section lists everything since 2.5.1.
 
 Display:
@@ -1461,10 +1453,8 @@ Agent:
 
 ## v2.5.1 - 2026-11-19
 
-[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/oliver7557)
-
-- A second test device is wanted: contribute on
-  [Ko-fi](https://ko-fi.com/oliver7557) or with hardware, see the README.
+- A second test device is wanted: contribute
+  hardware, see the README.
   Every contribution is voluntary and very welcome; support and new features
   stay open to everyone either way.
 - Support C300X firmware `2.0.2` in addition to `1.7.x`. The routing patch

@@ -136,7 +136,3 @@ contribution towards a second unit, or a used or defective Classe 300X
 (`344642` or `344643`), is welcome in a
 [discussion](https://github.com/memphi2/ha-bticino-c300x/discussions/new?category=general).
 It is voluntary; support and features stay open to everyone.
-
-<p align="center">
-  <a href="https://ko-fi.com/oliver7557"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
-</p>

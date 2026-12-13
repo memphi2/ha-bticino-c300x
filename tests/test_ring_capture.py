@@ -699,7 +699,9 @@ def test_capture_runs_ffmpeg_after_rtsp_ready(monkeypatch: pytest.MonkeyPatch, t
                 True,
         ),
     ) in calls
-    assert ("talkback", ("192.0.2.10", None, False)) in calls
+    # A recording sends nothing to the station: the talk path is half duplex and
+    # the outdoor unit's voice would not reach the clip.
+    assert not [call for call in calls if call[0] == "talkback"]
     metadata_path = _capture_metadata_path(tmp_path / "config" / "media" / "c300x")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     assert metadata["capture_id"]
@@ -1686,33 +1688,6 @@ def _talkback_failure_entry(tmp_path: Path) -> tuple[Any, Any, Path]:
         ),
         target,
     )
-
-
-def test_a_talkback_failure_does_not_fail_a_finished_recording(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    hass, entry, target = _talkback_failure_entry(tmp_path)
-
-    async def _ffmpeg(_url: Any, path: Path, **_kwargs: Any) -> None:
-        await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-        await asyncio.to_thread(path.write_bytes, b"clip")
-
-    async def _failing_talkback(*_args: Any, **_kwargs: Any) -> None:
-        raise HomeAssistantError("C300X talkback was not ready for announcement playback")
-
-    _capture_fakes(monkeypatch, _ffmpeg)
-    monkeypatch.setattr(
-        "custom_components.bticino_c300x.ring_capture._async_keep_talkback_alive_when_ready",
-        _failing_talkback,
-    )
-
-    metadata = asyncio.run(
-        async_capture_doorbell_ring_call(hass, entry, output_path=str(target), include_audio=True)
-    )
-
-    assert metadata["output_path"] == str(target)
-    assert target.read_bytes() == b"clip"
-    assert "talkback keepalive ended with an error" in caplog.text
 
 
 def test_an_announcement_failure_still_fails_the_capture(

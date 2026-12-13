@@ -570,6 +570,11 @@ At most 1,000 images or 128 MiB per station are kept; the oldest go first.
 When an image fails, the station's **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
 
+The station card and the card for the identified entrance can both show
+the incoming call, even in separate browsers. The entrance preview is
+video-only until you answer. It stops if the call ends or the station
+reports a different caller. Other entrance cards do not start playback.
+
 ### Visitor Description
 
 Home Assistant can say in one sentence who or what the visitor image of a
@@ -616,11 +621,6 @@ fails, the Home Assistant log names the cause once.
 The **BTicino strict phrase decision** blueprint compares this text of the
 latest ring recording with a phrase you set. The whole text must be the
 phrase; upper and lower case, punctuation and extra blanks do not count.
-
-The station card and the card for the identified entrance can both show
-the incoming call, even in separate browsers. The entrance preview is
-video-only until you answer. It stops if the call ends or the station
-reports a different caller. Other entrance cards do not start playback.
 
 ## Recording a Ring
 

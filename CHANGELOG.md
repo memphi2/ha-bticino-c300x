@@ -48,6 +48,16 @@ Breaking changes:
   compare the phrase with the built-in transcript of the ring recording.
   The `result_path` field and input are gone, and `expected_phrase` is now
   required. Open an automation made from the blueprint and save it again.
+- **One folder for recordings:** ring recordings, their work files (sound,
+  pictures, details) and the files of the strict phrase decision now live
+  only in `/media/c300x/`. Paths in `capture_doorbell_call`,
+  `evaluate_ring_analysis` and the blueprints must be below `/media/c300x/`;
+  `/config/c300x/` and `/config/www/c300x/` are no longer accepted. The
+  sound, pictures and details of a recording are therefore listed in Home
+  Assistant's media browser like the clips.
+  Files that earlier versions left in `/config/c300x/` stay there, are no
+  longer used, and can be deleted. If you set paths in an automation, change
+  them to `/media/c300x/`.
 
 Fixed:
 

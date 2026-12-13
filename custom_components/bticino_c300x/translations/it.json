@@ -2884,7 +2884,7 @@
         },
         "output_path": {
           "name": "Percorso di uscita",
-          "description": "Percorso MP4 assoluto sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, un file univoco con data e ora sotto /media/c300x/. Le scritture simultanee sullo stesso percorso indicato vengono rifiutate."
+          "description": "Percorso MP4 assoluto sotto /media/c300x/. Per impostazione predefinita, un file univoco con data e ora sotto /media/c300x/. Le scritture simultanee sullo stesso percorso indicato vengono rifiutate."
         },
         "duration_seconds": {
           "name": "Durata",
@@ -2896,11 +2896,11 @@
         },
         "wav_output_dir": {
           "name": "Cartella dei file di registrazione",
-          "description": "Cartella di base sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Ogni registrazione ha i propri WAV, fotogrammi e metadati sotto captures/, in una cartella con il suo ID di registrazione. Per impostazione predefinita, /config/c300x/. I percorsi latest restano come puntatori di compatibilità; usa response_variable per i percorsi esatti."
+          "description": "Cartella di base sotto /media/c300x/. Ogni registrazione ha i propri WAV, fotogrammi e metadati sotto captures/, in una cartella con il suo ID di registrazione. Per impostazione predefinita, /media/c300x/. I percorsi latest restano come puntatori di compatibilità; usa response_variable per i percorsi esatti."
         },
         "announcement_path": {
           "name": "Percorso dell'annuncio",
-          "description": "File audio facoltativo su Home Assistant sotto /media/c300x/, /config/c300x/ o /config/www/c300x/, riprodotto attraverso il canale di conversazione della stazione durante la registrazione. Disponibile solo nella modalità campanello."
+          "description": "File audio facoltativo su Home Assistant sotto /media/c300x/, riprodotto attraverso il canale di conversazione della stazione durante la registrazione. Disponibile solo nella modalità campanello."
         }
       }
     },
@@ -2914,11 +2914,11 @@
         },
         "capture_path": {
           "name": "Percorso dei metadati di registrazione",
-          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/, come restituito da capture_doorbell_call in metadata_path. Per impostazione predefinita, /config/c300x/latest.capture.json, la registrazione più recente."
+          "description": "File JSON facoltativo con i metadati della registrazione sotto /media/c300x/, come restituito da capture_doorbell_call in metadata_path. Per impostazione predefinita, /media/c300x/latest.capture.json, la registrazione più recente."
         },
         "decision_path": {
           "name": "Percorso della decisione",
-          "description": "Percorso JSON della decisione sotto /media/c300x/, /config/c300x/ o /config/www/c300x/. Per impostazione predefinita, /config/c300x/analysis/decision.json."
+          "description": "Percorso JSON della decisione sotto /media/c300x/. Per impostazione predefinita, /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Apri se corrisponde",

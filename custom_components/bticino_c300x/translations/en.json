@@ -2884,7 +2884,7 @@
         },
         "output_path": {
           "name": "Output path",
-          "description": "Absolute MP4 path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
+          "description": "Absolute MP4 path below /media/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
         },
         "duration_seconds": {
           "name": "Duration",
@@ -2896,11 +2896,11 @@
         },
         "wav_output_dir": {
           "name": "Capture file directory",
-          "description": "Base directory below /media/c300x/, /config/c300x/, or /config/www/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /config/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
+          "description": "Base directory below /media/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /media/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
         },
         "announcement_path": {
           "name": "Announcement path",
-          "description": "Optional HA-local audio file below /media/c300x/, /config/c300x/, or /config/www/c300x/ to play through the station talkback while capturing. Available only in ring mode."
+          "description": "Optional HA-local audio file below /media/c300x/ to play through the station talkback while capturing. Available only in ring mode."
         }
       }
     },
@@ -2914,11 +2914,11 @@
         },
         "capture_path": {
           "name": "Capture metadata path",
-          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/, as capture_doorbell_call returns it in metadata_path. Defaults to /config/c300x/latest.capture.json, the latest recording."
+          "description": "Optional capture metadata JSON below /media/c300x/, as capture_doorbell_call returns it in metadata_path. Defaults to /media/c300x/latest.capture.json, the latest recording."
         },
         "decision_path": {
           "name": "Decision path",
-          "description": "JSON decision path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/decision.json."
+          "description": "JSON decision path below /media/c300x/. Defaults to /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Unlock on match",

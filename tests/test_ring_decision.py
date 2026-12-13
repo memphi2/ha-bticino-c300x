@@ -14,9 +14,6 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bticino_c300x import ring_decision as ring_decision_module
 from custom_components.bticino_c300x.ring_decision import (
-    DEFAULT_RING_ANALYSIS_DECISION_PATH,
-    DEFAULT_RING_CAPTURE_METADATA_PATH,
-    DEFAULT_USED_RING_CAPTURES_PATH,
     _capture_guardrail_result,
     _capture_is_stale,
     _phrase_match,
@@ -53,7 +50,7 @@ class _FakeHass:
 def _capture(root: Path, capture_id: str = "capture-1", *, latest: bool = True, **changes: Any) -> Path:
     """A capture's metadata file as the capture and its transcription leave it."""
 
-    work = root / "c300x" / "captures" / capture_id
+    work = root / "media" / "c300x" / "captures" / capture_id
     work.mkdir(parents=True, exist_ok=True)
     path = work / "latest.capture.json"
     payload = {
@@ -65,19 +62,19 @@ def _capture(root: Path, capture_id: str = "capture-1", *, latest: bool = True, 
     path.write_text(json.dumps({key: value for key, value in payload.items() if value is not None}),
                     encoding="utf-8")
     if latest:
-        alias = root / "c300x" / "latest.capture.json"
+        alias = root / "media" / "c300x" / "latest.capture.json"
         alias.unlink(missing_ok=True)
         alias.symlink_to(path)
     return path
 
 
 def _decision(root: Path) -> dict[str, Any]:
-    return json.loads((root / "c300x" / "analysis" / "decision.json").read_text(encoding="utf-8"))
+    return json.loads((root / "media" / "c300x" / "analysis" / "decision.json").read_text(encoding="utf-8"))
 
 
 def _evaluate(hass: Any, root: Path, **options: Any) -> Any:
     options.setdefault("expected_phrase", "open the door")
-    options.setdefault("decision_path", str(root / "c300x" / "analysis" / "decision.json"))
+    options.setdefault("decision_path", str(root / "media" / "c300x" / "analysis" / "decision.json"))
     return asyncio.run(async_evaluate_ring_analysis(hass, **options))
 
 
@@ -112,13 +109,13 @@ def test_defaults_are_the_latest_capture_and_the_analysis_directory(tmp_path: Pa
     hass = SimpleNamespace(config=_FakeConfig(tmp_path))
     capture = _capture(tmp_path)
 
-    assert DEFAULT_RING_CAPTURE_METADATA_PATH == "/config/c300x/latest.capture.json"
-    assert DEFAULT_RING_ANALYSIS_DECISION_PATH == "/config/c300x/analysis/decision.json"
-    assert DEFAULT_USED_RING_CAPTURES_PATH == "/config/c300x/analysis/used_captures.json"
+    media = tmp_path / "media" / "c300x"
+    assert _ring_decision_path(hass, None) == media / "analysis" / "decision.json"
+    assert _used_captures_path(hass) == media / "analysis" / "used_captures.json"
     # The latest pointer and the run's own file are the same recording.
     assert _ring_capture_metadata_path(hass, None) == capture
     assert _ring_capture_metadata_path(hass, str(capture)) == capture
-    decision = tmp_path / "c300x" / "analysis" / "decision.json"
+    decision = tmp_path / "media" / "c300x" / "analysis" / "decision.json"
     assert _ring_decision_path(hass, str(decision)) == decision
 
 
@@ -134,7 +131,7 @@ def test_capture_and_decision_paths_reject_invalid_targets(tmp_path: Path) -> No
     with pytest.raises(HomeAssistantError, match="paths must be below"):
         _ring_capture_metadata_path(hass, str(tmp_path / "outside.capture.json"))
     with pytest.raises(HomeAssistantError, match="must be a JSON file"):
-        _ring_decision_path(hass, str(tmp_path / "c300x" / "decision.txt"))
+        _ring_decision_path(hass, str(tmp_path / "media" / "c300x" / "decision.txt"))
     with pytest.raises(HomeAssistantError, match="paths must be below"):
         _ring_decision_path(hass, str(tmp_path / "decision.json"))
 
@@ -146,7 +143,7 @@ def test_the_transcript_of_the_latest_capture_decides_and_the_decision_is_writte
     evaluated = _evaluate(hass, tmp_path)
 
     assert (evaluated.matched, evaluated.phrase_match) == (True, True)
-    assert evaluated.decision_path == tmp_path / "c300x" / "analysis" / "decision.json"
+    assert evaluated.decision_path == tmp_path / "media" / "c300x" / "analysis" / "decision.json"
     assert (evaluated.capture_id, evaluated.capture_entry_id, evaluated.capture_mode) == (
         "capture-1", "entry-1", "ring",
     )
@@ -212,7 +209,7 @@ def test_a_fresh_capture_is_consumed_once(tmp_path: Path) -> None:
     payload = _decision(tmp_path)
     assert payload["capture_guardrails_ok"] is False
     assert payload["capture_guardrail_reasons"] == ["capture_already_used"]
-    used = tmp_path / "c300x" / "analysis" / "used_captures.json"
+    used = tmp_path / "media" / "c300x" / "analysis" / "used_captures.json"
     assert "capture-1" in json.loads(used.read_text(encoding="utf-8"))["captures"]
 
 
@@ -222,7 +219,7 @@ def test_evaluating_without_consuming_leaves_the_capture_usable(tmp_path: Path) 
 
     assert _evaluate(hass, tmp_path).matched is True
     assert _evaluate(hass, tmp_path).matched is True
-    assert not (tmp_path / "c300x" / "analysis" / "used_captures.json").exists()
+    assert not (tmp_path / "media" / "c300x" / "analysis" / "used_captures.json").exists()
 
 
 def test_an_old_capture_never_matches(tmp_path: Path) -> None:
@@ -233,14 +230,14 @@ def test_an_old_capture_never_matches(tmp_path: Path) -> None:
 
     assert (evaluated.matched, evaluated.phrase_match) == (False, True)
     assert _decision(tmp_path)["capture_guardrail_reasons"] == ["capture_stale"]
-    assert not (tmp_path / "c300x" / "analysis" / "used_captures.json").exists()
+    assert not (tmp_path / "media" / "c300x" / "analysis" / "used_captures.json").exists()
 
 
 @pytest.mark.parametrize("case", ["missing", "outside", "invalid_json", "not_object", "no_capture_id", "wrong_name"])
 def test_a_capture_that_cannot_be_read_never_matches(tmp_path: Path, case: str) -> None:
     hass = _FakeHass(tmp_path)
-    root = tmp_path / "c300x"
-    root.mkdir()
+    root = tmp_path / "media" / "c300x"
+    root.mkdir(parents=True)
     path = root / "latest.capture.json"
     if case == "outside":
         path = tmp_path / "latest.capture.json"
@@ -268,7 +265,7 @@ def test_a_capture_that_cannot_be_read_never_matches(tmp_path: Path, case: str) 
 def test_a_broken_ledger_blocks_the_match_and_is_left_alone(tmp_path: Path) -> None:
     hass = _FakeHass(tmp_path)
     _capture(tmp_path)
-    used = tmp_path / "c300x" / "analysis" / "used_captures.json"
+    used = tmp_path / "media" / "c300x" / "analysis" / "used_captures.json"
     used.parent.mkdir(parents=True)
     used.write_text("{", encoding="utf-8")
 
@@ -313,7 +310,7 @@ def test_mark_ring_capture_used_ignores_empty_capture_id(tmp_path: Path) -> None
 
     assert asyncio.run(async_mark_ring_capture_used(hass, " ")) is False
     assert asyncio.run(async_mark_ring_capture_used(hass, None)) is False
-    assert not (tmp_path / "c300x" / "analysis" / "used_captures.json").exists()
+    assert not (tmp_path / "media" / "c300x" / "analysis" / "used_captures.json").exists()
 
 
 def test_used_capture_helpers_fall_back_without_hass_config(
@@ -321,8 +318,9 @@ def test_used_capture_helpers_fall_back_without_hass_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     hass = SimpleNamespace()
-    used = tmp_path / "used_captures.json"
-    monkeypatch.setattr(ring_decision_module, "DEFAULT_USED_RING_CAPTURES_PATH", str(used))
+    used = tmp_path / "analysis" / "used_captures.json"
+    used.parent.mkdir()
+    monkeypatch.setattr(ring_decision_module, "capture_root", lambda _hass: tmp_path)
     monkeypatch.setattr(
         ring_decision_module,
         "_safe_c300x_path",
@@ -343,5 +341,5 @@ def test_mark_capture_used_uses_thread_fallback(
 
     asyncio.run(async_mark_ring_capture_used(hass, "capture-thread"))
 
-    used = tmp_path / "c300x" / "analysis" / "used_captures.json"
+    used = tmp_path / "media" / "c300x" / "analysis" / "used_captures.json"
     assert "capture-thread" in json.loads(used.read_text(encoding="utf-8"))["captures"]

@@ -2884,7 +2884,7 @@
         },
         "output_path": {
           "name": "Ausgabepfad",
-          "description": "Absoluter MP4-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe eine eindeutige Datei mit Zeitstempel unter /media/c300x/. Gleichzeitiges Schreiben auf denselben angegebenen Pfad wird abgelehnt."
+          "description": "Absoluter MP4-Pfad unter /media/c300x/. Ohne Angabe eine eindeutige Datei mit Zeitstempel unter /media/c300x/. Gleichzeitiges Schreiben auf denselben angegebenen Pfad wird abgelehnt."
         },
         "duration_seconds": {
           "name": "Dauer",
@@ -2896,11 +2896,11 @@
         },
         "wav_output_dir": {
           "name": "Verzeichnis der Aufnahmedateien",
-          "description": "Basisverzeichnis unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Jede Aufnahme hat eigene WAV-Dateien, Einzelbilder und Metadaten unter captures/ in einem Ordner mit ihrer Aufnahme-ID. Ohne Angabe /config/c300x/. Die Latest-Pfade bleiben als Kompatibilitätsverweise erhalten; nutze response_variable für die genauen Pfade."
+          "description": "Basisverzeichnis unter /media/c300x/. Jede Aufnahme hat eigene WAV-Dateien, Einzelbilder und Metadaten unter captures/ in einem Ordner mit ihrer Aufnahme-ID. Ohne Angabe /media/c300x/. Die Latest-Pfade bleiben als Kompatibilitätsverweise erhalten; nutze response_variable für die genauen Pfade."
         },
         "announcement_path": {
           "name": "Ansagepfad",
-          "description": "Optionale Audiodatei auf Home Assistant unter /media/c300x/, /config/c300x/ oder /config/www/c300x/, die während der Aufnahme über das Gegensprechen der Station abgespielt wird. Nur im Modus Klingelruf verfügbar."
+          "description": "Optionale Audiodatei auf Home Assistant unter /media/c300x/, die während der Aufnahme über das Gegensprechen der Station abgespielt wird. Nur im Modus Klingelruf verfügbar."
         }
       }
     },
@@ -2914,11 +2914,11 @@
         },
         "capture_path": {
           "name": "Pfad der Aufnahme-Metadaten",
-          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/, wie capture_doorbell_call sie in metadata_path zurückgibt. Ohne Angabe /config/c300x/latest.capture.json, die neueste Aufnahme."
+          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, wie capture_doorbell_call sie in metadata_path zurückgibt. Ohne Angabe /media/c300x/latest.capture.json, die neueste Aufnahme."
         },
         "decision_path": {
           "name": "Entscheidungspfad",
-          "description": "JSON-Pfad der Entscheidung unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/decision.json."
+          "description": "JSON-Pfad der Entscheidung unter /media/c300x/. Ohne Angabe /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Bei Übereinstimmung öffnen",

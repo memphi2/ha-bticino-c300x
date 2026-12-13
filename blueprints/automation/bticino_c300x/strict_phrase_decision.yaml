@@ -23,12 +23,12 @@ blueprint:
         text:
     capture_path:
       name: Capture metadata path
-      default: /config/c300x/latest.capture.json
+      default: /media/c300x/latest.capture.json
       selector:
         text:
     decision_path:
       name: Decision path
-      default: /config/c300x/analysis/decision.json
+      default: /media/c300x/analysis/decision.json
       selector:
         text:
     unlock_on_match:

@@ -31,7 +31,7 @@ blueprint:
     capture_file_dir:
       name: Capture file directory
       description: Base directory for isolated recording workspaces. Latest WAV, frame and metadata paths remain pointers to the most recent capture.
-      default: /config/c300x
+      default: /media/c300x
       selector:
         text:
 

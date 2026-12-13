@@ -72,14 +72,12 @@ from .value_parsing import optional_mapping
 
 _LOGGER = logging.getLogger(__name__)
 _RTSP_READY_TIMEOUT_SECONDS = 5.0
-_CAPTURE_WORK_DIR = Path("/config/c300x")
 RING_CAPTURE_PLAYBACK_MIME_TYPE = "video/mp4"
 _CAPTURE_FRAME_COUNT = 3
 _CAPTURE_FRAME_START_SECONDS = 1.0
 _CAPTURE_FRAME_END_MARGIN_SECONDS = 0.2
 _CAPTURE_PROBE_BYTES = 1024 * 1024
 _CAPTURE_PROBE_MICROSECONDS = 5_000_000
-DEFAULT_RING_CAPTURE_METADATA_GLOB = "/config/c300x/*.capture.json"
 
 
 async def async_capture_doorbell_ring_call(
@@ -573,8 +571,14 @@ def ring_capture_media_path(hass: Any, file_name: str) -> Path | None:
     return None
 
 
-def _default_capture_output_dir(hass: Any) -> Path:
+def capture_root(hass: Any) -> Path:
+    """The one folder for clips, work folders, metadata and analysis files."""
+
     return _capture_media_dirs(hass)[0]
+
+
+def _default_capture_output_dir(hass: Any) -> Path:
+    return capture_root(hass)
 
 
 def _capture_media_dirs(hass: Any) -> tuple[Path, ...]:
@@ -650,13 +654,7 @@ def _capture_work_dir(hass: Any, wav_output_dir: str | None = None) -> Path:
                 "C300X capture WAV output must be a directory, not a file"
             )
         return resolved
-    config = getattr(hass, "config", None)
-    target = (
-        Path(config.path("c300x"))
-        if config is not None and hasattr(config, "path")
-        else _CAPTURE_WORK_DIR
-    )
-    return _safe_c300x_path(hass, target, "capture work directory")
+    return _safe_c300x_path(hass, capture_root(hass), "capture work directory")
 
 
 def _announcement_input_path(hass: Any, announcement_path: str | None) -> Path | None:
@@ -689,7 +687,6 @@ async def _async_announcement_input_path(
 
 
 def _safe_c300x_path(hass: Any, target: Path, path_kind: str) -> Path:
-    target = _normalize_ha_www_alias(hass, target)
     if not target.is_absolute():
         raise HomeAssistantError(f"C300X {path_kind} path must be absolute")
     try:
@@ -698,38 +695,13 @@ def _safe_c300x_path(hass: Any, target: Path, path_kind: str) -> Path:
         # ValueError: an embedded NUL byte.
         raise HomeAssistantError(f"Invalid C300X {path_kind} path") from err
 
-    allowed_roots = [Path("/media/c300x"), Path("/config/c300x")]
-    config = getattr(hass, "config", None)
-    if config is not None and hasattr(config, "path"):
-        allowed_roots.append(Path(config.path("c300x")))
-        allowed_roots.append(Path(config.path("media", "c300x")))
-        allowed_roots.append(Path(config.path("www", "c300x")))
-        media_dirs = getattr(config, "media_dirs", None)
-        if isinstance(media_dirs, Mapping):
-            allowed_roots.extend(
-                media_dir / "c300x"
-                for media_dir in (
-                    _media_dir_path(value) for value in media_dirs.values()
-                )
-                if media_dir is not None
-            )
-    else:
-        allowed_roots.append(Path("/config/www/c300x"))
+    allowed_roots = list(_capture_media_dirs(hass))
     allowed = [_resolve_root(root) for root in allowed_roots]
     if not any(resolved == root or root in resolved.parents for root in allowed):
         raise HomeAssistantError(
-            "C300X paths must be below /media/c300x, /config/c300x, or /config/www/c300x"
+            "C300X paths must be below /media/c300x"
         )
     return resolved
-
-
-def _normalize_ha_www_alias(hass: Any, target: Path) -> Path:
-    if target.parts[:3] != ("/", "www", "c300x"):
-        return target
-    config = getattr(hass, "config", None)
-    if config is None or not hasattr(config, "path"):
-        return target
-    return Path(config.path("www", "c300x")).joinpath(*target.parts[3:])
 
 
 def _resolve_root(path: Path) -> Path:

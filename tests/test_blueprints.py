@@ -560,7 +560,7 @@ def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
         "decision_path": "decision_path", "unlock_on_match": "unlock_on_match",
     }
     assert "result_path" not in data["blueprint"]["input"]
-    assert data["blueprint"]["input"]["capture_path"]["default"] == "/config/c300x/latest.capture.json"
+    assert data["blueprint"]["input"]["capture_path"]["default"] == "/media/c300x/latest.capture.json"
     assert "speech-to-text entity" in data["blueprint"]["description"]
     assert action["data"]["unlock_on_match"] == "unlock_on_match"
     # The station opens the door of the unit that called; a unit opens its own.

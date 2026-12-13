@@ -62,7 +62,7 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert list(decision) == ["expected_phrase", "capture_path", "decision_path", "unlock_on_match"]
     assert {key for key, field in decision.items() if field["required"]} == {"expected_phrase"}
     assert list(_strings()["evaluate_ring_analysis"]["fields"]) == list(decision)
-    assert "/config/c300x/latest.capture.json" in _texts("evaluate_ring_analysis")
+    assert "/media/c300x/latest.capture.json" in _texts("evaluate_ring_analysis")
     assert "result.json" not in _texts("evaluate_ring_analysis")
     assert "\n    unlock_on_match:\n" in sections["evaluate_ring_analysis"]
     assert "\n    lock_id:\n" not in sections["evaluate_ring_analysis"]
@@ -71,7 +71,7 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "the outdoor unit that rang in the recording" in unlock
     assert "a target of another outdoor unit is refused" in unlock
     assert "otherwise the unit of the current call" not in unlock
-    assert "/config/c300x/analysis/decision.json" in _texts("evaluate_ring_analysis")
+    assert "/media/c300x/analysis/decision.json" in _texts("evaluate_ring_analysis")
 
 
 def test_services_yaml_exposes_home_call_controls() -> None:

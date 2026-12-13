@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Synthèse vocale",
-        "description": "Les notifications parlées (action Notify avec tts: true ou l'ancien mode speech ou both) utilisent ce moteur et cette langue. Avec un moteur local comme Piper, rien ne quitte votre réseau. Sans choix, Home Assistant utilise son moteur par défaut, celui du cloud si Home Assistant Cloud est configuré. tts_engine et language dans une notification passent avant ces réglages.",
+        "description": "Les réponses rapides et les notifications parlées (action Notify avec tts: true ou l'ancien mode speech ou both) utilisent ce moteur et cette langue. Avec un moteur local comme Piper, rien ne quitte votre réseau. Sans choix, Home Assistant utilise son moteur par défaut, celui du cloud si Home Assistant Cloud est configuré. tts_engine et language dans une notification passent avant ces réglages.",
         "data": {
           "tts_engine": "Moteur de synthèse vocale",
           "tts_language": "Langue"
@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "IA",
-        "description": "Après une sonnerie, l'image enregistrée du visiteur peut être décrite en une phrase. La phrase apparaît dans le capteur Description du visiteur et sous l'image sur la carte. Pour cela, l'image est envoyée à l'entité AI Task que vous choisissez ici ; selon l'entité, il peut s'agir d'un service cloud. Sans entité, rien n'est envoyé. Ce qu'un visiteur dit dans un enregistrement de sonnerie ou dans un message vidéo du répondeur peut aussi être mis par écrit. Pour cela, le son de l'enregistrement ou du message est envoyé à l'entité de reconnaissance vocale que vous choisissez ici, qui peut aussi être un service cloud. Sans cette entité, aucun son n'est envoyé.",
+        "description": "Après une sonnerie, l'image enregistrée du visiteur peut être décrite en une phrase. La phrase apparaît dans le capteur Description du visiteur et sur l'image dans la carte. Pour cela, l'image est envoyée à l'entité AI Task que vous choisissez ici ; selon l'entité, il peut s'agir d'un service cloud. Sans entité, rien n'est envoyé. Ce qu'un visiteur dit dans un enregistrement de sonnerie ou dans un message vidéo du répondeur peut aussi être mis par écrit. Pour cela, le son de l'enregistrement ou du message est envoyé à l'entité de reconnaissance vocale que vous choisissez ici, qui peut aussi être un service cloud. Sans cette entité, aucun son n'est envoyé.",
         "data": {
           "ai_task_entity": "Entité AI Task",
           "ai_instructions": "Instructions",

@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Voz",
-        "description": "Las notificaciones habladas (acción Notify con tts: true, o el modo heredado speech o both) usan este motor y este idioma. Con un motor local como Piper, nada sale de tu red. Sin elección, Home Assistant usa su motor predeterminado, que es el de la nube cuando Home Assistant Cloud está configurado. tts_engine y language en una notificación tienen prioridad sobre estos ajustes.",
+        "description": "Las respuestas rápidas y las notificaciones habladas (acción Notify con tts: true, o el modo heredado speech o both) usan este motor y este idioma. Con un motor local como Piper, nada sale de tu red. Sin elección, Home Assistant usa su motor predeterminado, que es el de la nube cuando Home Assistant Cloud está configurado. tts_engine y language en una notificación tienen prioridad sobre estos ajustes.",
         "data": {
           "tts_engine": "Motor de texto a voz",
           "tts_language": "Idioma"
@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "IA",
-        "description": "Tras una llamada al timbre, la imagen guardada del visitante puede describirse en una frase. La frase aparece en el sensor Descripción del visitante y bajo la imagen en la tarjeta. Para ello, la imagen se envía a la entidad AI Task que elijas aquí; según la entidad, puede ser un servicio en la nube. Sin entidad no se envía nada. También puede anotarse lo que dice un visitante en una grabación de llamada o en un mensaje de vídeo del contestador. Para ello, el sonido de la grabación o del mensaje se envía a la entidad de voz a texto que elijas aquí, que también puede ser un servicio en la nube. Sin esa entidad no se envía ningún sonido.",
+        "description": "Tras una llamada al timbre, la imagen guardada del visitante puede describirse en una frase. La frase aparece en el sensor Descripción del visitante y sobre la imagen en la tarjeta. Para ello, la imagen se envía a la entidad AI Task que elijas aquí; según la entidad, puede ser un servicio en la nube. Sin entidad no se envía nada. También puede anotarse lo que dice un visitante en una grabación de llamada o en un mensaje de vídeo del contestador. Para ello, el sonido de la grabación o del mensaje se envía a la entidad de voz a texto que elijas aquí, que también puede ser un servicio en la nube. Sin esa entidad no se envía ningún sonido.",
         "data": {
           "ai_task_entity": "Entidad AI Task",
           "ai_instructions": "Instrucciones",

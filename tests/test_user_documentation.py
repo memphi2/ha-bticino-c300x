@@ -1354,7 +1354,7 @@ def test_transcription_is_documented_with_its_data_flow_and_the_removed_wyoming_
     c100x = (ROOT / "docs/classe-100x/2-use.md").read_text(encoding="utf-8")
     privacy = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = " ".join(changelog.split("## Unreleased", 1)[1].split("\n## ", 1)[0].split())
+    unreleased = " ".join(changelog.split("\n## v3.5.0 - ", 1)[1].split("\n## ", 1)[0].split())
 
     assert "### Transcription" in (ROOT / "docs/classe-300x/2-use.md").read_text(encoding="utf-8")
     for text in ("**Speech-to-text entity** under **Configure > AI**", "Without an entity nothing is transcribed",

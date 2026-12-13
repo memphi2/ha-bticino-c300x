@@ -85,7 +85,13 @@ ring blueprints need their **Doorbell** input selected again.
   energy, calendars, Alarmo and more.
 - Notices on the station display; on the Classe 300X also spoken by the
   station, which is a speaker for `tts.speak` too.
-- Blueprints for phone alerts, ring recordings and calendar reminders.
+- **Quick replies:** one tap answers the ring, says your sentence to the
+  visitor and hangs up (PCMU audio codec).
+- **Visitor description and transcription:** an AI Task entity describes the
+  visitor image, a speech-to-text entity writes down what was said. Both are
+  off until you choose an entity.
+- Blueprints for phone alerts, ring recordings, visitor announcements and
+  calendar reminders.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).
 

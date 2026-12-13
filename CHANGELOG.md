@@ -8,7 +8,7 @@ New:
   visitor image in one sentence, for example "A courier with a parcel".
   Choose an AI Task entity under **Configure > AI**; the sentence appears in
   the new **Visitor description** sensor for notifications and automations,
-  and on the card under the image and in its history. The image is sent
+  and on the card's image and in its history. The image is sent
   only to the entity you choose; without one, nothing is sent.
 - **What did the visitor say?** Choose a speech-to-text entity under
   **Configure > AI**, for example Whisper or Home Assistant Cloud, and Home
@@ -22,7 +22,7 @@ New:
   to the visitor, for example "Please leave the parcel at the door": it
   answers the ringing call, speaks at the outdoor unit with text-to-speech
   and hangs up. Set your sentences in the card editor (buttons under the
-  picture while a call rings) and in the Android and iOS phone alert
+  picture while a call rings, up to five) and in the Android and iOS phone alert
   blueprints (up to three; on Android the **Reply** button shows them). For
   automations there is the action `reply_to_call`. Quick replies need the
   PCMU audio codec: firmware `3.0.6` always runs it; on `1.7.x` and `2.0.2`

@@ -133,7 +133,7 @@ def test_blueprints_are_valid_automation_blueprints() -> None:
         data = _blueprint(filename)
         assert data["blueprint"]["domain"] == "automation"
         assert data["blueprint"]["source_url"].endswith(filename)
-        assert data["mode"] in {"restart", "single", "queued"}
+        assert data["mode"] in {"restart", "single", "queued", "parallel"}
 
 
 def test_packaged_blueprints_match_repo_blueprints() -> None:
@@ -545,6 +545,14 @@ def test_ring_capture_blueprint_calls_capture_without_analysis() -> None:
     description = data["blueprint"]["description"]
     assert "speech-to-text entity" in description and "No transcription" not in description
     assert "No decision is run." in description
+
+
+def test_a_ring_during_the_transcription_is_recorded() -> None:
+    """The capture action holds its run up to 60 seconds for the transcript; a run must not block the next ring."""
+
+    data = _blueprint("ring_capture.yaml")
+    assert data["mode"] == "parallel"
+    assert data["max"] > 1
 
 
 def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:

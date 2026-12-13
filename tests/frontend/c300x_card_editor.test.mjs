@@ -526,14 +526,17 @@ test("editor takes quick replies as a list of sentences and saves none as no opt
   const { editor, form, events, change } = createEditor(module);
   assert.deepEqual(form.schema.find((field) => field.name === "quick_replies").selector, { text: { multiple: true } });
   assert.equal(form.data.quick_replies, undefined);
-  change({ ...form.data, quick_replies: ["Please wait.", "", "  "] });
+  change({ ...form.data, quick_replies: ["Please wait."] });
   assert.deepEqual(events.at(-1).detail.config.quick_replies, ["Please wait."]);
-  // A row just added and still empty changes nothing that is saved.
-  const saved = events.length;
+  // A row just added, or emptied to type it again, stays in the form.
   change({ ...form.data, quick_replies: ["Please wait.", ""] });
-  assert.equal(events.length, saved);
+  editor.setConfig(editor._config); // The dashboard hands the change back.
+  assert.deepEqual(form.data.quick_replies, ["Please wait.", ""]);
+  change({ ...form.data, quick_replies: ["", "Later."] });
+  editor.setConfig(editor._config); // The dashboard hands the change back.
+  assert.deepEqual(form.data.quick_replies, ["", "Later."]);
   change({ ...editor._config, name: "Front door" });
-  assert.deepEqual(editor._config.quick_replies, ["Please wait."]);
+  assert.deepEqual(editor._config.quick_replies, ["", "Later."]);
   change({ ...editor._config, quick_replies: [] });
   assert.equal("quick_replies" in editor._config, false);
   for (const language of ["en", "de", "fr", "it", "es"]) {

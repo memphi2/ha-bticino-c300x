@@ -747,7 +747,7 @@ The history only links media that already exists in HA:
 | --- | --- |
 | Snapshots | `<HA media root>/c300x/snapshots/<device-directory>/` |
 | Capture MP4s | `<HA media root>/c300x/`, normally `/media/c300x/` |
-| Capture WAV/JPEG/metadata | `/config/c300x/captures/<capture_id>/` |
+| Capture WAV/JPEG/metadata | `<HA media root>/c300x/captures/<capture_id>/` |
 
 New successful captures join the history of the C300X that made them when the
 service's `output_path` is left unset, even while the history is hidden. Custom
@@ -806,12 +806,11 @@ a second capture on the same device is rejected while one runs.
 ## Recording: Files and Response
 
 MP4 files go to `/media/c300x/`; WAV audio, three JPEG frames and JSON metadata
-go to a workspace per recording in `/config/c300x/captures/<capture_id>/`.
-Output paths must stay below `/media/c300x/`, `/config/c300x/` or
-`/config/www/c300x/`. The response holds `capture_id`, `entry_id`,
+go to a workspace per recording in `/media/c300x/captures/<capture_id>/`.
+Output paths must stay below `/media/c300x/`. The response holds `capture_id`, `entry_id`,
 `metadata_path`, `output_path` and, with audio, `raw_wav_path`; use these exact
 paths in later steps, for example `{{ capture.output_path }}`. The
-`/config/c300x/latest.*` files only point to the newest capture of any device.
+`/media/c300x/latest.*` files only point to the newest capture of any device.
 
 At most 64 workspaces are kept per capture folder; those older than one hour
 are removed when the next recording starts, and a full limit rejects new
@@ -1088,7 +1087,7 @@ the transcript is there (at most 60 seconds later) and its response holds
 `transcript` and `transcribed_at`; both are also written to the recording's
 metadata file (`metadata_path`) and kept with the visit. Without an entity,
 without audio, or when the entity fails or hears nothing, the response has no
-`transcript`. `/config/c300x/latest.capture.json` points to the latest
+`transcript`. `/media/c300x/latest.capture.json` points to the latest
 recording of any device.
 
 ### Strict Phrase Decision

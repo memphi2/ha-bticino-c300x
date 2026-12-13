@@ -149,8 +149,7 @@ Home Assistant once. If the next stream fails, stop it and check readiness.
   fails. Use `capture_mode: on_demand` for a recording without a ring.
 - A recording without a ring needs the camera free: close your live view.
 - Only one recording per station at a time.
-- Files must go below `/media/c300x/`, `/config/c300x/` or
-  `/config/www/c300x/`.
+- Files must go below `/media/c300x/`.
 
 ## Assist
 

@@ -377,12 +377,12 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
                 "output_path": "/media/c300x/test.mp4",
                 "duration_seconds": "3",
                 "include_audio": "true",
-                "wav_output_dir": "/config/c300x",
-                "announcement_path": "/config/www/c300x/announce.wav",
+                "wav_output_dir": "/media/c300x",
+                "announcement_path": "/media/c300x/announce.wav",
             },
             SERVICE_EVALUATE_RING_ANALYSIS: {
-                "decision_path": "/config/c300x/analysis/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/analysis/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
                 "unlock_on_match": "false",
             },
@@ -807,8 +807,8 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -820,8 +820,8 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
     assert calls[0] == (
         "evaluate",
         {
-            "decision_path": "/config/c300x/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
         },
     )
@@ -850,8 +850,8 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -864,8 +864,8 @@ def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> No
         (
             "evaluate",
             {
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
             },
         )
@@ -897,8 +897,8 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -911,8 +911,8 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
         (
             "evaluate",
             {
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
             },
         )
@@ -978,8 +978,8 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
         await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
             types.SimpleNamespace(
                 data={
-                    "decision_path": "/config/c300x/decision.json",
-                    "capture_path": "/config/c300x/latest.capture.json",
+                    "decision_path": "/media/c300x/decision.json",
+                    "capture_path": "/media/c300x/latest.capture.json",
                     "expected_phrase": "open",
                     "unlock_on_match": True,
                 }
@@ -991,8 +991,8 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
     assert calls[0] == (
         "evaluate",
         {
-            "decision_path": "/config/c300x/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
         },
     )
@@ -1032,8 +1032,8 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
             await hass.services.handlers[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)](
                 types.SimpleNamespace(
                     data={
-                        "decision_path": "/config/c300x/decision.json",
-                        "capture_path": "/config/c300x/latest.capture.json",
+                        "decision_path": "/media/c300x/decision.json",
+                        "capture_path": "/media/c300x/latest.capture.json",
                         "expected_phrase": "open",
                         "unlock_on_match": True,
                     }
@@ -1050,8 +1050,8 @@ def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(
         (
             "evaluate",
             {
-                "decision_path": "/config/c300x/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
             },
         )
@@ -1199,7 +1199,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
         hass = _FakeHass([entry])
         calls: list[dict[str, Any]] = []
 
-        captured = {"capture_id": "unique-run", "metadata_path": "/config/c300x/captures/unique-run/latest.capture.json"}
+        captured = {"capture_id": "unique-run", "metadata_path": "/media/c300x/captures/unique-run/latest.capture.json"}
 
         async def _capture(*args: Any, **kwargs: Any) -> dict[str, Any]:
             calls.append({"args": args, "kwargs": kwargs})
@@ -1215,7 +1215,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                     "output_path": "/media/c300x/test.mp4",
                     "duration_seconds": 3,
                     "include_audio": True,
-                    "wav_output_dir": "/config/c300x",
+                    "wav_output_dir": "/media/c300x",
                     "announcement_path": "/media/c300x/announce.wav",
                 }
             )
@@ -1230,7 +1230,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                     "after_recording": ANY,
                     "own_answer": True,
                     "output_path": "/media/c300x/test.mp4",
-                    "wav_output_dir": "/config/c300x",
+                    "wav_output_dir": "/media/c300x",
                     "duration_seconds": 3,
                     "include_audio": True,
                     "announcement_path": "/media/c300x/announce.wav",
@@ -1324,29 +1324,29 @@ def test_ring_capture_and_analysis_service_schemas_accept_documented_fields() ->
                 "output_path": "/media/c300x/test.mp4",
                 "duration_seconds": 3,
                 "include_audio": "true",
-                "wav_output_dir": "/config/c300x",
-                "announcement_path": "/config/www/c300x/announce.wav",
+                "wav_output_dir": "/media/c300x",
+                "announcement_path": "/media/c300x/announce.wav",
             }
         ) == {
             "capture_mode": "ring",
             "output_path": "/media/c300x/test.mp4",
             "duration_seconds": 3,
             "include_audio": True,
-            "wav_output_dir": "/config/c300x",
-            "announcement_path": "/config/www/c300x/announce.wav",
+            "wav_output_dir": "/media/c300x",
+            "announcement_path": "/media/c300x/announce.wav",
         }
 
         evaluate_schema = hass.services.schemas[(DOMAIN, SERVICE_EVALUATE_RING_ANALYSIS)]
         assert evaluate_schema(
             {
-                "decision_path": "/config/c300x/analysis/decision.json",
-                "capture_path": "/config/c300x/latest.capture.json",
+                "decision_path": "/media/c300x/analysis/decision.json",
+                "capture_path": "/media/c300x/latest.capture.json",
                 "expected_phrase": "open",
                 "unlock_on_match": "false",
             }
         ) == {
-            "decision_path": "/config/c300x/analysis/decision.json",
-            "capture_path": "/config/c300x/latest.capture.json",
+            "decision_path": "/media/c300x/analysis/decision.json",
+            "capture_path": "/media/c300x/latest.capture.json",
             "expected_phrase": "open",
             "unlock_on_match": False,
         }

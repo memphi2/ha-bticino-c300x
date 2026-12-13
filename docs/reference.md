@@ -345,9 +345,8 @@ error.
 ```
 
 - MP4 files go to `/media/c300x/`; WAV audio, three JPEG frames and metadata
-  to `/config/c300x/captures/<capture_id>/`.
-- Output paths must stay below `/media/c300x/`, `/config/c300x/` or
-  `/config/www/c300x/`.
+  to `/media/c300x/captures/<capture_id>/`.
+- Output paths must stay below `/media/c300x/`.
 - The response holds `capture_id`, `metadata_path`, `output_path` and, with
   audio, `raw_wav_path`. Use these paths in later steps.
 - With a speech-to-text entity chosen under **Configure > AI**, a `ring`

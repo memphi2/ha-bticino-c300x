@@ -2884,7 +2884,7 @@
         },
         "output_path": {
           "name": "Ruta de salida",
-          "description": "Ruta MP4 absoluta dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, un archivo único con marca de tiempo dentro de /media/c300x/. Se rechazan las escrituras simultáneas en la misma ruta indicada."
+          "description": "Ruta MP4 absoluta dentro de /media/c300x/. Por defecto, un archivo único con marca de tiempo dentro de /media/c300x/. Se rechazan las escrituras simultáneas en la misma ruta indicada."
         },
         "duration_seconds": {
           "name": "Duración",
@@ -2896,11 +2896,11 @@
         },
         "wav_output_dir": {
           "name": "Directorio de los archivos de captura",
-          "description": "Directorio base dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Cada captura tiene sus propios WAV, fotogramas y metadatos dentro de captures/, en una carpeta con su ID de captura. Por defecto, /config/c300x/. Las rutas latest se mantienen como punteros de compatibilidad; usa response_variable para las rutas exactas."
+          "description": "Directorio base dentro de /media/c300x/. Cada captura tiene sus propios WAV, fotogramas y metadatos dentro de captures/, en una carpeta con su ID de captura. Por defecto, /media/c300x/. Las rutas latest se mantienen como punteros de compatibilidad; usa response_variable para las rutas exactas."
         },
         "announcement_path": {
           "name": "Ruta del anuncio",
-          "description": "Archivo de audio opcional en Home Assistant dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/ que se reproduce por el audio bidireccional de la estación durante la captura. Solo disponible en el modo de llamada de timbre."
+          "description": "Archivo de audio opcional en Home Assistant dentro de /media/c300x/ que se reproduce por el audio bidireccional de la estación durante la captura. Solo disponible en el modo de llamada de timbre."
         }
       }
     },
@@ -2914,11 +2914,11 @@
         },
         "capture_path": {
           "name": "Ruta de los metadatos de captura",
-          "description": "JSON opcional con los metadatos de la captura dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/, tal como lo devuelve capture_doorbell_call en metadata_path. Por defecto, /config/c300x/latest.capture.json, la grabación más reciente."
+          "description": "JSON opcional con los metadatos de la captura dentro de /media/c300x/, tal como lo devuelve capture_doorbell_call en metadata_path. Por defecto, /media/c300x/latest.capture.json, la grabación más reciente."
         },
         "decision_path": {
           "name": "Ruta de la decisión",
-          "description": "Ruta JSON de la decisión dentro de /media/c300x/, /config/c300x/ o /config/www/c300x/. Por defecto, /config/c300x/analysis/decision.json."
+          "description": "Ruta JSON de la decisión dentro de /media/c300x/. Por defecto, /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Abrir si coincide",

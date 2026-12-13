@@ -2884,7 +2884,7 @@
         },
         "output_path": {
           "name": "Chemin de sortie",
-          "description": "Chemin MP4 absolu sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, un fichier unique horodaté sous /media/c300x/. Les écritures simultanées vers le même chemin indiqué sont refusées."
+          "description": "Chemin MP4 absolu sous /media/c300x/. Par défaut, un fichier unique horodaté sous /media/c300x/. Les écritures simultanées vers le même chemin indiqué sont refusées."
         },
         "duration_seconds": {
           "name": "Durée",
@@ -2896,11 +2896,11 @@
         },
         "wav_output_dir": {
           "name": "Dossier des fichiers de capture",
-          "description": "Dossier de base sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Chaque capture a ses propres fichiers WAV, trames et métadonnées sous captures/, dans un dossier portant son ID de capture. Par défaut, /config/c300x/. Les chemins latest restent des pointeurs de compatibilité ; utilisez response_variable pour les chemins exacts."
+          "description": "Dossier de base sous /media/c300x/. Chaque capture a ses propres fichiers WAV, trames et métadonnées sous captures/, dans un dossier portant son ID de capture. Par défaut, /media/c300x/. Les chemins latest restent des pointeurs de compatibilité ; utilisez response_variable pour les chemins exacts."
         },
         "announcement_path": {
           "name": "Chemin de l'annonce",
-          "description": "Fichier audio facultatif sur Home Assistant sous /media/c300x/, /config/c300x/ ou /config/www/c300x/, diffusé par la voie de parole de la station pendant la capture. Disponible uniquement en mode sonnette."
+          "description": "Fichier audio facultatif sur Home Assistant sous /media/c300x/, diffusé par la voie de parole de la station pendant la capture. Disponible uniquement en mode sonnette."
         }
       }
     },
@@ -2914,11 +2914,11 @@
         },
         "capture_path": {
           "name": "Chemin des métadonnées de capture",
-          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/, tel que capture_doorbell_call le renvoie dans metadata_path. Par défaut, /config/c300x/latest.capture.json, l'enregistrement le plus récent."
+          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, tel que capture_doorbell_call le renvoie dans metadata_path. Par défaut, /media/c300x/latest.capture.json, l'enregistrement le plus récent."
         },
         "decision_path": {
           "name": "Chemin de la décision",
-          "description": "Chemin JSON de la décision sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/analysis/decision.json."
+          "description": "Chemin JSON de la décision sous /media/c300x/. Par défaut, /media/c300x/analysis/decision.json."
         },
         "unlock_on_match": {
           "name": "Ouvrir en cas de correspondance",

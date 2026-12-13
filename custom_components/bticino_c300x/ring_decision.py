@@ -18,7 +18,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from ._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from .json_io import async_write_json_file
-from .ring_capture import _safe_c300x_path
+from .ring_capture import _safe_c300x_path, capture_root
 from .ring_capture_ledger import (
     MAX_RING_ANALYSIS_AGE_SECONDS,
     read_used_captures,
@@ -26,9 +26,6 @@ from .ring_capture_ledger import (
 )
 from .stt_transcribe import transcript_text
 
-DEFAULT_RING_CAPTURE_METADATA_PATH = "/config/c300x/latest.capture.json"
-DEFAULT_RING_ANALYSIS_DECISION_PATH = "/config/c300x/analysis/decision.json"
-DEFAULT_USED_RING_CAPTURES_PATH = "/config/c300x/analysis/used_captures.json"
 _APOSTROPHES = frozenset("'\u2019\u02bc\u2018`\u00b4")
 
 
@@ -118,7 +115,7 @@ async def async_mark_ring_capture_used(hass: Any, capture_id: str | None) -> boo
 def _ring_decision_path(hass: Any, decision_path: str | None) -> Path:
     decision = _safe_c300x_path(
         hass,
-        Path(decision_path or DEFAULT_RING_ANALYSIS_DECISION_PATH).expanduser(),
+        (Path(decision_path).expanduser() if decision_path else capture_root(hass) / "analysis" / "decision.json"),
         "ring analysis decision",
     )
     if decision.suffix.lower() != ".json":
@@ -132,12 +129,7 @@ def _ring_capture_metadata_path(hass: Any, capture_path: str | None) -> Path:
     if capture_path:
         requested = Path(capture_path).expanduser()
     else:
-        config = getattr(hass, "config", None)
-        requested = (
-            Path(config.path("c300x", "latest.capture.json"))
-            if config is not None and hasattr(config, "path")
-            else Path(DEFAULT_RING_CAPTURE_METADATA_PATH)
-        )
+        requested = capture_root(hass) / "latest.capture.json"
     path = _safe_c300x_path(hass, requested, "ring capture metadata")
     if not path.name.endswith(".capture.json"):
         raise HomeAssistantError("C300X ring capture metadata must be a capture JSON file")
@@ -223,16 +215,9 @@ def _capture_is_stale(payload: dict[str, Any]) -> bool:
 
 
 def _used_captures_path(hass: Any) -> Path:
-    config = getattr(hass, "config", None)
-    if config is not None and hasattr(config, "path"):
-        return _safe_c300x_path(
-            hass,
-            Path(config.path("c300x", "analysis", "used_captures.json")),
-            "used ring captures",
-        )
     return _safe_c300x_path(
         hass,
-        Path(DEFAULT_USED_RING_CAPTURES_PATH),
+        capture_root(hass) / "analysis" / "used_captures.json",
         "used ring captures",
     )
 

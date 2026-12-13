@@ -15,8 +15,8 @@ from custom_components.bticino_c300x.use_cases.ring_analysis import RingAnalysis
 
 
 def analysis(root, capture_id):
-    base = root / "c300x"
-    base.mkdir(exist_ok=True)
+    base = root / "media" / "c300x"
+    base.mkdir(parents=True, exist_ok=True)
     wav = base / f"{capture_id}.wav"
     wav.write_bytes(b"synthetic")
     capture = base / f"{capture_id}.capture.json"
@@ -159,7 +159,7 @@ def test_legacy_reservation_is_preserved_and_atomic_write_failure_denies(
 
 def _rang(root, capture_id, **call):
     params = analysis(root, capture_id)
-    capture = root / "c300x" / f"{capture_id}.capture.json"
+    capture = root / "media" / "c300x" / f"{capture_id}.capture.json"
     capture.write_text(json.dumps({**json.loads(capture.read_text()), "capture_mode": "ring", "press_seq": 1, **call}))
     return params
 

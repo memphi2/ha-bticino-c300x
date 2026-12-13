@@ -78,7 +78,7 @@ async def _record(
     hass: Any, entry: Any, agent: HomeAssistant, monkeypatch: pytest.MonkeyPatch, when: str, frame: str | None,
     *, ring: bool = True, press: int = 1,
 ) -> dict[str, Any]:
-    target = Path(hass.config.path("www", "c300x", "clip.mp4"))
+    target = Path(hass.config.path("media", "c300x", "clip.mp4"))
     if ring:
         await ring_press(agent, entry, CALL)
 
@@ -139,7 +139,7 @@ def test_the_ring_analysis_opens_only_the_door_of_a_proven_recording(tmp_path, m
         unlock = entry.runtime_data.api.async_unlock_recorded_ring
         evaluate = RingAnalysisUseCase(hass).evaluate(
             capture_path=await asyncio.to_thread(_heard, metadata),
-            decision_path=hass.config.path("c300x", "analysis", "decision.json"),
+            decision_path=hass.config.path("media", "c300x", "analysis", "decision.json"),
             expected_phrase="open the door", unlock_on_match=True, unlock_entry=entry,
         )
         if frame == "camera":
@@ -174,7 +174,7 @@ async def _refusal(hass: Any, entry: Any, metadata: dict[str, Any]) -> str | Non
     try:
         await RingAnalysisUseCase(hass).evaluate(
             capture_path=await asyncio.to_thread(_heard, metadata),
-            decision_path=hass.config.path("c300x", "analysis", "decision.json"),
+            decision_path=hass.config.path("media", "c300x", "analysis", "decision.json"),
             expected_phrase="open the door", unlock_on_match=True, unlock_entry=entry,
         )
     except ServiceValidationError as refused:
@@ -386,7 +386,7 @@ def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeyp
         await ring_press(events, entry, CALL)
 
         async def ffmpeg(*_args: Any, **_kwargs: Any) -> None:
-            target = Path(hass.config.path("www", "c300x", "clip.mp4"))
+            target = Path(hass.config.path("media", "c300x", "clip.mp4"))
             await asyncio.to_thread(target.write_bytes, b"clip")
             if agent == "unreadable":
                 known.error = C300XAgentApiConnectionError("agent gone")
@@ -403,7 +403,7 @@ def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeyp
             monkeypatch.setattr(agent_display, "AGENT_DISPLAY_TIMEOUT", 0.05)
         # Without a binding: the recording reads the agent's calls itself.
         metadata = await async_capture_doorbell_ring_call(
-            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"),
+            hass, entry, output_path=hass.config.path("media", "c300x", "clip.mp4"),
         )
         assert metadata["call_id"] == CALL
         if agent == "clean":
@@ -434,10 +434,10 @@ def test_a_caller_frame_of_another_unit_in_the_same_press_withholds_the_unit(tmp
         assert proven_unit(call, registry.call_evidence(CALL), press_seq=1, read_at=None,
                            decided_at=time.monotonic()) == Proof(None, switched=True)
         _capture_fakes(monkeypatch, AsyncMock(side_effect=lambda *_a, **_k: Path(
-            hass.config.path("www", "c300x", "clip.mp4")).write_bytes(b"clip")))
+            hass.config.path("media", "c300x", "clip.mp4")).write_bytes(b"clip")))
         monkeypatch.setattr(ring_capture_module, "_async_wait_rtsp_ready", AsyncMock())
         metadata = await async_capture_doorbell_ring_call(
-            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"),
+            hass, entry, output_path=hass.config.path("media", "c300x", "clip.mp4"),
         )
         assert (metadata["call_id"], metadata["unit_id"]) == (CALL, None)
         assert metadata.get("unit_withheld") == "unit_unproven"
@@ -512,7 +512,7 @@ def test_the_ring_is_hung_up_before_the_agent_is_read_for_its_unit(tmp_path, mon
             order.append("hangup")
 
         metadata = await async_capture_doorbell_ring_call(
-            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"), after_recording=hang_up,
+            hass, entry, output_path=hass.config.path("media", "c300x", "clip.mp4"), after_recording=hang_up,
         )
         assert order == ["recorded", "hangup", "read"]
         assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")

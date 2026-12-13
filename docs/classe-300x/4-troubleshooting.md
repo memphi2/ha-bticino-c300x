@@ -123,6 +123,10 @@ and audio > Live video and sound**
 ([details](2-use.md#door-level-and-fine-adjustment)). For clearer sound set
 **Configure > Video and audio > Audio codec** to **PCMU**.
 
+A [transcript](2-use.md#transcription) that stays empty or makes no sense can
+have the same cause: speech-to-text needs a clear voice. Raise **Door level**,
+for example to +12 dB, and make a new recording.
+
 If the station restarts during a PCMU stream, set **Audio codec** back to
 **Speex** and report it.
 

@@ -618,6 +618,9 @@ cut to 500 characters and at most the first two minutes are used. The entity
 has 60 seconds. When nothing was said, no text is stored; when the entity
 fails, the Home Assistant log names the cause once.
 
+If the text of a ring recording stays empty although somebody spoke, the
+voice may be too quiet: raise the [Door level](#door-level-and-fine-adjustment).
+
 The **BTicino strict phrase decision** blueprint compares this text of the
 latest ring recording with a phrase you set. The whole text must be the
 phrase; upper and lower case, punctuation and extra blanks do not count.

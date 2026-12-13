@@ -75,12 +75,12 @@ Home Assistant and outside the station.
 | --- | --- |
 | Model detection | The agent derives the profile from `<webserver_type>` and `<ver_webserver>` in `/home/bticino/sp/dbfiles_ws.xml`. The display program (`BtClass100` on a C100X) only corroborates the declaration. Unknown identity falls back to C300X Qt4; a contradiction blocks maintenance writes. The agent announces `_bticino-c100x-agent._tcp` for a declared C100X. |
 | Camera | Only the low stream; no **Video resolution** setting and no 960x576. Picture controls use the station's day ranges (brightness 30-220, contrast 80-255, saturation 80-255); at night and on off-grid menu steps the sliders show the nearest 10 % step. |
-| Audio | The firmware codec stays Speex/8000: the station's audio runs at 16 kHz, the firmware's PCMU path accepts only 8 kHz, and the audio chip clocks every profile at 16 kHz. The agent therefore refuses a firmware PCMU switch, and Home Assistant offers no **Audio codec** setting. HA and the browser still get PCMU through the agent ([audio analysis](c100x-audio-analysis.md)). |
+| Audio | The firmware codec stays Speex/8000: the station's audio runs at 16 kHz, the firmware's PCMU path accepts only 8 kHz, and the audio chip clocks every profile at 16 kHz. The agent therefore refuses a firmware PCMU switch, and Home Assistant offers no **Audio codec** setting. HA and the browser still get PCMU through the agent. |
 | Speaker and TTS | Not offered. The station's own sound paths have no safe owner or cancellation for a door call, so the agent blocks the C300X playback path on a C100X. |
 | Answering machine | Not offered: the vendor library switches it off for this board, so nothing is recorded. The agent refuses the answering-machine, voice-memo and memo-delete requests; HA creates no such entities. |
 | Text memos | Not offered: HA creates no memo entities, `write_text_memo` is refused with a translated message, and the display has no memo page. |
 | Message LED | Not driven; the agent reports none, and HA refuses Notify `led`. |
-| Display | A separate Qt 5 adapter activated by one reboot, confirmed in its first boot and otherwise rolled back; entered through the items **Home Assistant** and **Alarmo** of the station's main menu and operated like the station's own menus (Up/Down, Return, EXIT as the last entry). No Display patch, no home page buttons, no display reload ([details](c100x-display-parity.md#activation-by-reboot)). |
+| Display | A separate Qt 5 adapter activated by one reboot, confirmed in its first boot and otherwise rolled back; entered through the items **Home Assistant** and **Alarmo** of the station's main menu and operated like the station's own menus (Up/Down, Return, EXIT as the last entry). No Display patch, no home page buttons, no display reload. |
 | Agent update | With active, confirmed display pages the agent update Repair renews them when the update brings newer pages: the agent prepares them and reboots the station once, after it has been idle for about two minutes, never during a call and only while the maintenance reboot is allowed. The boot confirms the new pages; otherwise the station goes back to its original display. A station with the original display is not rebooted. |
 | Ringer mute, touch tone, display notifications | Only after the display activation; notifications without a tone. **Ringer volume** works without it. |
 
@@ -297,8 +297,6 @@ the agent build, the routing patch on a firmware copy, the display transaction
 on firmware copies under the firmware's own shell, and a compile of the
 generated display files with the original Qt 5.10.1. One contributor ran an
 earlier agent-only package on a modified station with Companion; that was not a
-test of a stock station ([field report](c100x-field-report.md)). None of
+test of a stock station. None of
 this replaces the device tests in issue #51. Developer details:
-[Display parity](c100x-display-parity.md),
-[Audio analysis](c100x-audio-analysis.md),
 [Release validation](release-validation.md#c100x-offline-checks).

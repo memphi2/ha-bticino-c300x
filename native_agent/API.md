@@ -3195,8 +3195,7 @@ start rolls back. Restore of an already stock station answers `200` with
 `"changed":false`. Errors: `409` `c100x_display_busy`,
 `c100x_display_trial_pending` (activate), `c100x_display_boot_check_failed`
 (activate), `c100x_display_ui_port_unsupported` (activate with a UI port other
-than 8090); `503` `c100x_display_status_unknown`. The whole sequence is in
-[C100X display parity](../docs/dev/c100x-display-parity.md#activation-by-reboot).
+than 8090); `503` `c100x_display_status_unknown`.
 
 ### Agent Self-Update
 
@@ -3624,7 +3623,7 @@ at run time and raises it again only up to 2000) and 5–25 fps, in the sizes
 checked offline, not on hardware. Sizes other than 400x288, their framing and
 performance remain untested on a 3.0.x device. Low writes only configuration;
 it does not patch the executable or change the LCD window. 960x576 is never
-offered for the Low path. See [3.0.6 Low evidence](../docs/dev/firmware-3.0.6-camera.md).
+offered for the Low path.
 
 On C300X 1.7.19 and 2.0.2, `maintenance.camera_quality_low` advertises
 `GET /api/v1/maintenance/camera-quality/low` and the corresponding `POST`.

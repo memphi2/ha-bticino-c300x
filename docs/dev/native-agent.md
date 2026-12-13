@@ -511,9 +511,7 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   `qt5_overlay: incomplete` means activation files are missing or incomplete.
   The preload checks every node/name/payload boundary of the generated v2 RCC
   before giving pointers to Qt. Rejected resources are quarantined and the
-  stock resources remain available. See the
-  [firmware display audit](firmware-3.0.6-display.md) for original-library
-  evidence, the per-path matrix and device-only gaps. On a 3.0.6 station only
+  stock resources remain available. On a 3.0.6 station only
   the start with the pages and the home page buttons were checked; the other
   pages, the restart and recovery paths are offline only. Process presence is
   not proof of QML readiness or watchdog safety.
@@ -523,8 +521,7 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   (`BitrateRtpL`, `FpsRtpL`, `WidthLow`, `HeightLow`); sizes other than the
   factory 400x288 are untested on a 3.0.6 device. The Low sizes 320x240,
   480x288, 640x384 and 720x432 come through configuration only, without a
-  binary patch; evidence and limits:
-  [Firmware 3.0.6 Low Camera Evidence](firmware-3.0.6-camera.md).
+  binary patch.
 - `bt_answering_machine` is another build with its own routing table.
 - As on the other versions, Ring Call and video need a device registered once
   through the app, which creates the Flexisip SIP user, domain and

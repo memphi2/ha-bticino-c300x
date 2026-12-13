@@ -598,8 +598,7 @@ On 3.0.6 only the factory size is tested on a device. The 5:3 sizes match the
 display's ratio, not its pixel count, and do not change its picture. Only the
 station's Low configuration changes; no program is patched. The other sizes,
 their framing and performance are checked offline only; keep the factory size
-unless you deliberately test another one
-([offline evidence and limits](firmware-3.0.6-camera.md)). On the Classe 100X the camera quality is in test. High video stops at
+unless you deliberately test another one. On the Classe 100X the camera quality is in test. High video stops at
 **24 fps**: at 25 the older firmware turns its frame-rate control off and sends
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
@@ -1242,8 +1241,7 @@ right place; the other pages are checked offline only.
   and, if you can reach the device, `/tmp/c300x-display-qt5.log` (the display's
   error output, at most 64 KB, cleared by a restart of the device).
 
-Technical details: [Native Agent](native-agent.md#supported-firmware-versions)
-and the [firmware display audit](firmware-3.0.6-display.md).
+Technical details: [Native Agent](native-agent.md#supported-firmware-versions).
 
 ## Pages and Positions
 

@@ -1,7 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=36f4ecda1dc3438d";
-import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=36f4ecda1dc3438d";
-import "./c300x-media-controls.js?v=36f4ecda1dc3438d";
-import "./c300x-picture-controls.js?v=36f4ecda1dc3438d";
+import { c300xMediaState } from "./c300x-state-model.js?v=67bd68d69f8aa7c4";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=67bd68d69f8aa7c4";
+import "./c300x-media-controls.js?v=67bd68d69f8aa7c4";
+import "./c300x-picture-controls.js?v=67bd68d69f8aa7c4";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.

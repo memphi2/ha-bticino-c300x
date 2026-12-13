@@ -129,6 +129,30 @@ test("a refused reply shows the error of the action and frees the buttons", asyn
   assert.ok(element.children.every((button) => !button.disabled));
 });
 
+test("a refused reply is shown in the language of Home Assistant", async () => {
+  const { card, element, replies, finish } = lab();
+  const asked = [];
+  card._hass.loadBackendTranslation = async (...args) => {
+    asked.push(args);
+    return (key, values) => key === "component.bticino_c300x.exceptions.reply_language_unsupported.message"
+      ? `Die Sprache ${values.language} geht nicht.` : "";
+  };
+  replies.render();
+  let tapped = element.children[0].click();
+  finish().reject({
+    message: "Validation error: The engine cannot speak the language nl.", translation_domain: "bticino_c300x",
+    translation_key: "reply_language_unsupported", translation_placeholders: { language: "nl" },
+  });
+  await tapped;
+  assert.deepEqual(asked, [["exceptions", "bticino_c300x"]]);
+  assert.equal(card._error, "Die Sprache nl geht nicht.");
+  // A text Home Assistant does not have: its English message.
+  tapped = element.children[0].click();
+  finish().reject({ message: "Not known.", translation_domain: "bticino_c300x", translation_key: "other" });
+  await tapped;
+  assert.equal(card._error, "Not known.");
+});
+
 test("a call that ended before the reply is said so, and a replaced card stays untouched", async () => {
   const first = lab();
   first.replies.render();

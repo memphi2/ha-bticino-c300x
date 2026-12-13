@@ -14,6 +14,20 @@ export function c300xQuickReplies(config) {
     .slice(0, C300X_QUICK_REPLY_LIMIT);
 }
 
+// Home Assistant sends an action's error in English; its translation is asked
+// for separately, like Home Assistant's own pages do.
+async function translatedError(hass, err) {
+  const {translation_domain: domain, translation_key: key} = err || {};
+  if (domain && key) {
+    try {
+      const localize = await hass.loadBackendTranslation("exceptions", domain);
+      const text = localize(`component.${domain}.exceptions.${key}.message`, err.translation_placeholders);
+      if (text) return text;
+    } catch (_err) { /* the English message below */ }
+  }
+  return err?.message || `${err}`;
+}
+
 export class C300XQuickReplies {
   constructor(card, element) {
     this._card = card;
@@ -80,9 +94,10 @@ export class C300XQuickReplies {
         card._showTemporaryNotice(card._label(result?.response?.played === false ? "reply_call_ended" : "reply_sent"));
       }
     } catch (err) {
+      const text = await translatedError(card._hass, err);
       if (isCurrent()) {
         card._clearNotice();
-        card._error = err?.message || `${err}`;
+        card._error = text;
       }
     } finally {
       this._pending = "";

@@ -407,6 +407,7 @@ def test_home_assistants_ai_task_gets_the_stored_image_of_the_visit(tmp_path, mo
     from homeassistant.components import ai_task
     from homeassistant.components.ai_task.const import (
         DATA_COMPONENT,
+        DATA_PREFERENCES,
         AITaskEntityFeature,
     )
     from homeassistant.components.media_source.const import DATA_MEDIA_SOURCE_PLATFORMS
@@ -439,6 +440,8 @@ def test_home_assistants_ai_task_gets_the_stored_image_of_the_visit(tmp_path, mo
             supported_features=AITaskEntityFeature.GENERATE_DATA,
         )}
         hass.data[DATA_COMPONENT] = SimpleNamespace(get_entity=entities.get)
+        # Home Assistant 2026.12 reads the preferred entity before it looks the entity up.
+        hass.data[DATA_PREFERENCES] = SimpleNamespace(gen_data_entity_id=None)
         source = C300XStoredMediaSource(hass)
         hass.data[DATA_MEDIA_SOURCE_PLATFORMS] = SimpleNamespace(
             async_get_platform=AsyncMock(side_effect=lambda domain: source if domain == DOMAIN else None),

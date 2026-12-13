@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Speech",
-        "description": "Spoken notifications (Notify action with tts: true, or the legacy mode speech or both) use this engine and language. With a local engine such as Piper, nothing leaves your network. Without a choice, Home Assistant uses its default engine, which is the cloud one where Home Assistant Cloud is set up. tts_engine and language in a notification come before these settings.",
+        "description": "Quick replies and spoken notifications (Notify action with tts: true, or the legacy mode speech or both) use this engine and language. With a local engine such as Piper, nothing leaves your network. Without a choice, Home Assistant uses its default engine, which is the cloud one where Home Assistant Cloud is set up. tts_engine and language in a notification come before these settings.",
         "data": {
           "tts_engine": "Text-to-speech engine",
           "tts_language": "Language"
@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "AI",
-        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and under the image on the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording or in a video message of the answering machine can be written down as well. For this, the sound of the recording or message is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
+        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and on the image in the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording or in a video message of the answering machine can be written down as well. For this, the sound of the recording or message is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
         "data": {
           "ai_task_entity": "AI Task entity",
           "ai_instructions": "Instructions",

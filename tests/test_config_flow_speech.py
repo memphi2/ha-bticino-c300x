@@ -78,9 +78,8 @@ def _open(entry: SimpleNamespace, user_input: dict[str, Any] | None = None) -> d
 def test_the_area_is_offered_only_where_the_device_can_speak() -> None:
     assert "speech" in _options_menu_of(_entry())
     assert "speech" not in _options_menu_of(_entry(announcements=False))
-    # Its settings are for spoken notifications, and the Notify action comes
-    # with the Home Assistant pages on the display.
-    assert "speech" not in _options_menu_of(_entry(display=False))
+    # Quick replies use its settings also without the Home Assistant pages on the display.
+    assert "speech" in _options_menu_of(_entry(display=False))
 
 
 def test_the_form_starts_from_the_saved_engine_and_language() -> None:

@@ -1000,7 +1000,7 @@
       },
       "speech": {
         "title": "Sprachausgabe",
-        "description": "Gesprochene Meldungen (Notify-Aktion mit tts: true oder dem alten mode speech oder both) nutzen diese Engine und Sprache. Mit einer lokalen Engine wie Piper verlässt nichts dein Netz. Ohne Auswahl nimmt Home Assistant seine Standard-Engine, die mit Home Assistant Cloud die aus der Cloud ist. tts_engine und language in einer Meldung gehen diesen Einstellungen vor.",
+        "description": "Schnellantworten und gesprochene Meldungen (Notify-Aktion mit tts: true oder dem alten mode speech oder both) nutzen diese Engine und Sprache. Mit einer lokalen Engine wie Piper verlässt nichts dein Netz. Ohne Auswahl nimmt Home Assistant seine Standard-Engine, die mit Home Assistant Cloud die aus der Cloud ist. tts_engine und language in einer Meldung gehen diesen Einstellungen vor.",
         "data": {
           "tts_engine": "Sprachausgabe-Engine",
           "tts_language": "Sprache"
@@ -1012,7 +1012,7 @@
       },
       "ai": {
         "title": "KI",
-        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und auf der Karte unter dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet. Auch was ein Besucher in einer Klingelaufnahme oder in einer Video-Nachricht des Anrufbeantworters sagt, kann aufgeschrieben werden. Dafür wird der Ton der Aufnahme oder Nachricht an die Spracherkennungs-Entität gesendet, die du hier wählst; auch das kann ein Cloud-Dienst sein. Ohne diese Entität wird kein Ton gesendet.",
+        "description": "Nach einem Klingeln kann das gespeicherte Besucherbild in einem Satz beschrieben werden. Der Satz steht im Sensor Besucherbeschreibung und in der Karte auf dem Bild. Dafür wird das Bild an die AI-Task-Entität gesendet, die du hier wählst; je nach Entität kann das ein Cloud-Dienst sein. Ohne Entität wird nichts gesendet. Auch was ein Besucher in einer Klingelaufnahme oder in einer Video-Nachricht des Anrufbeantworters sagt, kann aufgeschrieben werden. Dafür wird der Ton der Aufnahme oder Nachricht an die Spracherkennungs-Entität gesendet, die du hier wählst; auch das kann ein Cloud-Dienst sein. Ohne diese Entität wird kein Ton gesendet.",
         "data": {
           "ai_task_entity": "AI-Task-Entität",
           "ai_instructions": "Anweisungen",

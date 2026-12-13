@@ -150,7 +150,7 @@ async def _async_capture_to_output(
     output_before = await asyncio.to_thread(_output_signature, target)
     codec_pcmu = (
         await _async_talkback_codec_is_pcmu(entry, status)
-        if not on_demand and (include_audio or announcement is not None)
+        if not on_demand and announcement is not None
         else False
     )
     capture_id = uuid4().hex
@@ -195,7 +195,10 @@ async def _async_capture_to_output(
     )
     talkback_stop = threading.Event()
     talkback_task: asyncio.Task[None] | None = None
-    if not on_demand and (include_audio or announcement is not None):
+    # Only an announcement sends to the station. The station's talk path is
+    # half duplex: while the indoor side sends, even silence, the outdoor
+    # unit's voice does not reach the recording.
+    if not on_demand and announcement is not None:
         talkback_task = asyncio.create_task(
             _async_keep_talkback_alive_when_ready(
                 entry,

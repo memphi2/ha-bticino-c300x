@@ -47,7 +47,9 @@ Breaking changes:
 - **Strict phrase decision:** `evaluate_ring_analysis` and its blueprint
   compare the phrase with the built-in transcript of the ring recording.
   The `result_path` field and input are gone, and `expected_phrase` is now
-  required. Open an automation made from the blueprint and save it again.
+  required. Upper and lower case, punctuation and extra blanks do not count;
+  the whole text must be the phrase. Open an automation made from the
+  blueprint and save it again.
 - **One folder for recordings:** ring recordings, their work files (sound,
   pictures, details) and the files of the strict phrase decision now live
   only in `/media/c300x/`. Paths in `capture_doorbell_call`,
@@ -69,10 +71,6 @@ Fixed:
   recording is refused, the message now names the reason: someone is in the
   call, all places for viewers are taken, or the call is answered already.
   Run the agent update Repair after the update.
-- **Strict phrase decision:** punctuation that the speech-to-text engine
-  adds no longer prevents a match: "Open the door." is the phrase "open
-  the door". Upper and lower case, punctuation and extra blanks are
-  ignored; the whole recording must still be the phrase.
 
 ## v3.4.4 - 2026-12-12
 

@@ -9,7 +9,7 @@ import pytest
 from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
-LEGACY_COMMIT = "4ce1a48"
+LEGACY_COMMIT = "41e7c21f4495a2ef9257971b1013513f1e8ebabe"
 
 
 def _compile_updater(tmp_path, legacy, sanitize, *, commit=None):

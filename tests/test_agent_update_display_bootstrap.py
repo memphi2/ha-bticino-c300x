@@ -23,7 +23,7 @@ from custom_components.bticino_c300x.device_installer import DISPLAY_FILES
 
 ROOT = Path(__file__).resolve().parents[1]
 # Pin the actual 2.6 updater/display from this branch's ancestry for fresh CI clones.
-FILE_SET_5_COMMIT = "e1192c7f4abfaad508f46a9add6402a5eb530856"
+FILE_SET_5_COMMIT = "a45a8d3da93663330a37f81728d77c45705af879"
 NEW_FILES = ("C300XChecks.qml", "C300XSituations.qml", "C300XOptionalPages.qml")
 
 

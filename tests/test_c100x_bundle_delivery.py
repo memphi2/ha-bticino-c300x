@@ -81,7 +81,7 @@ def test_payload_runs_real_transaction_and_restores_without_current_sources(tree
 def updaters(tmp_path_factory):
     directory = tmp_path_factory.mktemp("c100x-payload-updaters")
     # Actual fixed file-set-6 updater, including its 8192-byte manifest reader.
-    old = _compile_updater(directory, False, False, commit="5a6ff2b9")
+    old = _compile_updater(directory, False, False, commit="ef294098825cc2e12b81ad278e0f3f681249cf84")
     current_root = directory / "new"
     current_root.mkdir()
     current = _compile_updater(current_root, False, False)

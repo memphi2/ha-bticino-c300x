@@ -3,7 +3,7 @@
 Services take a Home Assistant target: a station or outdoor unit device, or
 one of their entities. Without a target the only loaded station serves the
 call. A unit target names the unit; a station target means the current
-call's unit, else the default unit (docs/dev/multi-outdoor-units.md).
+call's unit, else the default unit.
 """
 
 from __future__ import annotations

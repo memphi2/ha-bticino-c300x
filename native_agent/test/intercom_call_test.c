@@ -1,3 +1,4 @@
+/* Intercom tracker: incoming, outgoing and same-address calls. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -189,6 +190,7 @@ static void outgoing_without_gui_frame(void)
               "\"reason\":\"station_idle\"}");
 }
 
+/* Only an explicit answer distinguishes an answered call from an early hangup. */
 static void outgoing_recorded(void)
 {
     reset();

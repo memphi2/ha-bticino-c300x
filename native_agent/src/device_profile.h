@@ -60,9 +60,9 @@ enum {
     C300X_STATION_CAMERA_CATALOG = 1 << 0, /* the layout of the camera catalog files */
     C300X_STATION_FLOOR_BELL_ZIA = 1 << 1, /* Zia DT: gpio-keys/ch_piano, key 6 on event2 */
     C300X_STATION_FLOOR_BELL_SHARK = 1 << 2, /* Shark DT: gpio-keys/floor_call, key 213 on event0/1 */
-    C300X_STATION_PICTURE_ADV7180 = 1 << 3, /* picture controls: the firmware has only this driver */
-    C300X_STATION_PICTURE_EITHER = 1 << 4,  /* adv7180 on HW rev 2/3, tvp5150 on rev 1/4 */
-    C300X_STATION_PICTURE_TVP5150 = 1 << 5, /* the HW rev 4 capture path, tvp5150 only */
+    C300X_STATION_PICTURE_ADV7180 = 1 << 3,
+    C300X_STATION_PICTURE_EITHER = 1 << 4,
+    C300X_STATION_PICTURE_TVP5150 = 1 << 5,
 };
 /* By the names, for a caller that was given them; 0 for a pair not listed. */
 unsigned c300x_station_features(const char *model, const char *firmware);

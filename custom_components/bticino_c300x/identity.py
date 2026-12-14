@@ -3,7 +3,7 @@
 The station is named by the agent's device id (``c300x-<mac>``), not by the
 config entry: deleting and re-adding the entry gives the same identifiers.
 The config flow stores it with a new entry; an entry from before 3.1.0 gets
-it from the identity migration (docs/dev/multi-outdoor-units.md).
+it from the identity migration.
 """
 
 from __future__ import annotations

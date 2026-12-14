@@ -223,7 +223,7 @@ VENDOR_APP_NAME = re.compile(
 # Neither "a smartphone" nor a bare "the app" stands for the manufacturer's
 # app: in Home Assistant both read as Home Assistant on a phone (the Companion
 # app). The Forwarding choice is named "Smartphone" and stays allowed; the
-# developer pages under docs/dev/ are not user texts.
+# compliance reports are not user texts.
 VENDOR_APP_STAND_IN = re.compile(
     r"\ba\s+smartphone\b|auf\s+dem\s+Smartphone|sur\s+le\s+smartphone"
     r"|en\s+el\s+smartphone|sullo\s+smartphone|\bthe\s+app\b",
@@ -255,7 +255,7 @@ def test_user_texts_do_not_name_the_manufacturers_app():
 def test_user_texts_call_the_vendor_app_the_manufacturers_app():
     ambiguous = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
                  for path in _vendor_app_texts()
-                 if (DOCS / "dev") not in path.parents
+                 if (DOCS / "compliance") not in path.parents
                  for match in VENDOR_APP_STAND_IN.finditer(path.read_text(encoding="utf-8"))]
     assert ambiguous == []
 
@@ -274,10 +274,6 @@ def test_removal_docs_distinguish_entry_package_device_and_retained_data():
         "Do not edit `.storage` while Home Assistant is running",
     ):
         assert phrase in text, phrase
-    # The evidence behind the steps stays with the developer notes.
-    evidence = flat(section("dev/behaviour-details.md", "Data That Can Remain"))
-    assert "HA/HACS UI sources checked on **2026-11-16**" in evidence
-    assert "no removal operation was performed" in evidence
     assert text.index("backup before removing configuration") < text.index("**Delete**")
     assert text.index("**Delete**") < text.index("**Uninstall**")
     for url in (
@@ -312,7 +308,7 @@ def test_three_documentation_rules_are_closed_with_evidence_only():
     for rule in ("docs-removal-instructions", "docs-installation-parameters", "docs-configuration-parameters"):
         assert rules[rule]["status"] == "done"
         assert rules[rule]["comment"]
-    audit = (DOCS / "dev" / "quality-scale.md").read_text()
+    audit = (DOCS / "compliance" / "quality-scale.md").read_text()
     assert "test_user_documentation.py" in audit
     assert f"](../{REMOVAL_LINK})" in audit
     assert f"](../{ICE_LINK})" in audit
@@ -558,16 +554,14 @@ def test_the_label_write_is_documented_as_the_qml_write_job_it_is():
     start = label.split("int c300x_label_job_start(", 1)[1].split("\n}", 1)[0]
     assert "C300X_QML_WRITE_TIMEOUT_MS" in start and "C300X_QML_WRITE_TERM_GRACE_MS" in start
     api = " ".join((ROOT / "native_agent/API.md").read_text().split())
-    architecture = " ".join((ROOT / "docs/dev/architecture.md").read_text().split())
     for stale in (
         "label apply/restore are **synchronous**", "without an execution deadline",
         "block HTTP dispatch and graceful shutdown indefinitely",
         "synchronous label transaction", "exit-status-only",
         "| Label apply/restore | none",
     ):
-        assert stale not in api and stale not in architecture, stale
+        assert stale not in api, stale
     assert "Label apply/restore is not: it is a QML write job" in api
-    assert "| Label apply/restore (QML write jobs, see below) | 30 s |" in architecture
 
 
 def test_every_display_call_follows_the_ui_port_as_the_api_says():
@@ -647,14 +641,11 @@ def test_the_api_lists_every_error_the_picture_route_answers_with():
     unavailable = section.split("| `picture_controls_unavailable` |", 1)[1].split("\n", 1)[0]
     # picture_reply answers it when the GUI sends malformed values.
     assert "the GUI answered with missing or out-of-range values" in unavailable
-    # The tvp5150 driver answers contrast from its cache and ignores I2C write
-    # errors, but the write ioctl, the other re-reads and the deadline still
-    # make picture_source_execute refuse and roll back a contrast write.
     text = " ".join(section.split("\nErrors:", 1)[0].split())
-    assert "Once a TVP5150 contrast write ioctl succeeds, its read-back always matches" in text
-    assert "a failed I2C contrast write cannot be detected" in text
-    assert "Only brightness and saturation have a genuine read-back there." in text
-    assert "A contrast write is still answered as not applied and rolled back when the write ioctl fails" in text
+    assert "contrast read-back on TVP5150 does not prove that the picture changed" in text
+    assert "Only brightness and saturation have independent read-back" in text
+    assert "not applied and attempts to restore the previous value" in text
+    assert "write fails, verification fails or the 750 ms deadline expires" in text
     assert "always confirmed" not in text
 
 
@@ -777,16 +768,9 @@ def test_the_outdoor_units_and_calls_texts_say_what_the_agent_does():
     assert "load_units(hub);" in get_units and "loaded" not in get_units
     assert '\\"caller_frames_ignored\\"' in (ROOT / "native_agent/src/call_table.c").read_text()
     api = " ".join((ROOT / "native_agent/API.md").read_text().split())
-    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
     assert "when it changed" not in api
     assert "| `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |" in api
-    assert "`caller_frames_ignored` in diagnostics" not in contract
-    assert "`caller_frames_ignored` in `GET /api/v1/calls`" in contract
-    # Another unit's on-demand video names its full where (20#2), not the
-    # plain address of its lock; no station has shown that yet.
     assert "index != hub->units.default_index ? where : scoped ? standard : NULL" in routes
-    assert "`a=DEVADDR:20`" not in contract and "address used for unlock and video" not in contract
-    assert "(`a=DEVADDR:20#2`, see Video); whether the station shows that unit for it is not verified" in contract
 
 
 def test_the_end_frame_of_an_unanswered_bus_ring_is_no_media_close_in_the_texts():
@@ -801,25 +785,17 @@ def test_the_end_frame_of_an_unanswered_bus_ring_is_no_media_close_in_the_texts(
     replay = (ROOT / "native_agent/test/ring_replay_test.c").read_text()
     assert "static void unanswered_bus_ring_end_frame(void)" in replay
     api = " ".join((ROOT / "native_agent/API.md").read_text().split())
-    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
-    for text in (api, contract):
-        assert ("The end frame of a ring that nobody answered and that the agent has no ring leg of "
-                "(only the bus rang) ends nothing: that call ends on the station's idle (1.5 s after "
-                "`*#8**35*0`) or after 90 s without a change") in text
+    assert ("The end frame of a ring that nobody answered and that the agent has no ring leg of "
+            "(only the bus rang) ends nothing: that call ends on the station's idle (1.5 s after "
+            "`*#8**35*0`) or after 90 s without a change") in api
 
 
 def test_a_devaddr_without_a_unit_address_is_the_agents_refusal_in_the_texts():
-    # bt_answering_machine reads the number after the leading 2 with strtol: an
-    # empty one is 0 and passes its check below 96. The agent refuses it.
     unit = (ROOT / "native_agent/src/media_unit.c").read_text()
     assert "devaddr[1] < '0' || devaddr[1] > '9'" in unit
     api = " ".join((ROOT / "native_agent/API.md").read_text().split())
-    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
     assert "not `2` or `296`" not in api
-    assert "the station does not view (not `2…`, no unit address after the `2`" not in contract
     assert "it reads an empty number as 0. The agent refuses a DEVADDR without a unit address" in api
-    assert "The agent refuses a DEVADDR without a unit address after the `2` (`2`, `2#1`)" in contract
-    assert "or that the agent refuses (no unit address after the `2`)" in contract
 
 
 def _heading_anchors(path: Path) -> set[str]:
@@ -891,21 +867,21 @@ USER_PAGES = ("README.md", "docs/reference.md", *(f"docs/{model}/{name}"
 
 
 def test_the_private_c100x_backup_is_tester_material_not_a_setup_step():
-    """The shell backup made readers of the setup page stop; testers find it in the device test."""
+    """Keep shell commands in the separate private backup guide."""
 
-    device_test = section("dev/c100x-device-test.md", "Make a Private Backup")
+    device_test = section("c100x-backup.md", "Make a Private Backup")
     for fact in ("never attach them to GitHub", "presence.txt", "pretest.tar.partial",
                  "iptables-before.txt", "Do not install after a tar warning",
                  "home/bticino/bin/bt_answering_machine"):
         assert fact in device_test, fact
-    assert "make-a-private-backup" in _heading_anchors(DOCS / "dev/c100x-device-test.md")
+    assert "make-a-private-backup" in _heading_anchors(DOCS / "c100x-backup.md")
     for page in USER_PAGES:
         text = (ROOT / page).read_text(encoding="utf-8")
         assert "```sh" not in text, page
         assert "1-setup.md#make-a-private-backup" not in text, page
         assert "pretest.tar" not in text, page
     setup = (DOCS / "classe-100x/1-setup.md").read_text(encoding="utf-8")
-    assert "](../dev/c100x-device-test.md#make-a-private-backup)" in setup
+    assert "](../c100x-backup.md#make-a-private-backup)" in setup
 
 
 def test_leaving_a_beta_for_an_older_line_points_to_the_way_back():
@@ -1042,13 +1018,6 @@ def test_the_callback_issue_texts_name_where_the_public_dns_limit_was_proven():
             assert "C300X" in text and "1.7.19" in text, (path.name, key)
 
 
-def test_the_agent_page_names_the_libcurl_versions_read_from_the_firmware_images():
-    """https_client.c maps 51 for libcurl before 7.62; the page names the shipped versions."""
-
-    text = " ".join((DOCS / "dev" / "native-agent.md").read_text(encoding="utf-8").split())
-    assert "libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on C300X 3.0.6 and 7.61.0 on C100X 1.5.8" in text
-
-
 def test_the_callback_field_help_excludes_an_https_internal_url_with_an_ip_address():
     """callback_url never derives an https internal URL with an IP host; the help must not promise it."""
 
@@ -1099,17 +1068,12 @@ def test_the_address_issue_says_when_it_disappears():
         ) in text, model
 
 
-def test_video_resolution_notes_say_which_old_values_remain():
+def test_video_resolution_keeps_the_live_view_key_only():
     """Live view reads the key the Camera resolution select wrote; the SIP switches are gone."""
 
-    text = flat(section("dev/behaviour-details.md", "Stream Settings"))
     config = (ROOT / "native_agent/src/config.c").read_text(encoding="utf-8")
     assert 'BOOL("video.av.highResolution", video_av_high_resolution, 1)' in config
     assert "sipHighModes" not in config
-    assert "**Live view** (`video.av.highResolution`)" in text
-    assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text
-    assert "(`video.av.sipHighModes`) are gone and their values are dropped." in text
-    assert "not carried over" not in text
 
 
 # The names a text gives a setting or capability, bold or as code.
@@ -1210,8 +1174,6 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     assert _scope(options, "**Doorbell calls**") == ring
     api = flat((ROOT / "native_agent/API.md").read_text(encoding="utf-8"))
     assert _scope(api, "`maintenance.video_resolution_ring`") == ring
-    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
-    assert _scope(notes, "**Doorbell calls**") == ring
 
 
 def _match(pattern: str, text: str) -> re.Match[str]:
@@ -1245,9 +1207,6 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     use = _camera_quality_section()
     assert _scope(use, "**Camera quality (High)**") == high
     assert _scope(use, "**Camera quality (Low)**") == low
-    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
-    assert _scope(notes, "**Camera quality (High)**") == high
-    assert _scope(notes, "**Camera quality (Low)**") == low
     assert "dual-stream C300X" not in reference
 
 
@@ -1256,7 +1215,7 @@ def test_the_texts_give_no_stream_count_as_the_reason_for_doorbell_calls():
 
     texts = {
         name: " ".join((ROOT / name).read_text(encoding="utf-8").split())
-        for name in ("docs/classe-300x/2-use.md", "docs/reference.md", "docs/dev/behaviour-details.md",
+        for name in ("docs/classe-300x/2-use.md", "docs/reference.md",
                      "native_agent/API.md", "native_agent/src/c300x_agent.h",
                      "custom_components/bticino_c300x/config_flow_video_resolution.py")
     }
@@ -1300,16 +1259,6 @@ def test_a_refused_call_routing_is_described_by_what_is_proven(page):
     assert "foreign_active_route" in text and "unsupported_active_route" in text
     assert "not routed" not in text
     assert text.count("can no longer manage the call routing or check that ring calls reach Home Assistant") == 2
-
-
-def test_the_developer_pages_name_the_refusal_the_agent_reports():
-    """A regular route.conf is foreign_active_route (device_user.c), not unsupported_active_route."""
-
-    test = flat((DOCS / "dev/c100x-device-test.md").read_text(encoding="utf-8"))
-    assert "regular file (another tool replaced the link, for example Companion) is refused with `foreign_active_route`" in test
-    assert "or a route that cannot be read, with `unsupported_active_route`" in test
-    details = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
-    assert "a regular file, for example one BTicino Companion wrote (`foreign_active_route`)" in details
 
 
 @pytest.mark.parametrize("document", [
@@ -1371,5 +1320,5 @@ def test_transcription_is_documented_with_its_data_flow_and_the_removed_wyoming_
         assert text in unreleased, text
     # Nothing a user reads today still offers the Wyoming action or blueprint.
     for path in ("docs/classe-300x/2-use.md", "docs/classe-100x/2-use.md", "docs/reference.md",
-                 "docs/dev/behaviour-details.md", "docs/migrate-to-3.1.md", "PRIVACY.md", "README.md"):
+                 "docs/migrate-to-3.1.md", "PRIVACY.md", "README.md"):
         assert "wyoming" not in (ROOT / path).read_text(encoding="utf-8").lower(), path

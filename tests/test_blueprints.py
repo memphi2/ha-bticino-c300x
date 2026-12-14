@@ -92,7 +92,7 @@ def test_a_failed_quick_reply_repeats_the_alert_only_for_a_call_that_still_rings
     assert [variables["reply_failed_round"] for variables in failed[:-1]] == [0]
 
 
-# Call actions name the unit and the call they belong to (docs/dev/multi-outdoor-units.md).
+# Call actions name the unit and the call they belong to.
 CALL_TARGET = {"entity_id": "{{ doorbell_event }}"}
 CALL_DATA = {"call_id": "{{ call_id }}"}
 # A hang-up after the call ended has nothing to do and must not fail the run.

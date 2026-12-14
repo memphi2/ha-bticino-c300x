@@ -14,7 +14,7 @@ a station yet. Testing continues in
 [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). What works
 and what does not:
 [2. Use](2-use.md#what-works). Testers make a private backup first:
-[C100X device test](../dev/c100x-device-test.md#make-a-private-backup).
+[C100X backup and recovery](../c100x-backup.md#make-a-private-backup).
 
 ## Requirements
 
@@ -157,8 +157,6 @@ Report each step as pass, fail or not tested in
 integration, Home Assistant and agent versions and the integration's
 **Download diagnostics** (remove addresses first). Never upload the backup
 files, passwords or keys.
-
-Testers who want to go further: [C100X device test](../dev/c100x-device-test.md).
 
 To go back to the original station, see
 [5. Update and removal](5-update-and-removal.md#go-back-to-the-original-station);

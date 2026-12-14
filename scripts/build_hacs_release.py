@@ -34,7 +34,7 @@ PACKAGE_METADATA = (
     "docs/classe-100x/3-display.md",
     "docs/classe-100x/4-troubleshooting.md",
     "docs/classe-100x/5-update-and-removal.md",
-    "docs/dev/c100x-device-test.md",
+    "docs/c100x-backup.md",
 )
 
 

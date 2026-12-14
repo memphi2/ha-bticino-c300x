@@ -1,8 +1,7 @@
 # Device QML UI
 
 Native Qt/QML pages for the C300X display (Qt 4, firmware 1.7.x and 2.0.2; on
-firmware 3.0.6 through the
-[Qt 5 resource overlay](../docs/dev/native-agent.md#supported-firmware-versions)).
+firmware 3.0.6 through the Qt 5 resource overlay).
 No Lovelace is embedded: the pages talk to the agent's loopback display bridge
 on `127.0.0.1`, port `listen.uiPort` (installer default 8090). What users see
 and configure is in [Station Display Pages](../docs/classe-300x/3-display.md).
@@ -116,6 +115,5 @@ comments on their own line. Device log line numbers refer to the stripped file;
 
 ## Related Documentation
 
-- [Architecture](../docs/dev/architecture.md)
-- [Native agent](../docs/dev/native-agent.md#display-patch)
+- [Station display](../docs/classe-300x/3-display.md)
 - [Loopback UI API](../native_agent/API.md#loopback-ui-api)

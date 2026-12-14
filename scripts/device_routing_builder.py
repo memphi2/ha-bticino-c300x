@@ -141,6 +141,7 @@ PATCHES: tuple[Patch, ...] = (
 )
 
 
+# C300X 2.0.2
 PATCHES_2_0_2: tuple[Patch, ...] = tuple(
     Patch(
         name=patch.name,
@@ -168,6 +169,7 @@ PATCHES_2_0_2: tuple[Patch, ...] = tuple(
     )
 )
 
+# C300X 3.0.6
 STOCK_SHA256_3_0_6 = "7f7b28e1579c93d1c752ecab220801f639a4c5fc7eb845d79fe76563e7c9f1cb"
 
 PATCHES_3_0_6: tuple[Patch, ...] = (
@@ -229,6 +231,7 @@ PATCHES_3_0_6: tuple[Patch, ...] = (
     ),
 )
 
+# C100X 1.5.8
 STOCK_SHA256_C100X_1_5_8 = "cc53dd834361e8a76268b108ce2562b8447d597798dd2f136ce4707142485e12"
 
 PATCHES_C100X_1_5_8: tuple[Patch, ...] = (

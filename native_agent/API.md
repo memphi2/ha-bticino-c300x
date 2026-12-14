@@ -2104,6 +2104,18 @@ Missing or unknown scope does not extend GUI support beyond ring calls.
 with a percentage `value` (0 through 100 in steps of 10). Direct success returns
 source readback; legacy success returns the GUI object's values. Neither
 measures the rendered picture.
+Direct control requires a supported source and valid readings for all
+three controls. If any reading is unavailable, the agent refuses direct
+control for the rest of the session. Ring calls may use the GUI instead.
+After a restart, the station may need to set contrast once before all
+three controls become available. On C100X, off-grid values are reported
+as the nearest daytime step.
+
+A successful contrast read-back on TVP5150 does not prove that the picture
+changed. Only brightness and saturation have independent read-back on
+that decoder. The agent reports a change as not applied and attempts to
+restore the previous value if the write fails, verification fails or the
+750 ms deadline expires.
 Changes last for the current media session; the station applies its own
 values again when the next session starts. 3.0.6, the 2.0.2 path and the
 C100X are checked offline only; 1.7.19 is tested on a device.
@@ -2176,8 +2188,6 @@ reaching the row limit also marks the response truncated.
 
 ### Outdoor units and calls
 
-Several outdoor units per station: units, calls, timing and identities are
-specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
@@ -2920,8 +2930,8 @@ Validation examples:
 
 ## Maintenance Actions
 
-Execution is hybrid; **not every operation is off the HTTP loop yet** (see
-[Remaining Blocking Work](../docs/dev/architecture.md#remaining-blocking-work)). QML status/patch, GUI reload, the read-only device-user
+Execution is hybrid; **not every operation is off the HTTP loop yet**.
+QML status/patch, GUI reload, the read-only device-user
 status script, SSH probe/start/stop and SSH-before-reboot/removal share one
 asynchronous job slot. Connections stay open until the existing response
 boundary; no new job ID, queue or early-success response is introduced.
@@ -3015,9 +3025,6 @@ invoking its completion or advancing another phase. A QML write job, label
 writes included, gets `SIGTERM` and its grace period at its deadline and at
 shutdown (see above); one that is killed even so, or loses power, leaves a
 transaction that the next write or agent start finishes.
-
-See [HTTP maintenance ownership](../docs/dev/architecture.md#http-maintenance-boundary) and the
-[remaining blocking work](../docs/dev/architecture.md#remaining-blocking-work).
 
 All endpoints in this section require maintenance authorization. Mutating
 endpoints require exact confirmation tokens so accidental browser/script calls
@@ -3613,6 +3620,11 @@ invalid backups are not overwritten.
 Concurrent camera maintenance is rejected with `409` and
 `camera_quality_update_busy`, without changing configuration or the executable.
 
+Saved changes take effect after the station restarts.
+High `800x480` and `960x576` require a verified media executable and
+a compatible backup. Choosing a legacy size restores the original
+executable. Low changes only the configuration. The live stream size
+does not determine the answering-machine recording format.
 
 Saved geometry and running geometry are distinguished using the actual running
 executable and process generation, including after an agent-only restart.

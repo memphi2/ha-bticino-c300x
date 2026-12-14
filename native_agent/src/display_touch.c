@@ -57,7 +57,7 @@ _Static_assert(sizeof(struct stat64) == 104, "struct stat64 must match the kerne
 
 #define ARRAY_LEN(values) (sizeof(values) / sizeof((values)[0]))
 
-/* "return 16": the two instructions that replace the read of the threshold. */
+/* Fixed 16-pixel touch threshold. */
 static const unsigned char PATCH_0_WRITE_0[] = {0x10,0x00,0xa0,0xe3,0x1e,0xff,0x2f,0xe1};
 static const struct c300x_patch_write PATCH_0_WRITES[] = {
     {0, PATCH_0_WRITE_0, sizeof(PATCH_0_WRITE_0)},

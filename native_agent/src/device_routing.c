@@ -205,6 +205,7 @@ static const struct c300x_patch_range PATCHES[] = {
     {"patch_range_8", 0x285ac, 4, "a883b9c4475398a5852aaf4ef0b4cbd8bd0557c4206c4d8bafd69832c8d56a47", PATCHED_RANGE_SHA256(8, "a828ca69c6e94a3592c35b9989123858720ac9b114514e040d53a604f87e1d6d"), PATCH_8_WRITES, ARRAY_LEN(PATCH_8_WRITES)},
 };
 
+/* C300X 2.0.2 */
 static const struct c300x_patch_range PATCHES_2_0_2[] = {
     {"patch_range_0", 0x28300, 12, "ed451a5b137b7b59ebfd3f4bb8ff6598a18abce58603b72eed97f50b8d6391b8", "59e44ff04f935f33e91e44d52771e6188e7a50c735c07b54f236087a818925d7", PATCH_0_WRITES, ARRAY_LEN(PATCH_0_WRITES)},
     {"patch_range_1", 0xda08, 16, "cad698e029e49e8557fa4259c816e318021875a348f0d2b967ed1579fce8439b", "9bf52da965bdf744685e93b31353826af7bc74bc1fc3248d91f3b89f493444fe", PATCH_1_WRITES, ARRAY_LEN(PATCH_1_WRITES)},
@@ -217,6 +218,7 @@ static const struct c300x_patch_range PATCHES_2_0_2[] = {
     {"patch_range_8", 0x285b4, 4, "a883b9c4475398a5852aaf4ef0b4cbd8bd0557c4206c4d8bafd69832c8d56a47", "a828ca69c6e94a3592c35b9989123858720ac9b114514e040d53a604f87e1d6d", PATCH_8_WRITES, ARRAY_LEN(PATCH_8_WRITES)},
 };
 
+/* C300X 3.0.6 */
 static const unsigned char PATCH_306_0_WRITE_0[] = {0x00,0x50};
 static const unsigned char PATCH_306_0_WRITE_1[] = {0x8a};
 static const struct c300x_patch_write PATCH_306_0_WRITES[] = {{1, PATCH_306_0_WRITE_0, sizeof(PATCH_306_0_WRITE_0)}, {11, PATCH_306_0_WRITE_1, sizeof(PATCH_306_0_WRITE_1)}};
@@ -250,6 +252,7 @@ static const struct c300x_patch_range PATCHES_3_0_6[] = {
     {"p6_redir_recjson", 0x272d8, 4, "7bd214987c21b0d60e03be16fe943d682bdb18e9c85c006b1b8a363d31398245", "b4fe8af24b6dbb176ec9f93a250610fe56bad6c2807b5c0f2c10dab1722fbc89", PATCH_306_6_WRITES, ARRAY_LEN(PATCH_306_6_WRITES)},
 };
 
+/* C100X 1.5.8 */
 static const unsigned char PATCH_C100X_0_WRITE_0[] = {0x00,0x50};
 static const unsigned char PATCH_C100X_0_WRITE_1[] = {0x8a};
 static const struct c300x_patch_write PATCH_C100X_0_WRITES[] = {{1, PATCH_C100X_0_WRITE_0, sizeof(PATCH_C100X_0_WRITE_0)}, {11, PATCH_C100X_0_WRITE_1, sizeof(PATCH_C100X_0_WRITE_1)}};

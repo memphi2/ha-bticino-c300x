@@ -20,8 +20,7 @@
 
 #define IMAGE_SIZE 186932
 #define PATH_SIZE C300X_MAX_PATH_LEN
-/* Independently implemented lifecycle code; only identification hashes and the
- * two instruction sites are firmware-specific. No vendor executable is bundled. */
+/* Only verified builds are supported. No vendor executable is bundled. */
 #ifndef C300X_MEDIA_GEOMETRY_STOCK_SHA256
 #define C300X_MEDIA_GEOMETRY_STOCK_SHA256 "97b61ad80e67c1b3ea494956568645b93c7fe3ef359f77af9c7e2ad6dff1bf9e"
 #endif

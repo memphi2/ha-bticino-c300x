@@ -2,7 +2,7 @@
 
 Runs at the first setup with an agent that reports outdoor units, before the
 platforms load. Entity ids, names, areas and history stay: only unique ids
-and device links change (docs/dev/multi-outdoor-units.md, Migration).
+and device links change.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Private firmware evidence; never execute the vendor application or plugins.
+"""Check display compatibility without executing vendor applications or plugins.
 
 Requires C300X_QT5_FIRMWARE, C300X_QT5_SKIN (extracted real resources), and
 C300X_DEVICE_SYSROOT (1.7.19). Firmware bytes stay in temporary directories.

@@ -12,8 +12,7 @@ Rings: the station ringing, and the outdoor unit a visitor rang at.
 The station's ``ring`` fires at once with every press. The unit's
 ``doorbell`` fires when the agent has named the call's unit, with the same
 call id: on ``call.caller_identified``, or at once for a press whose unit is
-known. A press during a live call is the same call and rings both again. A unit the station had not listed fires when its entity is added
-(docs/dev/multi-outdoor-units.md).
+known. A press during a live call is the same call and rings both again. A unit the station had not listed fires when its entity is added.
 """
 
 from __future__ import annotations

@@ -176,9 +176,8 @@ Repeated reports of this exact device-protocol limitation should reference
 `LEGACY-SSH-001` instead of removing required interoperability or filing a
 duplicate fix. New memory-safety, credential-leak, authentication-bypass or update
 validation bugs are not covered. Do not dismiss findings based on a package name
-or reporter. Leave Dependabot alerts and security-update PRs enabled; how
-dependency updates are grouped and validated is described in
-[Release Validation](docs/dev/release-validation.md).
+or reporter. Leave Dependabot alerts and security-update PRs enabled.
+See the [dependency update configuration](.github/dependabot.yml).
 
 ## Accepted Local-Only Security Exceptions
 
@@ -214,8 +213,7 @@ instead of blocking the device or growing without limit, and failed or dropped
 event deliveries are not reported as successful. Display actions are not
 retried or queued, and a callback timeout is not proof that a physical action
 did not run. These limits reduce resource-exhaustion risk but do not replace
-authentication, network isolation or timely dependency review. The exact
-limits are in [Architecture](docs/dev/architecture.md#resource-limits).
+authentication, network isolation or timely dependency review.
 
 ## Maintenance Surface
 

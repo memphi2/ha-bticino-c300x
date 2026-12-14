@@ -12,7 +12,7 @@ DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed", "video.view_changed")
 DOOR_UNLOCK_EVENTS = ("door_unlock.started", "door_unlock.ended")
 STAIR_LIGHT_EVENTS = ("stair_light.activated", "stair_light.released")
 ACTIVATION_EVENTS = ("activation.executed",)
-# Calls owned by the agent (API 2), see docs/dev/multi-outdoor-units.md.
+# Calls owned by the agent (API 2).
 CALL_EVENTS = (
     "call.caller_identified", "call.answered", "call.view_started", "call.ended",
 )

@@ -1,7 +1,6 @@
 """A failed on-demand start must not leave the card on "busy".
 
-Replays the HA side of the device capture 2026-11-24 13:37:44-13:37:56: the
-card's stream session is ready, go2rtc retries PLAY against a station that
+The card's stream session is ready, go2rtc retries PLAY against a station that
 answers 486, the metrics heartbeat reconciles in the middle of a retry
 (clients 1, media_starting), and the user presses Stop while the agent is
 already idle again (no stop request, only the drain reads).

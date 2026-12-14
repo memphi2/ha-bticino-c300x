@@ -198,7 +198,7 @@ def test_cli_reports_success_or_structural_failure_without_traceback(checker, tm
     quality = tmp_path / "custom_components/bticino_c300x/quality_scale.yaml"
     quality.parent.mkdir(parents=True)
     quality.write_text(checker.QUALITY_SCALE.read_text() if valid else "rules: [", encoding="utf-8")
-    docs = tmp_path / "docs/dev/quality-scale.md"
+    docs = tmp_path / "docs/compliance/quality-scale.md"
     docs.parent.mkdir(parents=True)
     docs.write_text(checker.QUALITY_DOC.read_text(), encoding="utf-8")
     result = subprocess.run([sys.executable, str(scripts / SCRIPT.name)], capture_output=True, text=True, timeout=10)
@@ -208,7 +208,7 @@ def test_cli_reports_success_or_structural_failure_without_traceback(checker, tm
 
 
 def test_every_code_reference_in_the_audit_names_a_definition_in_that_file():
-    audit = (ROOT / "docs" / "dev" / "quality-scale.md").read_text(encoding="utf-8")
+    audit = (ROOT / "docs" / "compliance" / "quality-scale.md").read_text(encoding="utf-8")
     references = set(re.findall(r"`([a-z_/]+\.py):([A-Za-z_][A-Za-z0-9_]*)`", audit))
     assert ("data.py", "BticinoC300XRuntimeData") in references
     for filename, name in sorted(references):

@@ -1,6 +1,6 @@
 """The station's outdoor units and calls as Home Assistant knows them.
 
-The agent owns calls (docs/dev/multi-outdoor-units.md). This registry mirrors
+The agent owns calls. This registry mirrors
 its answers and events so entities and services can name a unit's state and
 the current call without asking the station.
 """

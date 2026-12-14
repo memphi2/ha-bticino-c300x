@@ -20,6 +20,8 @@
 
 static const unsigned ids[3] = {V4L2_CID_BRIGHTNESS, V4L2_CID_CONTRAST, V4L2_CID_SATURATION};
 
+/* Map 10% UI steps to the supported control ranges, not the full driver range.
+ * For C100X, report off-grid values as the nearest daytime step. */
 static const struct grid { int raw[11], lo, hi; } grids[2][3] = {
     {{{30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180}, 1, 0},
      {{59, 74, 89, 104, 119, 134, 149, 164, 179, 194, 209}, 1, 0},
@@ -88,6 +90,7 @@ static int descriptor(int fd, const struct grid *g, int i, int source)
     return 1;
 }
 
+/* Normalize brightness read-back before comparing it with the requested value. */
 static int read_percent(int fd, const struct grid *g, int i, int source, int flip, int *out, int *raw)
 {
     struct v4l2_control c = {.id = ids[i]};
@@ -143,7 +146,7 @@ enum picture_source_result picture_source_execute(int profile, const struct pict
         if (!current(deadline, active, ctx)) goto done;
         result = PICTURE_SOURCE_NOT_APPLIED;
         int confirmed = !ioctl(fd, VIDIOC_S_CTRL, &c);
-        /* tvp5150 s_ctrl only queues the I2C write: give it up to 5 x 10 ms to land. */
+        /* Allow bounded read-back retries for asynchronous control changes. */
         for (int retries = -1;; ) {
             for (int i = 0; confirmed && i < 3; i++)
                 confirmed = current(deadline, active, ctx)

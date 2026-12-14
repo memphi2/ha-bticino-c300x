@@ -1,8 +1,6 @@
 """A ring answered on the station's display keeps HA on "external media".
 
-Replays the agent events of the device capture 2026-11-24 13:37:27-13:38:35:
-ring, display answer (*8*2#1#4*11##), the ring leg's close, and the display
-call's end (*8*3#1#4*411##) at its 60 s limit.
+Cover a ring, display answer, ring-leg close and display call timeout.
 """
 
 import asyncio

@@ -538,7 +538,7 @@ ROUTES_ADDED = frozenset({
     "/ui/c100x/presence/next",
     "/ui/c100x/presence/probe",
     "/ui/c100x/presence/status",
-    # 3.1.0: outdoor units and calls, see docs/dev/multi-outdoor-units.md.
+    # 3.1.0: outdoor units and calls.
     "/api/v1/calls",
     "/api/v1/calls/",
     "/api/v1/outdoor-units",
@@ -724,7 +724,7 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
     return inventory
 
 
-# 3.1.0 (docs/dev/multi-outdoor-units.md): fixed cameras, doorbell events and
+# 3.1.0: fixed cameras, doorbell events and
 # door buttons belong to discovered outdoor units (not in this inventory).
 # The call-following camera keeps its legacy station role. The station got
 # the ring and the stair light event and its call state sensor, and the

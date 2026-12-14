@@ -140,11 +140,8 @@ REQUIRED_PATHS = [
     "custom_components/bticino_c300x/webhook.py",
     "custom_components/bticino_c300x/diagnostics.py",
     "custom_components/bticino_c300x/repair_issues.py",
-    "docs/dev/architecture.md",
-    "docs/dev/audits/current-legal-provenance.md",
-    "docs/dev/native-agent.md",
-    "docs/dev/quality-scale.md",
-    "docs/dev/release-validation.md",
+    "docs/compliance/audits/current-legal-provenance.md",
+    "docs/compliance/quality-scale.md",
     "docs/legal.md",
     "docs/reference.md",
     "docs/classe-300x/1-setup.md",
@@ -487,7 +484,7 @@ def check_legal_hygiene() -> list[str]:
 def check_current_audit_snapshot() -> list[str]:
     """Require one current audit snapshot instead of accumulating old reports."""
 
-    audit_dir = ROOT / "docs" / "dev" / "audits"
+    audit_dir = ROOT / "docs" / "compliance" / "audits"
     current = audit_dir / "current-legal-provenance.md"
     failures: list[str] = []
     if not current.is_file():
@@ -495,7 +492,7 @@ def check_current_audit_snapshot() -> list[str]:
     audit_files = sorted(path.name for path in audit_dir.glob("*.md"))
     if audit_files != ["current-legal-provenance.md"]:
         failures.append(
-            "docs/dev/audits must contain only current-legal-provenance.md, got "
+            "docs/compliance/audits must contain only current-legal-provenance.md, got "
             + ", ".join(audit_files)
         )
     return failures
@@ -945,22 +942,15 @@ def check_hacs_metadata() -> list[str]:
     ):
         if token not in release_assets_script:
             failures.append(f"write_release_assets.py must write {token} release evidence")
-    release_validation = (ROOT / "docs" / "dev" / "release-validation.md").read_text(
-        encoding="utf-8"
-    )
-    native_agent_docs = (ROOT / "docs" / "dev" / "native-agent.md").read_text(
-        encoding="utf-8"
-    )
+    support = (ROOT / "SUPPORT.md").read_text(encoding="utf-8")
     from native_build_lock import INPUT_DIRS, INPUT_FILES
 
     locked_inputs = set(INPUT_DIRS) | set(INPUT_FILES)
     for path in NATIVE_AGENT_BUNDLE_INPUT_PATHS:
         if path not in locked_inputs:
             failures.append(f"native build lock must gate agent reuse on {path}")
-        if path not in release_validation:
-            failures.append(f"docs/dev/release-validation.md must document agent reuse path {path}")
-        if path not in native_agent_docs:
-            failures.append(f"docs/dev/native-agent.md must document agent reuse path {path}")
+        if f"`{path}`" not in support:
+            failures.append(f"SUPPORT.md must document agent reuse path {path}")
     return failures
 
 

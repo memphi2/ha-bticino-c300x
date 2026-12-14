@@ -25,7 +25,7 @@ can still receive the station's call identifiers, smartphone recipient
 information and session description, including offered media addresses.
 The [setting is optional and off by default](docs/classe-300x/2-use.md#ring-both-destinations).
 
-In an [offline replay](docs/dev/behaviour-details.md#smartphone-routing-privacy-replay),
+In an offline replay,
 the simulated service received the smartphone invitation even with no HA
 recipient registered. With a registered HA recipient the proxy sent it a
 separate local invitation. No tested HA SIP username, contact, address or

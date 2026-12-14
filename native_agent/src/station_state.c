@@ -14,6 +14,7 @@ int c300x_station_state_parse(const char *frame, int *code)
     return 1;
 }
 
+/* Keep unrecognised station states distinct from idle. */
 const char *c300x_station_state_name(int code)
 {
     static const char *const names[] = {

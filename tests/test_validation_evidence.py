@@ -293,11 +293,11 @@ def test_metadata_consumes_exact_gate_bytes_and_records_run_bindings(api, tmp_pa
         writer._lts_evidence(tag="v2.8.2", native_agent_reused_from=None)
 
 
-def test_workflows_bind_evidence_and_preserve_full_pr_main_beta_checks():
+def test_workflows_bind_evidence_and_preserve_full_pr_and_main_checks():
     workflows = {name: yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text()) for name in ("release", "validate", "browser", "codeql")}
     for name in ("validate", "browser", "codeql"):
         assert "pull_request" in workflows[name][True]
-        assert set(workflows[name][True]["push"]["branches"]) == {"main", "beta"}
+        assert set(workflows[name][True]["push"]["branches"]) == {"main"}
     validate = workflows["validate"]["jobs"]
     assert set(validate) == {"validate", "hacs", "hassfest", "dependabot"}
     steps = validate["validate"]["steps"]
@@ -306,7 +306,7 @@ def test_workflows_bind_evidence_and_preserve_full_pr_main_beta_checks():
     upload = steps[names.index("Upload validated HA evidence")]
     for name in ("Record validated HA version", "Upload validated HA evidence"):
         step = steps[names.index(name)]
-        assert step["if"] == "github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')"
+        assert step["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         assert not step.get("continue-on-error")
     assert upload["with"]["name"] == "ha-validation-${{ matrix.name }}-${{ github.run_attempt }}"
     assert upload["with"]["if-no-files-found"] == "error"
@@ -369,8 +369,6 @@ def test_generator_only_records_actual_installed_main_push_version(tmp_path, mon
     "run-event", "dispatch", "summary-sha", "summary-minimum",
 ])
 def test_release_cli_and_metadata_digest_binding(api, tmp_path, monkeypatch, change, tag):
-    if tag != "v2.8.2":
-        beta_api(api)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
     monkeypatch.setenv("GITHUB_SHA", "b" * 40 if change == "run-sha" else SHA)
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main" if change == "run-ref" else f"refs/tags/{tag}")
@@ -407,24 +405,11 @@ def test_release_cli_and_metadata_digest_binding(api, tmp_path, monkeypatch, cha
         assert evidence.load_verified_summary(output, digest, SHA, REPO, tag) == expected
 
 
-def beta_api(api):
-    api.beta_sha, api.main_sha = SHA, "b" * 40
-    for runs in api.runs.values():
-        runs[0]["head_branch"] = "beta"
-    for target in evidence.TARGETS:
-        api.payloads[target].update(evidence.identity(REPO, 42, SHA, 100, 1, "beta"))
-        api.repack(target)
-    for artifact in api.artifacts:
-        artifact["workflow_run"]["head_branch"] = "beta"
-    return api
-
-
 @pytest.mark.parametrize("tag", ["v2.9.0b1", "v2.9.0b2", "v2.9.0rc1"])
-def test_beta_exact_source_evidence_is_consumed_by_release_metadata(api, tmp_path, monkeypatch, tag):
-    beta_api(api)
+def test_prerelease_exact_source_evidence_is_consumed_by_release_metadata(api, tmp_path, monkeypatch, tag):
     summary = verifier.verify(api, REPO, tag, SHA)
-    assert summary["source_branch"] == "beta"
-    assert all("branch=beta&" in path for path in api.reads if "/runs?" in path)
+    assert summary["source_branch"] == "main"
+    assert all("branch=main&" in path for path in api.reads if "/runs?" in path)
     path = tmp_path / "evidence.json"
     path.write_text(json.dumps(summary))
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -434,37 +419,38 @@ def test_beta_exact_source_evidence_is_consumed_by_release_metadata(api, tmp_pat
     monkeypatch.setenv("C300X_VALIDATION_EVIDENCE_SHA256", digest)
     monkeypatch.setattr(writer, "_git_output", lambda *args: SHA)
     metadata = writer._lts_evidence(tag=tag, native_agent_reused_from=None)
-    assert metadata["validation_status"] == "canonical-beta-push"
+    assert metadata["validation_status"] == "canonical-main-push"
     assert metadata["validation_evidence"] == summary
     assert metadata["validated_homeassistant"] == ["2026.10.0", "2026.12.2"]
+    summary["source_branch"] = "beta"
+    path.write_text(json.dumps(summary))
+    monkeypatch.setenv("C300X_VALIDATION_EVIDENCE_SHA256", hashlib.sha256(path.read_bytes()).hexdigest())
     with pytest.raises(writer.ReleaseAssetError, match="branch not authorized"):
-        writer._lts_evidence(tag="v2.9.0", native_agent_reused_from=None)
+        writer._lts_evidence(tag=tag, native_agent_reused_from=None)
 
 
 @pytest.mark.parametrize("filename", verifier.REQUIRED_JOBS)
-def test_beta_cannot_reuse_main_runs_even_at_identical_sha(api, filename):
-    beta_api(api)
-    api.main_sha = SHA
-    api.runs[filename][0]["head_branch"] = "main"
+def test_main_cannot_reuse_beta_runs_even_at_identical_sha(api, filename):
+    api.beta_sha = SHA
+    api.runs[filename][0]["head_branch"] = "beta"
     with pytest.raises(ValueError, match="canonical branch push"):
         verifier.verify(api, REPO, "v2.9.0b1", SHA)
 
 
 @pytest.mark.parametrize("mutation", [
-    lambda api: api.artifacts[0]["workflow_run"].update(head_branch="main"),
-    lambda api: api.payloads["min-ha"].update(ref="refs/heads/main"),
-    lambda api: api.payloads["min-ha"].update(workflow_ref=f"{REPO}/.github/workflows/validate.yml@refs/heads/main"),
+    lambda api: api.artifacts[0]["workflow_run"].update(head_branch="beta"),
+    lambda api: api.payloads["min-ha"].update(ref="refs/heads/beta"),
+    lambda api: api.payloads["min-ha"].update(workflow_ref=f"{REPO}/.github/workflows/validate.yml@refs/heads/beta"),
     lambda api: api.runs["browser.yml"][0].update(conclusion="failure"),
     lambda api: api.jobs[100].pop(),
 ])
-def test_beta_evidence_never_falls_back_to_main_on_failure(api, mutation):
-    beta_api(api)
-    api.main_sha = SHA
+def test_main_evidence_never_falls_back_to_beta_on_failure(api, mutation):
+    api.beta_sha = SHA
     mutation(api)
     api.repack("min-ha")
     with pytest.raises(ValueError):
         verifier.verify(api, REPO, "v2.9.0b1", SHA)
-    assert not any("branch=main&" in path for path in api.reads)
+    assert not any("branch=beta&" in path for path in api.reads)
 
 
 @pytest.mark.parametrize("beta_sha", [None, "b" * 40])
@@ -474,38 +460,39 @@ def test_prerelease_on_main_remains_supported_when_beta_does_not_match(api, beta
     assert result["source_branch"] == "main"
 
 
-def test_beta_branch_cannot_switch_to_main_during_verification(api, monkeypatch):
-    beta_api(api)
-    api.main_sha = SHA
+def test_main_cannot_change_during_verification(api, monkeypatch):
+    api.beta_sha = SHA
     original = api.get
 
     def changing(path):
-        if path.endswith("heads/beta") and path in api.reads:
-            api.beta_sha = "b" * 40
+        if path.endswith("heads/main") and path in api.reads:
+            api.main_sha = "b" * 40
         return original(path)
 
     monkeypatch.setattr(api, "get", changing)
-    with pytest.raises(ValueError, match="branch changed"):
+    with pytest.raises(ValueError, match="authorized branch HEAD"):
         verifier.verify(api, REPO, "v2.9.0b1", SHA)
+    assert api.reads.count("/git/matching-refs/heads/main") == 2
 
 
 def test_branch_prefix_matches_do_not_authorize_other_branches(api, monkeypatch):
     original = api.get
 
     def prefixed(path):
-        if path.endswith("heads/beta"):
-            return [{"ref": "refs/heads/beta-other", "object": {"type": "commit", "sha": SHA}}]
+        if path.endswith("heads/main"):
+            return [{"ref": "refs/heads/main-other", "object": {"type": "commit", "sha": SHA}}]
         return original(path)
 
     monkeypatch.setattr(api, "get", prefixed)
-    assert verifier.verify(api, REPO, "v2.9.0b1", SHA)["source_branch"] == "main"
+    with pytest.raises(ValueError, match="authorized branch HEAD"):
+        verifier.verify(api, REPO, "v2.9.0b1", SHA)
 
 
-def test_beta_ref_api_error_is_not_main_fallback(api, monkeypatch):
+def test_main_ref_api_error_is_not_ignored(api, monkeypatch):
     original = api.get
 
     def failing(path):
-        if path.endswith("heads/beta"):
+        if path.endswith("heads/main"):
             raise OSError("API unavailable")
         return original(path)
 
@@ -521,7 +508,7 @@ def test_invalid_channel_tags_fail_before_api_reads(api, tag):
     assert api.reads == []
 
 
-def test_beta_generator_records_its_actual_workflow_branch(tmp_path, monkeypatch):
+def test_generator_refuses_beta_branch(tmp_path, monkeypatch):
     for name, value in {
         "GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_ID": "42", "GITHUB_SHA": SHA,
         "GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_EVENT_NAME": "push",
@@ -533,19 +520,14 @@ def test_beta_generator_records_its_actual_workflow_branch(tmp_path, monkeypatch
     monkeypatch.setattr(evidence.subprocess, "check_output", lambda *args, **kwargs: SHA)
     path = tmp_path / "evidence.json"
     monkeypatch.setattr(sys, "argv", ["generator", "current-ha", "--version", "2026.12.2", "--output", str(path)])
-    evidence.main()
-    result = json.loads(path.read_text())
-    assert result["ref"] == "refs/heads/beta"
-    assert result["run_attempt"] == 2
-    assert result["workflow_ref"].endswith("@refs/heads/beta")
+    with pytest.raises(ValueError):
+        evidence.main()
+    assert not path.exists()
 
 
-@pytest.mark.parametrize("tag", ["v2.8.2", "v2.9.0"])
-def test_successful_beta_push_cannot_authorize_a_stable_release(api, tag):
-    beta_api(api)
-    # Complete, valid beta evidence is still not a stable release source.
-    assert verifier.verify(api, REPO, "v2.9.0b2", SHA)["source_branch"] == "beta"
-    api.reads.clear()
+@pytest.mark.parametrize("tag", ["v2.8.2", "v2.9.0", "v2.9.0b2", "v2.9.0rc1"])
+def test_beta_branch_cannot_authorize_any_release(api, tag):
+    api.beta_sha, api.main_sha = SHA, "b" * 40
     with pytest.raises(ValueError, match="authorized branch HEAD"):
         verifier.verify(api, REPO, tag, SHA)
     assert api.reads == ["/git/matching-refs/heads/main"]
@@ -559,16 +541,14 @@ def test_stable_uses_main_even_when_beta_has_the_identical_commit(api):
 
 @pytest.mark.parametrize("filename", verifier.REQUIRED_JOBS)
 @pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch", "schedule"])
-def test_b2_never_accepts_nonpush_beta_checks(api, filename, event):
-    beta_api(api)
+def test_b2_never_accepts_nonpush_checks(api, filename, event):
     api.runs[filename][0]["event"] = event
     with pytest.raises(ValueError, match="canonical branch push"):
         verifier.verify(api, REPO, "v2.9.0b2", SHA)
 
 
 @pytest.mark.parametrize("filename", verifier.REQUIRED_JOBS)
-def test_b2_cannot_reuse_a_successful_previous_beta_commit(api, filename):
-    beta_api(api)
+def test_b2_cannot_reuse_a_successful_previous_commit(api, filename):
     api.runs[filename][0]["head_sha"] = "b" * 40
     with pytest.raises(ValueError, match="canonical branch push"):
         verifier.verify(api, REPO, "v2.9.0b2", SHA)

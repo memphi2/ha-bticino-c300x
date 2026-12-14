@@ -3,7 +3,7 @@ name: Card Browser
 on:
   pull_request:
   push:
-    branches: [main, beta]
+    branches: [main]
   workflow_call:
     inputs:
       ref:

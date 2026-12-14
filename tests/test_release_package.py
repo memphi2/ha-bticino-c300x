@@ -1060,14 +1060,14 @@ def test_native_agent_startup_link_check_accepts_relative_rc_links() -> None:
     [
         ("v2.9.0", ("main",), "main"),
         ("v2.9.0", ("beta",), None),
-        ("v2.9.0b1", ("beta",), "beta"),
-        ("v2.9.0rc1", ("beta",), "beta"),
+        ("v2.9.0b1", ("beta",), None),
+        ("v2.9.0rc1", ("beta",), None),
         ("v2.9.0b1", ("main",), "main"),
-        ("v2.9.0b1", ("beta", "main"), "beta"),
+        ("v2.9.0b1", ("beta", "main"), "main"),
         ("v2.9.0b1", (), None),
     ],
 )
-def test_a_beta_may_come_from_the_beta_branch_but_a_stable_release_only_from_main(
+def test_all_release_channels_require_main(
     tag: str, tip_of: tuple[str, ...], branch: str | None
 ) -> None:
     from verify_main_validation import check_refs

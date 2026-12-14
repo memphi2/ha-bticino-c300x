@@ -11,7 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from release_version import is_prerelease
+from release_version import version_from_tag
 from resolve_ha_version import stable_version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,8 +20,9 @@ TARGETS = ("min-ha", "current-ha")
 
 
 def release_branches(tag: str) -> tuple[str, ...]:
-    """Preserve beta-first prereleases and main-only stable publication."""
-    return ("beta", "main") if is_prerelease(tag) else ("main",)
+    """Require a validated main push for every release channel."""
+    version_from_tag(tag)
+    return ("main",)
 
 
 def require(condition: bool, message: str) -> None:
@@ -34,7 +35,7 @@ def workflow_digest(path: str) -> str:
 
 
 def identity(repository: str, repository_id: int, sha: str, run_id: int, attempt: int, branch: str = "main") -> dict:
-    require(branch in {"main", "beta"}, "Noncanonical evidence branch")
+    require(branch == "main", "Noncanonical evidence branch")
     return {
         "schema": 1,
         "repository": repository,

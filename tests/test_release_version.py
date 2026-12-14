@@ -113,7 +113,7 @@ def test_b2_attestation_stays_bound_to_its_tag_and_exact_checkout(monkeypatch, r
 def test_beta_branch_has_normal_validation_browser_and_security_checks():
     for name in ("validate", "browser", "codeql"):
         workflow = yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())
-        assert set(workflow[True]["push"]["branches"]) == {"main", "beta"}
+        assert set(workflow[True]["push"]["branches"]) == {"main"}
 
 
 def test_beta_publication_keeps_main_gate_assets_and_attestations():

@@ -20,7 +20,7 @@ from tests.test_qml_patch_qt5_overlay import Device
 from tests.test_qml_patch_qt5_overlay import programs as programs
 
 ROOT = Path(__file__).resolve().parents[1]
-STABLE_COMMIT = "40cb1aa4"
+STABLE_COMMIT = "b6ad4817626e76955e0d07cf292c5fca530d8eba"
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])

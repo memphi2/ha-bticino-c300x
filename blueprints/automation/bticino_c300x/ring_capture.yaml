@@ -1,0 +1,90 @@
+blueprint:
+  name: BTicino Ring capture
+  description: Capture a short MP4/WAV/JPEG set when the doorbell of the door station rings. With a speech-to-text entity chosen in the AI settings of the integration, a recording with sound is also transcribed and the text is kept with the capture. No decision is run.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/ring_capture.yaml
+  input:
+    doorbell_event:
+      name: Doorbell
+      description: The doorbell event of the outdoor unit to react to. For the fastest reaction pick the station's ring event instead; it fires at once, without the outdoor unit's name. Not the indoor station's Floor bell event; the floor bell starts no call, so there is nothing to record.
+      selector:
+        entity:
+          filter:
+            - integration: bticino_c300x
+              domain: event
+              device_class: doorbell
+    duration_seconds:
+      name: Duration
+      description: Capture duration in seconds.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 15
+          mode: slider
+    include_audio:
+      name: Include audio
+      description: Save device audio when available.
+      default: true
+      selector:
+        boolean:
+    capture_file_dir:
+      name: Capture file directory
+      description: Base directory for isolated recording workspaces. Latest WAV, frame and metadata paths remain pointers to the most recent capture.
+      default: /media/c300x
+      selector:
+        text:
+
+# The action returns after the transcript; the next ring is recorded meanwhile.
+mode: parallel
+max: 3
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    entity_id: !input doorbell_event
+    not_from:
+      - unavailable
+    not_to:
+      - unavailable
+      - unknown
+
+variables:
+  doorbell_event: !input doorbell_event
+  # An outdoor unit's device hangs below the station, which has the sensors.
+  doorbell_device: "{{ device_id(doorbell_event) }}"
+  c300x_device: "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
+  c300x_entities: "{{ device_entities(c300x_device) | list }}"
+  call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+  press_seq: "{{ trigger.to_state.attributes.press_seq | default(0, true) if trigger.to_state else 0 }}"
+  media_readiness_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% if entity_id.startswith('sensor.')
+            and state_attr(entity_id, 'agent_reachable') is not none
+            and state_attr(entity_id, 'media_user_ok') is not none
+            and state_attr(entity_id, 'ring_call_supported') is not none %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
+  capture_file_dir: !input capture_file_dir
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ entry_id not in ['', none] and call_id not in ['', none] and press_seq | int(0) > 0 }}
+  - condition: template
+    value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
+
+action:
+  - service: bticino_c300x.capture_doorbell_call
+    target:
+      entity_id: "{{ doorbell_event }}"
+    data:
+      call_id: "{{ call_id }}"
+      press_seq: "{{ press_seq | int(0) }}"
+      duration_seconds: !input duration_seconds
+      include_audio: !input include_audio
+      wav_output_dir: "{{ capture_file_dir }}"

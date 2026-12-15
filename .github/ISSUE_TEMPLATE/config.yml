@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Setup
+    url: https://github.com/memphi2/ha-bticino-c300x/blob/main/docs/classe-300x/1-setup.md
+    about: Install the integration and the device agent, choose the options and add the card (Classe 100X setup is linked from the README).
+  - name: Troubleshooting
+    url: https://github.com/memphi2/ha-bticino-c300x/blob/main/docs/classe-300x/4-troubleshooting.md
+    about: Check this first for card, camera, Ring Call, Home Call, talking and audio problems.
+  - name: Releases and update notes
+    url: https://github.com/memphi2/ha-bticino-c300x/releases
+    about: Review current release notes, update instructions and known migration notes.
+  - name: Discussions
+    url: https://github.com/memphi2/ha-bticino-c300x/discussions
+    about: Questions, ideas and hardware donation offers that are not a bug report.

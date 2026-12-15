@@ -1,0 +1,50 @@
+BTicino C300X/C100X Home Assistant Integration
+Copyright 2026 BTicino C300X contributors
+
+This product includes software developed for the BTicino C300X Home Assistant
+Integration project.
+
+This project is an independent community project. It is not affiliated with,
+endorsed by, sponsored by, or certified by BTicino, Legrand, Home Assistant,
+Nabu Casa, HACS, OpenAI, or other referenced projects.
+
+BTicino, Classe 300X, Legrand, Home Assistant, HACS, Nabu Casa, OpenAI, Codex,
+and other referenced names are trademarks or names of their respective owners.
+They are used only for compatibility, attribution, and descriptive reference.
+
+The project acknowledges public community research and reference work,
+including SlyOldFox's c300x-controller project, which is licensed under the
+Apache License, Version 2.0. This repository must not vendor or copy that
+controller source tree.
+
+The project thanks SlyOldFox for the public C300X groundwork and original
+community controller work.
+
+This repository must not contain BTicino/Legrand firmware images, extracted
+firmware trees, Android APKs, local device backups, local secrets, or copied
+stock device QML pages.
+
+Native agent (device_agent/armhf/c300x-agent-native)
+
+The agent is built from the sources in this repository with GCC 15.2.0
+(Ubuntu 15.2.0-16ubuntu1 cross compiler) for armhf, against the C library of
+the station, which is not part of this package. What the executable contains:
+
+- It is linked dynamically to the station's own libpthread.so.0, libdl.so.2,
+  libc.so.6 and ld-linux-armhf.so.3 (GNU C Library, LGPL 2.1 or later). These
+  are neither shipped nor changed; the agent runs on the library the station
+  has, so it is always linked against a library the user can replace.
+- No glibc start-up file is linked (-nostartfiles): the entry point is
+  native_agent/src/arm_start.S of this project, and no glibc code is linked
+  in statically.
+- The only code in the executable that is not from this repository is a few
+  routines of GCC's libgcc (integer division and double conversion, for
+  example __udivsi3, __udivmoddi4, __aeabi_i2d). They are under GPL 3 or later
+  with the GCC Runtime Library Exception 3.1, which allows the program to be
+  distributed under its own license. Their source is that of GCC 15.2.0.
+- Libraries the agent loads at runtime when the station has them (libgnutls,
+  libcurl, libsrtp, libspeex, libz, libexpat) belong to the station and are
+  under their own licenses. They are not shipped.
+
+The source of the whole agent is this repository, and
+native_agent/build-lock.json ties it to the shipped executable.

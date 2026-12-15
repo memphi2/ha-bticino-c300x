@@ -1,0 +1,56 @@
+blueprint:
+  name: BTicino strict phrase decision
+  description: Compare what a visitor said in the latest ring recording with an exact phrase. Needs a speech-to-text entity in the AI settings of the integration; the recording must be fresh and is used once. Unlock is optional.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/strict_phrase_decision.yaml
+  input:
+    decision_trigger:
+      name: Decision trigger
+      description: Input button that starts the decision after the ring capture has finished; a capture with sound returns once its transcript is there.
+      selector:
+        entity:
+          domain: input_button
+    door:
+      name: Door
+      description: The door station or the outdoor unit whose door opens on a match. A station opens the door of the unit that called.
+      selector:
+        device:
+          integration: bticino_c300x
+    expected_phrase:
+      name: Expected phrase
+      description: Exact phrase the transcript of the recording must be. Upper and lower case, punctuation and extra blanks are ignored; more or fewer words never match.
+      selector:
+        text:
+    capture_path:
+      name: Capture metadata path
+      default: /media/c300x/latest.capture.json
+      selector:
+        text:
+    decision_path:
+      name: Decision path
+      default: /media/c300x/analysis/decision.json
+      selector:
+        text:
+    unlock_on_match:
+      name: Unlock on match
+      description: Unlock only when the recording is fresh, was not used before and its transcript is exactly the phrase.
+      default: false
+      selector:
+        boolean:
+
+mode: single
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    entity_id: !input decision_trigger
+
+action:
+  - service: bticino_c300x.evaluate_ring_analysis
+    target:
+      device_id: !input door
+    data:
+      expected_phrase: !input expected_phrase
+      capture_path: !input capture_path
+      decision_path: !input decision_path
+      unlock_on_match: !input unlock_on_match

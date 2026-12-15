@@ -1,0 +1,187 @@
+{
+  "agent": "device_agent/armhf/c300x-agent-native",
+  "agent_version": "2.8.2",
+  "api_version": "1",
+  "architecture": "armhf",
+  "bundle_hash": "sha256:182667b7fd322ecfec094381b9f0d541730b51f515a27894a0ea499a6f7ecaa4",
+  "config_schema_hash": "sha256:f3827c28a005498bf0a8c1e4796ee21b15fa01afedfc674295fe3227b3289154",
+  "files": [
+    {
+      "mode": "700",
+      "path": "device_agent/armhf/c300x-agent-native",
+      "sha256": "b3148125eeed9e94aa944a23b67c33ab549e1099734377e53353188e80238ebb",
+      "size": 39
+    },
+    {
+      "mode": "700",
+      "path": "device_agent/init/c300x-native-agent",
+      "sha256": "c8f99342d05c5c91372c741f494c5fb8c228545d4c43501cb12137321c2c9785",
+      "size": 1683
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/Alarm.qml",
+      "sha256": "eab68d9bae5cf8e5d4b3e06901a95278e4560e55a84a12ebda32a809d8eed641",
+      "size": 20468
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XAgenda.qml",
+      "sha256": "28943c825fea54e87d8df4f5d3b8d0a807745ff45a2ef1794034ac7b2bc07cdb",
+      "size": 1507
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XAlerts.qml",
+      "sha256": "d7ce2789bfc7c6b95cc88e9bb390ec18e34278271c518f77e0ff13a510e3aa0c",
+      "size": 9112
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XChecks.qml",
+      "sha256": "8b29e14a0dc796d1fbdea43e34353775c2951fc5b925cd12f16f929dad100e54",
+      "size": 978
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XDetailControl.qml",
+      "sha256": "f63d8043b65a20b94ca0f9254372e81accb8917731335583b87579efbb8b6cb6",
+      "size": 8426
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XEnergy.qml",
+      "sha256": "3f96ea4254d0b51511bb466b48085b3cf1c2d1bfacf2e74a8da6390dc1a74f82",
+      "size": 16486
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XEnergyConsumers.qml",
+      "sha256": "0665df20d33fc0584d1b510bbb91118c60647e13515c25ed046d232356cd0797",
+      "size": 4206
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XEnergyDistribution.qml",
+      "sha256": "d32ec782585dd5700d84369ec3874a84f7716128de16945f8edb3e0cdf5a0b05",
+      "size": 27
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XEnergyReadout.qml",
+      "sha256": "6ccbfef488948d7a3f1a1ef04e82653dab5fe0a70ac7464eb720f53dc6fcbca7",
+      "size": 894
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XEnergySums.qml",
+      "sha256": "a241a1243692be693b73c8e438afbda6f47e1439cc8cd74010cb0ccbef005326",
+      "size": 1322
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XLeaveHome.qml",
+      "sha256": "f5f90c7464906d5787f24901f802d984e34684f120ee479a4a428394b65e145f",
+      "size": 3749
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XOptionalPages.qml",
+      "sha256": "a2b767c19363d5245ac205f6f085f012aef8a2a311cfdba70d77e1becad63d7a",
+      "size": 1731
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XPageNavigation.qml",
+      "sha256": "f7c24d647d1768593b31955e9cae7bf90d50ae426c5749f176ad3dbbc3f7c98e",
+      "size": 1524
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XRingerControl.qml",
+      "sha256": "676d0930310b4acb87cf6c3b9dc4bea10d8076a1cb13226d8cc523cbe02e4842",
+      "size": 1461
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/C300XSituations.qml",
+      "sha256": "287c88ea6ce64cfd5d8f7772a75f5d6ae558ed25969261db0b82c01f89d6cde9",
+      "size": 429
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/HomeAssistant.qml",
+      "sha256": "2f2beeeefff60da5b5ff207ce55f86c2aa336876081b6b47cf783b694c212b5c",
+      "size": 56298
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_alerts.js",
+      "sha256": "a304a720d17a821491b1dd6d8c5caea9cfab73c4191ab68ae5a9c3ba54be08bf",
+      "size": 7915
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_energy.js",
+      "sha256": "8e1e409920d8e94d27a593355080a4460d6745c4bf20c844dc41f646ecf3f603",
+      "size": 4880
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_energy_consumers.js",
+      "sha256": "b0c9b097b1aea181d0b0968f7f430f6d576660ab88468eacf1d9bc1dd73519f1",
+      "size": 4391
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_ha.js",
+      "sha256": "047ef254c06a0f25cdd4142fbac8b15181530e5811356e75c5eb7452cadd2f9e",
+      "size": 56173
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_i18n.js",
+      "sha256": "c9637d1ccfc27103921423201cdf9b129b86ef2daacc43518c2b8adfacba4515",
+      "size": 20149
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_memos.js",
+      "sha256": "0e785cab2fc114ab0b00a077f4ce34d0ce81ded9c9af14ab59ab05309f167682",
+      "size": 6422
+    },
+    {
+      "mode": "644",
+      "path": "device_agent/qml/js/c300x_ringer.js",
+      "sha256": "2d2d87630d135238f9df02ebc3d7e33e94ee31aa050003d72487791363931880",
+      "size": 284
+    },
+    {
+      "mode": "700",
+      "path": "device_agent/scripts/bootstrap_firewall.sh",
+      "sha256": "5305050c4760fbd45e25128a55eb52d37afc1f29b3215368de568c25ef70c7be",
+      "size": 4694
+    },
+    {
+      "mode": "700",
+      "path": "device_agent/scripts/qml_patch.sh",
+      "sha256": "20cd3e3978ed84fb11bc19cf59a1d8fcf0abf7f8a434919f908fdacefbcc0931",
+      "size": 67123
+    },
+    {
+      "mode": "700",
+      "path": "device_agent/scripts/remove_agent.sh",
+      "sha256": "a1c026f052278277046e4c163d0debc865ef9ded1200dbc706da6f8f54ee4421",
+      "size": 8139
+    }
+  ],
+  "firewall_patch_hash": "sha256:524dc8d7014566990b72cb5d4a352a59f3a1b9d62b54665c5660b0ece00e295a",
+  "integration_version": "2.8.2",
+  "ipv6_firewall_patch_hash": "sha256:5f4396bd2418bba5602be9d1ae301aaba4efc5bf9a75a5bef605bff4ec914c3f",
+  "qml": "device_agent/qml",
+  "qml_patch_hash": "sha256:12169a14e24b9f9b60fede8ec8b31d687fad05b73a8b77860c6189a22f6d5725",
+  "runtime_hash": "sha256:6219829b5a3d0168e8ba77a77fe23ea4ed99e87a4d03619c2670d734c757fc61",
+  "script_hash": "sha256:24b533c82db4a0d3bd805e670decf17dd4916c9290bdef533d9cdf7246e265e8",
+  "update_file_set_version": 6,
+  "version": "2.8.2"
+}

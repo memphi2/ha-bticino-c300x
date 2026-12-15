@@ -1,0 +1,464 @@
+.pragma library
+
+var DE = {
+    "alert_info": "Info",
+    "alert_warning": "Warnung",
+    "alert_error": "Fehler",
+    "alert_ack_retry": "Nicht bestaetigt - erneut versuchen",
+    "ha_feedback_colors": "HA-Rueckmeldungen",
+    "display_settings_error": "Einstellung nicht verfuegbar",
+    "notifications": "Hinweise",
+    "dismiss_notification": "Gelesen",
+    "action": "Aktion",
+    "action_error": "Aktion Fehler",
+    "action_sent": "Aktion gesendet",
+    "alarm": "Alarmanlage",
+    "alarm_command_error": "Alarmbefehl Fehler",
+    "alarm_not_configured": "Alarm nicht konfiguriert",
+    "active": "aktiv",
+    "armed_away": "Abwesend",
+    "armed_custom_bypass": "Bypass",
+    "armed_home": "Zuhause",
+    "armed_night": "Nacht",
+    "armed_vacation": "Urlaub",
+    "arming": "Aktiviert",
+    "board_loaded": "Board geladen",
+    "bypass_open_sensors": "Offene umgehen",
+    "checking": "Pruefe",
+    "dashboard_empty": "Keine Dashboard-Elemente",
+    "disarmed": "Aus",
+    "execute": "Ausfuehren",
+    "ha_connected": "HA verbunden",
+    "home_assistant": "Home Assistant",
+    "humidity": "Feuchte",
+    "invalid_action": "Ungueltige Aktion",
+    "invalid_code": "PIN falsch",
+    "no_dashboard_pages": "Keine Dashboard-Seiten",
+    "no_mode_available": "Kein Modus verfuegbar",
+    "not_configured": "Nicht konfiguriert",
+    "not_ready_to_arm": "Nicht bereit",
+    "off": "Aus",
+    "offline": "Offline",
+    "on": "Ein",
+    "page": "Seite",
+    "pending": "Wartet",
+    "pin_label": "PIN",
+    "pin_required": "PIN benoetigt",
+    "ready_to_arm": "Bereit",
+    "rise": "Auf",
+    "sensor_ok": "Sensor OK",
+    "sensor_open": "Sensor offen",
+    "sending": "Sende",
+    "set": "Unter",
+    "seconds_short": "s",
+    "since": "Seit",
+    "stair_light": "Treppenlicht",
+    "status_error": "Status Fehler",
+    "status_loaded": "geladen",
+    "triggered": "Alarm",
+    "unknown": "Unbekannt",
+    "updated": "Stand",
+    "wind": "Wind",
+    "weather": "Wetter"
+}
+
+var EN = {
+    "alert_info": "Info",
+    "alert_warning": "Warning",
+    "alert_error": "Error",
+    "alert_ack_retry": "Not confirmed - retry",
+    "ha_feedback_colors": "HA feedback",
+    "display_settings_error": "Setting unavailable",
+    "notifications": "Notifications",
+    "dismiss_notification": "Mark read",
+    "action": "Action",
+    "action_error": "Action failed",
+    "action_sent": "Action sent",
+    "alarm": "Alarm",
+    "alarm_command_error": "Alarm command failed",
+    "alarm_not_configured": "Alarm not configured",
+    "active": "active",
+    "armed_away": "Away",
+    "armed_custom_bypass": "Bypass",
+    "armed_home": "Home",
+    "armed_night": "Night",
+    "armed_vacation": "Vacation",
+    "arming": "Arming",
+    "board_loaded": "Board loaded",
+    "bypass_open_sensors": "Bypass open",
+    "checking": "Checking",
+    "dashboard_empty": "No dashboard items",
+    "disarmed": "Off",
+    "execute": "Run",
+    "ha_connected": "HA connected",
+    "home_assistant": "Home Assistant",
+    "humidity": "Humidity",
+    "invalid_action": "Invalid action",
+    "invalid_code": "Invalid PIN",
+    "no_dashboard_pages": "No dashboard pages",
+    "no_mode_available": "No mode available",
+    "not_configured": "Not configured",
+    "not_ready_to_arm": "Not ready",
+    "off": "Off",
+    "offline": "Offline",
+    "on": "On",
+    "page": "Page",
+    "pending": "Pending",
+    "pin_label": "PIN",
+    "pin_required": "PIN required",
+    "ready_to_arm": "Ready",
+    "rise": "Rise",
+    "sensor_ok": "Sensor OK",
+    "sensor_open": "Open sensor",
+    "sending": "Sending",
+    "set": "Set",
+    "seconds_short": "s",
+    "since": "Since",
+    "stair_light": "Stair light",
+    "status_error": "Status failed",
+    "status_loaded": "loaded",
+    "triggered": "Alarm",
+    "unknown": "Unknown",
+    "updated": "Updated",
+    "wind": "Wind",
+    "weather": "Weather"
+}
+
+var IT = {
+    "alert_info": "Informazione",
+    "alert_warning": "Avviso",
+    "alert_error": "Errore",
+    "alert_ack_retry": "Non confermato - riprova",
+    "ha_feedback_colors": "Conferme HA",
+    "display_settings_error": "Opzione non disponibile",
+    "notifications": "Avvisi",
+    "dismiss_notification": "Letto",
+    "action": "Azione",
+    "action_error": "Azione fallita",
+    "action_sent": "Azione inviata",
+    "alarm": "Allarme",
+    "alarm_command_error": "Comando allarme fallito",
+    "alarm_not_configured": "Allarme non configurato",
+    "active": "attivo",
+    "armed_away": "Fuori casa",
+    "armed_custom_bypass": "Bypass",
+    "armed_home": "Casa",
+    "armed_night": "Notte",
+    "armed_vacation": "Vacanza",
+    "arming": "Attivazione",
+    "board_loaded": "Board caricato",
+    "bypass_open_sensors": "Bypass aperti",
+    "checking": "Verifica",
+    "dashboard_empty": "Nessun elemento dashboard",
+    "disarmed": "Spento",
+    "execute": "Esegui",
+    "ha_connected": "HA connesso",
+    "home_assistant": "Home Assistant",
+    "humidity": "Umidita",
+    "invalid_action": "Azione non valida",
+    "invalid_code": "PIN non valido",
+    "no_dashboard_pages": "Nessuna pagina dashboard",
+    "no_mode_available": "Nessun modo disponibile",
+    "not_configured": "Non configurato",
+    "not_ready_to_arm": "Non pronto",
+    "off": "Spento",
+    "offline": "Offline",
+    "on": "Acceso",
+    "page": "Pagina",
+    "pending": "In attesa",
+    "pin_label": "PIN",
+    "pin_required": "PIN richiesto",
+    "ready_to_arm": "Pronto",
+    "rise": "Alba",
+    "sensor_ok": "Sensore OK",
+    "sensor_open": "Sensore aperto",
+    "sending": "Invio",
+    "set": "Tramonto",
+    "seconds_short": "s",
+    "since": "Da",
+    "stair_light": "Luce scale",
+    "status_error": "Stato fallito",
+    "status_loaded": "caricata",
+    "triggered": "Allarme",
+    "unknown": "Sconosciuto",
+    "updated": "Aggiornato",
+    "wind": "Vento",
+    "weather": "Meteo"
+}
+
+var FR = {
+    "alert_info": "Information",
+    "alert_warning": "Avertissement",
+    "alert_error": "Erreur",
+    "alert_ack_retry": "Non confirme - reessayer",
+    "ha_feedback_colors": "Retours HA",
+    "display_settings_error": "Reglage indisponible",
+    "notifications": "Notifications",
+    "dismiss_notification": "Lu",
+    "action": "Action",
+    "action_error": "Action echouee",
+    "action_sent": "Action envoyee",
+    "alarm": "Alarme",
+    "alarm_command_error": "Commande alarme echouee",
+    "alarm_not_configured": "Alarme non configuree",
+    "active": "active",
+    "armed_away": "Absent",
+    "armed_custom_bypass": "Bypass",
+    "armed_home": "Present",
+    "armed_night": "Nuit",
+    "armed_vacation": "Vacances",
+    "arming": "Armement",
+    "board_loaded": "Tableau charge",
+    "bypass_open_sensors": "Ignorer ouverts",
+    "checking": "Verification",
+    "dashboard_empty": "Aucun element",
+    "disarmed": "Desarme",
+    "execute": "Executer",
+    "ha_connected": "HA connecte",
+    "home_assistant": "Home Assistant",
+    "humidity": "Humidite",
+    "invalid_action": "Action invalide",
+    "invalid_code": "PIN invalide",
+    "no_dashboard_pages": "Aucune page dashboard",
+    "no_mode_available": "Aucun mode disponible",
+    "not_configured": "Non configure",
+    "not_ready_to_arm": "Pas pret",
+    "off": "Arret",
+    "offline": "Hors ligne",
+    "on": "Marche",
+    "page": "Page",
+    "pending": "En attente",
+    "pin_label": "PIN",
+    "pin_required": "PIN requis",
+    "ready_to_arm": "Pret",
+    "rise": "Lever",
+    "sensor_ok": "Capteur OK",
+    "sensor_open": "Capteur ouvert",
+    "sending": "Envoi",
+    "set": "Coucher",
+    "seconds_short": "s",
+    "since": "Depuis",
+    "stair_light": "Lumiere escalier",
+    "status_error": "Statut echoue",
+    "status_loaded": "charge",
+    "triggered": "Alarme",
+    "unknown": "Inconnu",
+    "updated": "Maj",
+    "wind": "Vent",
+    "weather": "Meteo"
+}
+
+var WEATHER_DE = {
+    "clear-night": "Klar",
+    "cloudy": "Bewoelkt",
+    "exceptional": "Extrem",
+    "fog": "Nebel",
+    "hail": "Hagel",
+    "lightning": "Gewitter",
+    "lightning-rainy": "Gewitter",
+    "partlycloudy": "Teils wolkig",
+    "pouring": "Starkregen",
+    "rainy": "Regen",
+    "snowy": "Schnee",
+    "snowy-rainy": "Schneeregen",
+    "sunny": "Sonnig",
+    "windy": "Windig",
+    "windy-variant": "Windig",
+    "unavailable": "Offline",
+    "unknown": "Unbekannt"
+}
+
+var WEATHER_EN = {
+    "clear-night": "Clear",
+    "cloudy": "Cloudy",
+    "exceptional": "Exceptional",
+    "fog": "Fog",
+    "hail": "Hail",
+    "lightning": "Thunder",
+    "lightning-rainy": "Thunderstorm",
+    "partlycloudy": "Partly cloudy",
+    "pouring": "Pouring",
+    "rainy": "Rain",
+    "snowy": "Snow",
+    "snowy-rainy": "Sleet",
+    "sunny": "Sunny",
+    "windy": "Windy",
+    "windy-variant": "Windy",
+    "unavailable": "Offline",
+    "unknown": "Unknown"
+}
+
+var WEATHER_IT = {
+    "clear-night": "Sereno",
+    "cloudy": "Nuvoloso",
+    "exceptional": "Eccezionale",
+    "fog": "Nebbia",
+    "hail": "Grandine",
+    "lightning": "Temporale",
+    "lightning-rainy": "Temporale",
+    "partlycloudy": "Parzialmente nuvoloso",
+    "pouring": "Pioggia forte",
+    "rainy": "Pioggia",
+    "snowy": "Neve",
+    "snowy-rainy": "Nevischio",
+    "sunny": "Soleggiato",
+    "windy": "Ventoso",
+    "windy-variant": "Ventoso",
+    "unavailable": "Offline",
+    "unknown": "Sconosciuto"
+}
+
+var WEATHER_FR = {
+    "clear-night": "Clair",
+    "cloudy": "Nuageux",
+    "exceptional": "Exceptionnel",
+    "fog": "Brouillard",
+    "hail": "Grele",
+    "lightning": "Orage",
+    "lightning-rainy": "Orage",
+    "partlycloudy": "Peu nuageux",
+    "pouring": "Forte pluie",
+    "rainy": "Pluie",
+    "snowy": "Neige",
+    "snowy-rainy": "Neige fondue",
+    "sunny": "Soleil",
+    "windy": "Venteux",
+    "windy-variant": "Venteux",
+    "unavailable": "Hors ligne",
+    "unknown": "Inconnu"
+}
+
+function language(languageCode) {
+    var raw = String(languageCode || "en").toLowerCase()
+    if (raw.indexOf("de") === 0) {
+        return "de"
+    }
+    if (raw.indexOf("it") === 0) {
+        return "it"
+    }
+    if (raw.indexOf("fr") === 0) {
+        return "fr"
+    }
+    return "en"
+}
+
+function catalog(languageCode) {
+    var lang = language(languageCode)
+    if (lang === "de") {
+        return DE
+    }
+    if (lang === "it") {
+        return IT
+    }
+    if (lang === "fr") {
+        return FR
+    }
+    return EN
+}
+
+function weatherCatalog(languageCode) {
+    var lang = language(languageCode)
+    if (lang === "de") {
+        return WEATHER_DE
+    }
+    if (lang === "it") {
+        return WEATHER_IT
+    }
+    if (lang === "fr") {
+        return WEATHER_FR
+    }
+    return WEATHER_EN
+}
+
+var CONTROL_LABELS = {
+    en: {toggle: "On / Off", brightness: "Brightness", color_temp_kelvin: "Color temperature", hue: "Hue", saturation: "Saturation", position: "Position", tilt_position: "Tilt", temperature: "Target", target_temp_low: "Minimum target", target_temp_high: "Maximum target", hvac_mode: "Mode", preset_mode: "Preset", value: "Value", option: "Option"},
+    de: {toggle: "Ein / Aus", brightness: "Helligkeit", color_temp_kelvin: "Farbtemperatur", hue: "Farbton", saturation: "Saettigung", position: "Position", tilt_position: "Neigung", temperature: "Soll", target_temp_low: "Unterer Sollwert", target_temp_high: "Oberer Sollwert", hvac_mode: "Betriebsart", preset_mode: "Voreinstellung", value: "Wert", option: "Auswahl"},
+    fr: {toggle: "Marche / Arret", brightness: "Luminosite", color_temp_kelvin: "Temperature de couleur", hue: "Teinte", saturation: "Saturation", position: "Position", tilt_position: "Inclinaison", temperature: "Consigne", target_temp_low: "Consigne basse", target_temp_high: "Consigne haute", hvac_mode: "Mode", preset_mode: "Prereglage", value: "Valeur", option: "Option"},
+    it: {toggle: "On / Off", brightness: "Luminosita", color_temp_kelvin: "Temperatura colore", hue: "Tonalita", saturation: "Saturazione", position: "Posizione", tilt_position: "Inclinazione", temperature: "Obiettivo", target_temp_low: "Obiettivo minimo", target_temp_high: "Obiettivo massimo", hvac_mode: "Modalita", preset_mode: "Profilo", value: "Valore", option: "Opzione"}
+}
+
+var DETAIL_LABELS = {
+    en: {
+        stale_state: "Offline - last known state", state_confirmed: "State confirmed by HA", state_unconfirmed: "Not confirmed - check state",
+        white_mode: "White", color_mode: "Color", main_controls: "Controls", more_controls: "Settings",
+        current_state: "Current state", current_temperature: "Room temperature", battery_level: "Battery", illuminance: "Illuminance",
+        color: "Color", warm_white: "Warm white", neutral_white: "Neutral white", cool_white: "Cool white",
+        percentage: "Speed", oscillating: "Oscillation", fan_mode: "Fan", swing_mode: "Swing", swing_horizontal_mode: "Horizontal swing", direction: "Direction",
+        volume_level: "Volume", volume_mute: "Mute", source: "Source", sound_mode: "Sound mode",
+        shuffle: "Shuffle", repeat: "Repeat", effect: "Effect", lock: "Lock", unlock: "Unlock", open: "Open", confirm: "Sure?", mode: "Mode", target_humidity: "Target humidity", operation_mode: "Operation", start: "Start", pause: "Pause", stop: "Stop", return_to_base: "Dock", locate: "Find", fan_speed: "Suction", open_valve: "Open", stop_valve: "Stop", close_valve: "Close",
+        color_red: "Red", color_yellow: "Yellow", color_green: "Green", color_cyan: "Cyan", color_blue: "Blue", color_violet: "Violet", color_pink: "Pink", color_white: "White",
+        activity_off: "Off", activity_idle: "Idle", activity_heating: "Heating", activity_cooling: "Cooling", activity_drying: "Drying", activity_fan: "Ventilating", activity_defrosting: "Defrosting", activity_preheating: "Preheating", activity_unknown: "Activity unknown",
+        activity_opening: "Opening", activity_closing: "Closing", activity_open: "Open", activity_closed: "Closed",
+        mode_all: "All", mode_one: "One", mode_off: "Off", mode_on: "On", mode_auto: "Auto", mode_heat: "Heat", mode_cool: "Cool", mode_heat_cool: "Heat / Cool", mode_dry: "Dry", mode_fan_only: "Fan only",
+        mode_low: "Low", mode_medium: "Medium", mode_high: "High", mode_quiet: "Quiet", mode_silent: "Silent", mode_vertical: "Vertical", mode_horizontal: "Horizontal", mode_both: "Both", mode_forward: "Forward", mode_reverse: "Reverse"
+    },
+    de: {
+        stale_state: "Offline - letzter bekannter Stand", state_confirmed: "Zustand von HA bestaetigt", state_unconfirmed: "Nicht bestaetigt - Zustand pruefen",
+        white_mode: "Weiss", color_mode: "Farbe", main_controls: "Bedienung", more_controls: "Einstellungen",
+        current_state: "Aktueller Zustand", current_temperature: "Raumtemperatur", battery_level: "Batterie", illuminance: "Beleuchtungsstaerke",
+        color: "Farbe", warm_white: "Warmweiss", neutral_white: "Neutralweiss", cool_white: "Kaltweiss",
+        percentage: "Geschwindigkeit", oscillating: "Schwenken", fan_mode: "Luefter", swing_mode: "Schwenken", swing_horizontal_mode: "Horizontal schwenken", direction: "Drehrichtung",
+        volume_level: "Lautstaerke", volume_mute: "Stumm", source: "Quelle", sound_mode: "Klangmodus",
+        shuffle: "Zufall", repeat: "Wiederholen", effect: "Effekt", lock: "Zusperren", unlock: "Aufsperren", open: "Oeffnen", confirm: "Sicher?", mode: "Modus", target_humidity: "Zielfeuchte", operation_mode: "Betrieb", start: "Start", pause: "Pause", stop: "Stopp", return_to_base: "Station", locate: "Finden", fan_speed: "Saugstaerke", open_valve: "Oeffnen", stop_valve: "Stopp", close_valve: "Schliessen",
+        color_red: "Rot", color_yellow: "Gelb", color_green: "Gruen", color_cyan: "Tuerkis", color_blue: "Blau", color_violet: "Violett", color_pink: "Pink", color_white: "Weiss",
+        activity_off: "Aus", activity_idle: "Bereit", activity_heating: "Heizt", activity_cooling: "Kuehlt", activity_drying: "Entfeuchtet", activity_fan: "Lueftet", activity_defrosting: "Taut ab", activity_preheating: "Heizt vor", activity_unknown: "Aktivitaet unbekannt",
+        activity_opening: "Oeffnet", activity_closing: "Schliesst", activity_open: "Offen", activity_closed: "Geschlossen",
+        mode_all: "Alle", mode_one: "Titel", mode_off: "Aus", mode_on: "Ein", mode_auto: "Automatisch", mode_heat: "Heizen", mode_cool: "Kuehlen", mode_heat_cool: "Heizen / Kuehlen", mode_dry: "Entfeuchten", mode_fan_only: "Nur Luefter",
+        mode_low: "Niedrig", mode_medium: "Mittel", mode_high: "Hoch", mode_quiet: "Leise", mode_silent: "Lautlos", mode_vertical: "Vertikal", mode_horizontal: "Horizontal", mode_both: "Beide", mode_forward: "Vorwaerts", mode_reverse: "Rueckwaerts"
+    },
+    fr: {
+        stale_state: "Hors ligne - dernier etat connu", state_confirmed: "Etat confirme par HA", state_unconfirmed: "Non confirme - verifier l'etat",
+        white_mode: "Blanc", color_mode: "Couleur", main_controls: "Commandes", more_controls: "Reglages",
+        current_state: "Etat actuel", current_temperature: "Temperature ambiante", battery_level: "Batterie", illuminance: "Eclairement",
+        color: "Couleur", warm_white: "Blanc chaud", neutral_white: "Blanc neutre", cool_white: "Blanc froid",
+        percentage: "Vitesse", oscillating: "Oscillation", fan_mode: "Ventilateur", swing_mode: "Oscillation", swing_horizontal_mode: "Oscillation horizontale", direction: "Direction",
+        volume_level: "Volume", volume_mute: "Muet", source: "Source", sound_mode: "Mode sonore",
+        shuffle: "Aleatoire", repeat: "Repeter", effect: "Effet", lock: "Verrouiller", unlock: "Deverrouiller", open: "Ouvrir", confirm: "Sur?", mode: "Mode", target_humidity: "Humidite cible", operation_mode: "Fonctionnement", start: "Demarrer", pause: "Pause", stop: "Arret", return_to_base: "Base", locate: "Trouver", fan_speed: "Aspiration", open_valve: "Ouvrir", stop_valve: "Arret", close_valve: "Fermer",
+        color_red: "Rouge", color_yellow: "Jaune", color_green: "Vert", color_cyan: "Cyan", color_blue: "Bleu", color_violet: "Violet", color_pink: "Rose", color_white: "Blanc",
+        activity_off: "Arret", activity_idle: "En attente", activity_heating: "Chauffage actif", activity_cooling: "Refroidissement actif", activity_drying: "Deshumidification", activity_fan: "Ventilation", activity_defrosting: "Degivrage", activity_preheating: "Prechauffage", activity_unknown: "Activite inconnue",
+        activity_opening: "Ouverture", activity_closing: "Fermeture", activity_open: "Ouvert", activity_closed: "Ferme",
+        mode_all: "Tout", mode_one: "Piste", mode_off: "Arret", mode_on: "Marche", mode_auto: "Automatique", mode_heat: "Chauffer", mode_cool: "Refroidir", mode_heat_cool: "Chaud / Froid", mode_dry: "Deshumidifier", mode_fan_only: "Ventilation seule",
+        mode_low: "Faible", mode_medium: "Moyen", mode_high: "Fort", mode_quiet: "Silencieux", mode_silent: "Muet", mode_vertical: "Vertical", mode_horizontal: "Horizontal", mode_both: "Les deux", mode_forward: "Avant", mode_reverse: "Inverse"
+    },
+    it: {
+        stale_state: "Offline - ultimo stato noto", state_confirmed: "Stato confermato da HA", state_unconfirmed: "Non confermato - verificare lo stato",
+        white_mode: "Bianco", color_mode: "Colore", main_controls: "Comandi", more_controls: "Impostazioni",
+        current_state: "Stato attuale", current_temperature: "Temperatura ambiente", battery_level: "Batteria", illuminance: "Illuminamento",
+        color: "Colore", warm_white: "Bianco caldo", neutral_white: "Bianco neutro", cool_white: "Bianco freddo",
+        percentage: "Velocita", oscillating: "Oscillazione", fan_mode: "Ventola", swing_mode: "Oscillazione", swing_horizontal_mode: "Oscillazione orizzontale", direction: "Direzione",
+        volume_level: "Volume", volume_mute: "Muto", source: "Sorgente", sound_mode: "Modalita audio",
+        shuffle: "Casuale", repeat: "Ripeti", effect: "Effetto", lock: "Blocca", unlock: "Sblocca", open: "Apri", confirm: "Sicuro?", mode: "Modalita", target_humidity: "Umidita obiettivo", operation_mode: "Funzionamento", start: "Avvia", pause: "Pausa", stop: "Stop", return_to_base: "Base", locate: "Trova", fan_speed: "Aspirazione", open_valve: "Apri", stop_valve: "Stop", close_valve: "Chiudi",
+        color_red: "Rosso", color_yellow: "Giallo", color_green: "Verde", color_cyan: "Ciano", color_blue: "Blu", color_violet: "Viola", color_pink: "Rosa", color_white: "Bianco",
+        activity_off: "Spento", activity_idle: "In attesa", activity_heating: "Riscaldamento attivo", activity_cooling: "Raffreddamento attivo", activity_drying: "Deumidificazione", activity_fan: "Ventilazione", activity_defrosting: "Sbrinamento", activity_preheating: "Preriscaldamento", activity_unknown: "Attivita sconosciuta",
+        activity_opening: "Apertura", activity_closing: "Chiusura", activity_open: "Aperto", activity_closed: "Chiuso",
+        mode_all: "Tutto", mode_one: "Brano", mode_off: "Spento", mode_on: "Acceso", mode_auto: "Automatico", mode_heat: "Riscaldare", mode_cool: "Raffreddare", mode_heat_cool: "Caldo / Freddo", mode_dry: "Deumidificare", mode_fan_only: "Solo ventola",
+        mode_low: "Bassa", mode_medium: "Media", mode_high: "Alta", mode_quiet: "Silenzioso", mode_silent: "Muto", mode_vertical: "Verticale", mode_horizontal: "Orizzontale", mode_both: "Entrambi", mode_forward: "Avanti", mode_reverse: "Indietro"
+    }
+}
+
+function text(languageCode, key) {
+    var details = DETAIL_LABELS[language(languageCode)]
+    if (details[key]) return details[key]
+    var controls = CONTROL_LABELS[language(languageCode)]
+    if (controls[key]) return controls[key]
+    var local = catalog(languageCode)
+    if (local[key]) {
+        return local[key]
+    }
+    if (EN[key]) {
+        return EN[key]
+    }
+    return key
+}
+
+function weather(languageCode, key, fallback) {
+    var local = weatherCatalog(languageCode)
+    var raw = String(key || "unknown").toLowerCase()
+    if (local[raw]) {
+        return local[raw]
+    }
+    if (WEATHER_EN[raw]) {
+        return WEATHER_EN[raw]
+    }
+    return fallback || text(languageCode, "unknown")
+}

@@ -1,0 +1,292 @@
+# Classe 300X: Station Display
+
+**Step 3 of 5:** [1. Setup](1-setup.md) | [2. Use](2-use.md) | **3. Station display** |
+[4. Troubleshooting](4-troubleshooting.md) | [5. Update and removal](5-update-and-removal.md)
+
+This page explains the Home Assistant pages on the station's own display and
+how to set them up.
+
+<table>
+  <tr>
+    <td align="center"><strong>Start page</strong><br><img src="../images/readme/display-start-en.webp" alt="Home Assistant start page on the station with status, weather and the favourites bar" width="360"></td>
+    <td align="center"><strong>Lights</strong><br><img src="../images/readme/display-lights-en.webp" alt="Eight light tiles with state, brightness and on-off controls" width="360"></td>
+  </tr>
+</table>
+
+The **Display patch** adds two buttons to the station's home page: **Alarm**
+and **Home Assistant**. They open pages with tiles for your entities, an
+energy page, an agenda and an Alarmo page. The pages follow the station's
+language (German, English, French, Italian or Spanish; otherwise English).
+
+## Enable the Display Pages
+
+A new setup has the pages on. To turn them on later:
+
+1. Open **Configure > Display > Display and Display patch**.
+2. Turn on **Home Assistant pages on the display** and submit.
+3. Wait up to a minute: the station's display restarts with the new buttons.
+
+The **Display patch** switch on the device page does the same.
+
+<img src="../images/readme/ha-options-display-en.webp" alt="Display settings menu in Home Assistant: Display and Display patch, Display pages, Alarm (Alarmo) and Back" width="320">
+
+| Field | Meaning |
+| --- | --- |
+| **Home Assistant pages on the display** | On adds the pages. Off restores the original display and forgets the weather, page, tile and action settings (the Alarmo settings stay). |
+| **Keep the page open on screen standby** | Off (default): the pages go back to the home page when the screen sleeps. On: they stay open. |
+| **Page navigation** | **Favourites bar** (default) or **Arrows (previous / next)**. |
+| **Home page buttons** | Where **Alarm** and **Home Assistant** sit. **Stock view (when needed, also stacked)** (default): each button appears only when it has something to open, among the station's own buttons. **Fixed side by side**: both keep two fixed places after **Settings**. A change restarts the display once. |
+| **Allowed actions (for experts)** | Actions that display tiles and notices may run, as JSON ([format](../reference.md#allowed-actions)). Leave empty if you use none. |
+
+The Display patch also:
+
+- adds an **Integration** tab to the station's **Settings** menu
+  ([below](#integration-tab));
+- shows a house symbol next to the power button; a yellow exclamation mark
+  means the station cannot reach Home Assistant. Where the station is an
+  Assist satellite, the symbol is also its talk key
+  ([Assist Satellite](../reference.md#assist-satellite));
+- makes taps more reliable: a tap that moves a little is no longer taken for a
+  swipe (not on `3.0.6`).
+
+Turning the pages off, or removing the agent, restores every original file.
+
+## Pages
+
+To show a Home Assistant dashboard instead of the station's tile pages, use
+[Page 0](#home-assistant-dashboard-page-0).
+
+In **Configure > Display > Display pages**, the numbers show the order of
+the tile pages on the display. An unnumbered tile page is switched off or
+has no entities. Select a page to change it, or use **Add a page** to add
+one of your own (up to seven).
+
+| Page | Shows |
+| --- | --- |
+| **Status page** | Connection, alarm and time, an optional **Weather** card and the entities you pick. On by default. |
+| **Energy** | Home Assistant's energy data. Off by default. |
+| **Agenda** | Upcoming calendar events. Off by default. |
+| **Leave home** | Open doors and windows, lights on, and actions to run before leaving. Off by default. |
+| **Situations** | Only the entities that need attention. Off by default. |
+| Your own pages | A **Name** and the **Entities** you pick, in the order you pick them. |
+
+- **Position** (1-12) sets where a page appears; the others move around it.
+- An entity can be on one page only.
+- A page of your own with no name and no entities is removed.
+
+With **Favourites bar**, the bar at the bottom has one button per page; with
+more than four pages the fourth is **More**, which lists the rest.
+
+## Home Assistant Dashboard (Page 0)
+
+Page 0 shows your Home Assistant dashboard on the Classe 300X display. It
+needs the Display patch, the matching station agent, and the separate
+[C300X Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard).
+It is off until you enable it.
+
+[![Add the C300X Dashboard Renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
+
+1. In Home Assistant's app store, install **C300X Dashboard Renderer** from
+   the repository above. Home Assistant builds it locally on ARM64 or AMD64.
+2. Set **Dashboards** in the renderer's configuration to the views you want,
+   for example `/lovelace/0`. Start the renderer and check its still picture
+   with **Open Web UI**.
+3. In the integration, open **Configure > Display > Display pages >
+   Page 0: HA dashboard**. Enable **Show the HA dashboard page**, review the
+   detected addresses and save.
+4. On the station, tap **Home Assistant**. The still picture appears first,
+   then the live dashboard. Swipe sideways to change views if you configured
+   more than one. Turn off Page 0 to return to your saved tile pages.
+5. A round back button shows at the bottom left when the page opens and for
+   3 seconds after each touch. Tap it to go one page back in the dashboard;
+   when there is no page to go back to, or the dashboard is view-only, the tap
+   leaves Page 0. Hold it to leave Page 0 at once.
+
+For touch, use the Supervisor-managed renderer at **800 × 480**. The
+integration configures encrypted touch when you save Page 0. With the matching
+agent and media-capable renderer, the detected addresses start with `rtsps://`
+for live video and `https://` for the still. Save them together: no keys to
+enter, and the touch key cannot open the video. The unpaired view-only setup
+with `rtsp://` and `http://` is not encrypted. Keep the
+renderer ports on your trusted LAN and do not forward them to the Internet.
+See the renderer's [setup and troubleshooting guide](https://github.com/memphi2/ha-c300x-dashboard/blob/main/DOCS.md).
+
+## Tiles
+
+<table>
+  <tr>
+    <td align="center"><strong>Sensors and switches</strong><br><img src="../images/readme/display-general-en.webp" alt="Page with a switch, temperature, CPU load, window and alarm tiles and the favourites bar" width="360"></td>
+    <td align="center"><strong>Light detail</strong><br><img src="../images/readme/display-light-detail-en.webp" alt="Light detail page with brightness slider and colour presets" width="360"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Media player</strong><br><img src="../images/readme/display-media-player-en.webp" alt="Media player with current program, previous, pause and next, volume and mute" width="360"></td>
+    <td align="center"><strong>More pages</strong><br><img src="../images/readme/display-more-en.webp" alt="The list of further pages that More opens" width="360"></td>
+  </tr>
+</table>
+
+**Configure > Display > Display tiles** has one section per tile:
+
+| Field | Choices |
+| --- | --- |
+| **Width** | Automatic, Half or Full. |
+| **Height** | Automatic, Half or Full. A full-height tile shows the entity's own buttons. |
+| **Name** | Your own text; empty shows the Home Assistant name. |
+| **Secondary line** | State, Entity ID, Last changed, Last updated or Nothing. |
+
+A tile with a chevron opens a detail page. Lights, covers, climate, fans,
+media players, locks, vacuums, valves, humidifiers, water heaters, numbers
+and selects get controls there; sensors show their value. Unlocking or
+opening a lock needs a second tap ("Sure?").
+
+**Picture tiles:** a camera or image entity shows a still picture that
+refreshes (a camera about every five minutes). Picture tiles need the
+station to reach Home Assistant over `http://`. When the station reaches it
+over `https://` (an `https://` **Address of Home Assistant for the C300X**, or
+that field empty and an `https://` internal URL in Home Assistant) they are
+left out; enter a local `http://` address there to keep them.
+
+**Live camera view (firmware `1.7.19` and `2.0.2`):** tap a camera tile that
+has a **Live stream address** (options, **Display tiles**) to see the
+camera's live video on the whole display. **Back** or a touch anywhere on
+the video returns to the page. The screen stays on during the view for up to
+3 minutes from its start; after that it goes off after the display's usual
+time without a touch, which ends the view. A door call takes the display as
+usual, and a display alert ends the view so that it can be read. If the
+camera cannot be reached or sends no picture, the display says so for a few
+seconds. The station logs in to a camera with Basic login only:
+a camera that asks for Digest login shows as not reachable. For such a camera,
+enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc
+built into Home Assistant serves RTSP to Home Assistant only). On firmware
+`3.0.6` the tile stays a still picture.
+
+Use an `rtsps://` address to encrypt the camera's live video when its server
+supports TLS 1.2 and RTP over the same connection. Enter the camera's numeric
+IPv4 address and port. Its certificate must be trusted by the station and
+cover that IPv4 address. A failed TLS connection never falls back to
+`rtsp://`. This setting does not encrypt the separate still image.
+
+During a connection outage the tiles keep their last state, marked as stale,
+and their buttons are off.
+
+## Energy Page
+
+<table>
+  <tr>
+    <td align="center"><strong>Now</strong><br><img src="../images/readme/display-energy-flow-en.webp" alt="Energy page: current flow between grid, solar, battery and home" width="260"></td>
+    <td align="center"><strong>Power</strong><br><img src="../images/readme/display-energy-power-en.webp" alt="Energy page: power over the day" width="260"></td>
+    <td align="center"><strong>Consumers</strong><br><img src="../images/readme/display-energy-consumers-en.webp" alt="Energy page: consumers ranked by power" width="260"></td>
+  </tr>
+</table>
+
+The page uses Home Assistant's own energy setup (**Settings > Dashboards >
+Energy**); nothing is entered twice. Turn on **Show the energy page** and
+pick the views:
+
+| View | Shows |
+| --- | --- |
+| **Now** | Solar, grid, battery and home with the current power. |
+| **Today** | Energy per hour and today's costs. |
+| **Power history** | Today's power curve. |
+| **Consumers** | The ten devices using the most power now. |
+| **Balance** | Own solar use, self-sufficiency and today's cost. |
+
+For live watts, add power sensors in Home Assistant's energy settings. Gas and
+water are not shown.
+
+## Agenda, Leave Home and Situations
+
+<img src="../images/readme/display-appointments-en.webp" alt="Agenda page with four upcoming events and the scroll bar for the further ones" width="360">
+
+- **Agenda:** turn on **Show Agenda** and pick up to eight calendars. The page
+  shows up to five events of the next seven days.
+- **Leave home:** turn on **Show Leave home** and pick doors and windows,
+  lights and up to eight **Actions**. An action runs only after a second tap
+  on **Confirm**. **Show Alarmo readiness** adds a button to the Alarm page;
+  it never arms the alarm by itself.
+- **Situations:** turn on **Show Situations** and pick up to 24 entities of
+  each kind. The page lists only open doors and windows, open garage doors,
+  lights that are on and to-do lists with open items.
+
+An entity that is unknown or unavailable is never counted as closed or off.
+
+## Alarm Page (Alarmo)
+
+<img src="../images/readme/display-alarmo-en.webp" alt="Alarm page while arming: Away and Night modes, PIN keypad, countdown and a Leaving Home shortcut" width="360">
+
+The **Alarm** button opens a page for an [Alarmo](https://github.com/nielsfaber/alarmo)
+panel. Set it under **Configure > Display > Alarm (Alarmo)**:
+
+| Field | Meaning |
+| --- | --- |
+| **Alarmo alarm panel** | The panel to show. Empty: no Alarm button. |
+| **Quick action** | Optional button beside the alarm, for example the stair light. |
+
+The page shows the state, the sensors that block arming and the countdowns. A
+mode that needs a PIN opens the keypad.
+
+## Display Notifications
+
+An automation can put a quiet notice on the station's Home Assistant page. It
+does not wake the screen or make a sound; tap it to read it.
+
+```yaml
+action: bticino_c300x.show_display_notification
+data:
+  notification_id: front_window
+  title: Front window
+  message: The front window is still open.
+  priority: important
+```
+
+`bticino_c300x.dismiss_display_notification` with the same `notification_id`
+removes it. With more than one station, add a `target` with the station's
+device. Up to eight notices are kept. A restart of Home Assistant clears
+them. All fields: [Reference](../reference.md#actions). For notices that wake
+the screen or speak, use [Notifications](2-use.md#notifications-on-the-station).
+
+## Integration Tab
+
+<img src="../images/readme/display-settings-home-assistant-en.webp" alt="Content of the Integration tab: status block, display switches and the station section" width="360">
+
+The Display patch adds **Integration** to the station's **Settings** menu. It
+shows whether Home Assistant is reachable, the address the station uses, the
+last contact and both versions.
+
+| Control | Effect |
+| --- | --- |
+| **Status messages** | Shows or hides routine confirmations such as "Sending" on the pages. Errors always show. |
+| **Keep page open in standby** | Same as the option **Keep the page open on screen standby**. |
+| **Page change: favourites bar / arrows** | Same as the option **Page navigation**. |
+| **SSH** | Switches the station's SSH access. |
+| **Reboot station** | Restarts the station after **Yes**. |
+| **Remove agent** | Removes the device agent after **Yes**. |
+
+**Settings > Generals > Tone buttons** stays the station's own touch sound.
+The **Touch tone** switch on the device page sets the same thing.
+
+When Home Assistant is not reachable, the tab names the reason:
+
+| Reason shown | Do this |
+| --- | --- |
+| **Home Assistant has not registered since the agent started.** | Wait a few minutes after a restart; check that the integration is loaded. |
+| **The station pages are switched off in Home Assistant.** | Turn on **Home Assistant pages on the display**. |
+| **Home Assistant does not answer.** | Check **Address of Home Assistant for the C300X** ([callback address](4-troubleshooting.md#events-or-display-pages-do-not-reach-home-assistant)). |
+
+## Firmware 3.0.6
+
+The display has the same buttons, pages and **Integration** tab. They load
+each time the station's display starts. On a `3.0.6` station the pages loaded
+at start with the buttons in place; the other pages are checked offline only.
+
+- If the display fails to start with the pages, the agent starts it as
+  shipped until the station restarts. The **Display patch** status then reads
+  **applied, but the display started as shipped**. Turning the **Display
+  patch** switch on, the core hook Repair or an agent update tries the pages
+  again; saving the display settings does not.
+- If the agent does not know the station's display, Repairs shows
+  **Display pages are not available** and the display
+  stays as shipped.
+- If the station keeps restarting after an install or update, follow
+  [Troubleshooting](4-troubleshooting.md#the-station-keeps-restarting-firmware-306).
+
+**Next: [4. Troubleshooting](4-troubleshooting.md)**

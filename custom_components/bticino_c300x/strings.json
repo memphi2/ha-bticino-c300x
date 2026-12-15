@@ -1,0 +1,2995 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BTicino C300X/C100X",
+        "description": "Enter the {model} address first. If the native device agent is not reachable, Home Assistant can guide a one-shot agent install before asking for the keys and the feature options.",
+        "data": {
+          "name": "Name",
+          "agent_host": "Address of the {model}",
+          "agent_port": "Port",
+          "callback_base_url": "Address of Home Assistant for the {model} (optional)"
+        },
+        "data_description": {
+          "agent_host": "IP address or host name of your {model}.",
+          "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+        }
+      },
+      "agent_missing": {
+        "title": "Native agent not found",
+        "description": "Home Assistant could not reach the {model} native agent at the configured address. You can install the bundled native agent now, or continue if you want to configure an already installed agent manually.",
+        "data": {
+          "bootstrap_install_agent": "Install native agent on the {model}"
+        }
+      },
+      "agent_missing_entry": {
+        "title": "Native agent not found",
+        "description": "Home Assistant could not reach the {model} native agent at this address. The address belongs to {name}, so the agent is installed for that entry. The install needs SSH root access on the station. Before anything is written, Home Assistant checks over SSH that this is the station of {name}; another station gets nothing. The entry keeps its devices and entities and uses the new agent. Without the install the setup ends and nothing is changed.",
+        "data": {
+          "bootstrap_install_agent": "Install native agent on the {model}"
+        }
+      },
+      "bootstrap_install": {
+        "title": "Install native {model} agent",
+        "description": "Home Assistant logs in with the factory login of the {model} first. Enter the SSH user and password, or a private key, only if the device refused it; left empty, the factory login is tried again. This writes the native agent, a configuration with generated keys, the startup script, and display support files to the {model} through SSH. SSH credentials and keys are used only for this install step and are not stored.",
+        "data": {
+          "bootstrap_ssh_username": "{model} SSH user",
+          "bootstrap_ssh_password": "{model} SSH password",
+          "bootstrap_ssh_key": "{model} SSH private key (optional)",
+          "bootstrap_ssh_key_passphrase": "Key passphrase (optional)"
+        },
+        "data_description": {
+          "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
+        }
+      },
+      "bootstrap_verify": {
+        "title": "Verify the station",
+        "description": "Submit to check the running agent again. This does not reinstall the agent or change the keys."
+      },
+      "c100x_experimental": {
+        "title": "Classe 100X: in testing",
+        "description": "This station is a Classe 100X. Its support for firmware 1.5.8 is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet, and not every function of the Classe 300X is available. Nothing is changed on the station before you confirm; close this dialog to leave it as it is.",
+        "data": {
+          "c100x_experimental": "Set up the Classe 100X support (in testing)"
+        }
+      },
+      "agent_auth": {
+        "title": "Device agent credentials",
+        "description": "Enter the keys of the reachable native agent. Leave the access key empty only while the agent is still in noAuth bootstrap mode.",
+        "data": {
+          "agent_token": "Access key",
+          "maintenance_token": "Maintenance key",
+          "reinstall_agent": "I do not have the keys: reinstall the agent"
+        },
+        "data_description": {
+          "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation.",
+          "maintenance_token": "Separate key for maintenance: updates, display changes and restarts.",
+          "reinstall_agent": "Installs the bundled agent again through SSH with newly generated keys. The keys used so far stop working; everything else on the {model} stays as it is."
+        }
+      },
+      "user_features": {
+        "title": "BTicino {model} features",
+        "description": "Select the Home Assistant media features exposed by this {model} installation.",
+        "data": {
+          "video_enabled": "Door station video and audio",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
+          "door_audio_level_db": "Door level",
+          "audio_fine_gain_db": "Fine adjustment (dB)",
+          "webrtc_ice_policy": "Connection paths for the live picture",
+          "native_two_way_audio": "Talk through the Home Assistant camera view"
+        },
+        "data_description": {
+          "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
+          "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
+          "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
+        }
+      },
+      "user_video_quality": {
+        "title": "Video quality",
+        "description": "Saved → recommended for this station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nThe manufacturer's app also uses Low. Select what to save. Restart the station after setup to apply changes (about 1 minute).",
+        "data": {
+          "use_recommended_high": "Save recommended High settings",
+          "use_recommended_low": "Save recommended Low settings"
+        }
+      },
+      "user_visitor_snapshot": {
+        "title": "Visitor Snapshot",
+        "description": "An image of the visitor is saved on every ring and at the start of a video stream. These settings apply to that image.",
+        "data": {
+          "snapshot_width": "Image width (pixels)",
+          "snapshot_height": "Image height (pixels)",
+          "snapshot_delay_seconds": "Image delay (seconds)",
+          "snapshot_retention_days": "Keep images (days)",
+          "snapshot_timestamp": "Write date and time into the image"
+        },
+        "data_description": {
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
+          "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
+          "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
+          "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
+        }
+      },
+      "user_device_activations": {
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
+        "data": {
+          "local_door_events_only": "Only local door unlock events",
+          "local_light_events_only": "Only local stair light events",
+          "inventory_action": "Next step"
+        },
+        "data_description": {
+          "local_door_events_only": "Report only commands through this station, including the manufacturer's app and Home Assistant. Events of unknown origin are skipped.",
+          "local_light_events_only": "Report only local commands. Other bus messages do not start the stair light timer in Home Assistant.",
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
+        }
+      },
+      "user_dashboard": {
+        "title": "C300X display dashboard",
+        "description": "Configure the optional C300X display dashboard and Display patch.\n\nCurrent Display patch status: {qml_patch_status}.\n\nApplying or restoring the Display patch writes display files on the device, reloads the device UI, and can take up to about 60 seconds. The status changes only after the agent confirms the resulting state.\n\nWith the Display patch applied, the next step sets up the display pages: the weather and the entities on each page.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation",
+          "dashboard_dynamic_homepage": "Home page buttons"
+        },
+        "data_description": {
+          "device_ui_enabled": "On: installs the Home Assistant pages on the display of the C300X (Display patch). Off: restores the original display and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarm pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "How the display changes pages. The favourites bar shows the first four pages as buttons along the bottom edge. With more than four pages, the fourth button is More and opens the list of the other pages. The order follows the page positions.",
+          "dashboard_dynamic_homepage": "Where the Alarm and Home Assistant buttons sit on the home page of the C300X. Stock view: each button appears only while it has something to open and takes its place among the original buttons, also below them when the row is full. Fixed side by side: both keep two fixed places next to each other; a button with nothing to open leaves its place empty. A change applies the Display patch again and restarts the display once."
+        }
+      },
+      "user_dashboard_c100x": {
+        "title": "C100X display dashboard",
+        "description": "Configure the optional C100X display dashboard.\n\n**Activate display pages** on the device page turns the Home Assistant pages on the C100X on, **Restore original display** turns them off. Each takes effect with one reboot of the C100X once it has been idle for about two minutes. There is no Display patch and no screen reload.\n\nWith the pages active, the next step sets up the display pages: the weather and the entities on each page.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation"
+        },
+        "data_description": {
+          "device_ui_enabled": "On while the Home Assistant pages are active on the display of the C100X; they come with Activate display pages. Off: restores the original display with one reboot of the C100X and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarmo pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "Not used on the {model}: its pages follow one another like the station's own menus. Up and Down change the page, Return enters it, and the last entry is EXIT. The order follows the page positions."
+        }
+      },
+      "user_dashboard_entity_display": {
+        "title": "Display tiles",
+        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
+      },
+      "reconfigure": {
+        "title": "Reconfigure BTicino {model}",
+        "description": "Update the device agent connection or the maintenance key, or rotate the webhook credentials.",
+        "data": {
+          "agent_host": "Address of the {model}",
+          "agent_port": "Port",
+          "agent_token": "Access key",
+          "maintenance_token": "Maintenance key",
+          "callback_base_url": "Address of Home Assistant for the {model} (optional)",
+          "rotate_shared_secret": "Rotate shared secret"
+        },
+        "data_description": {
+          "agent_host": "IP address or host name of your {model}.",
+          "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
+          "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
+          "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+        }
+      },
+      "reconfigure_features": {
+        "title": "Reconfigure BTicino {model} features",
+        "description": "Update media and Home Assistant media user settings.",
+        "data": {
+          "video_enabled": "Door station video and audio",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
+          "door_audio_level_db": "Door level",
+          "audio_fine_gain_db": "Fine adjustment (dB)",
+          "webrtc_ice_policy": "Connection paths for the live picture",
+          "native_two_way_audio": "Talk through the Home Assistant camera view"
+        },
+        "data_description": {
+          "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
+          "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
+          "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
+        }
+      },
+      "reconfigure_visitor_snapshot": {
+        "title": "Visitor Snapshot",
+        "description": "An image of the visitor is saved on every ring and at the start of a video stream. These settings apply to that image.",
+        "data": {
+          "snapshot_width": "Image width (pixels)",
+          "snapshot_height": "Image height (pixels)",
+          "snapshot_delay_seconds": "Image delay (seconds)",
+          "snapshot_retention_days": "Keep images (days)",
+          "snapshot_timestamp": "Write date and time into the image"
+        },
+        "data_description": {
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
+          "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
+          "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
+          "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
+        }
+      },
+      "reconfigure_device_activations": {
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
+        "data": {
+          "local_door_events_only": "Only local door unlock events",
+          "local_light_events_only": "Only local stair light events",
+          "inventory_action": "Next step"
+        },
+        "data_description": {
+          "local_door_events_only": "Report only commands through this station, including the manufacturer's app and Home Assistant. Events of unknown origin are skipped.",
+          "local_light_events_only": "Report only local commands. Other bus messages do not start the stair light timer in Home Assistant.",
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
+        }
+      },
+      "reconfigure_dashboard": {
+        "title": "Reconfigure C300X display dashboard",
+        "description": "Configure the optional C300X display dashboard and Display patch.\n\nCurrent Display patch status: {qml_patch_status}.\n\nApplying or restoring the Display patch writes display files on the device, reloads the device UI, and can take up to about 60 seconds. The status changes only after the agent confirms the resulting state.\n\nWith the Display patch applied, the next step sets up the display pages: the weather and the entities on each page.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation",
+          "dashboard_dynamic_homepage": "Home page buttons"
+        },
+        "data_description": {
+          "device_ui_enabled": "On: installs the Home Assistant pages on the display of the C300X (Display patch). Off: restores the original display and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarm pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "How the display changes pages. The favourites bar shows the first four pages as buttons along the bottom edge. With more than four pages, the fourth button is More and opens the list of the other pages. The order follows the page positions.",
+          "dashboard_dynamic_homepage": "Where the Alarm and Home Assistant buttons sit on the home page of the C300X. Stock view: each button appears only while it has something to open and takes its place among the original buttons, also below them when the row is full. Fixed side by side: both keep two fixed places next to each other; a button with nothing to open leaves its place empty. A change applies the Display patch again and restarts the display once."
+        }
+      },
+      "reconfigure_dashboard_c100x": {
+        "title": "Reconfigure C100X display dashboard",
+        "description": "Configure the optional C100X display dashboard.\n\n**Activate display pages** on the device page turns the Home Assistant pages on the C100X on, **Restore original display** turns them off. Each takes effect with one reboot of the C100X once it has been idle for about two minutes. There is no Display patch and no screen reload.\n\nWith the pages active, the next step sets up the display pages: the weather and the entities on each page.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation"
+        },
+        "data_description": {
+          "device_ui_enabled": "On while the Home Assistant pages are active on the display of the C100X; they come with Activate display pages. Off: restores the original display with one reboot of the C100X and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarmo pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "Not used on the {model}: its pages follow one another like the station's own menus. Up and Down change the page, Return enters it, and the last entry is EXIT. The order follows the page positions."
+        }
+      },
+      "reconfigure_dashboard_entity_display": {
+        "title": "Display tiles",
+        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
+      },
+      "user_dashboard_alarm": {
+        "title": "Alarm (Alarmo)",
+        "description": "Alarmo drives the alarm commands and the Alarm page of the display, which opens from the Alarm button on the home page of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarm page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarm page shows. Leave empty if you do not use Alarmo: the Alarm button then does not appear.",
+          "alarm_page_entity_id": "Optional entity on the Alarm page of the display (Display patch), for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "user_dashboard_alarm_c100x": {
+        "title": "Alarmo",
+        "description": "Alarmo drives the alarm commands and the Alarmo page of the display, which opens from the Alarmo item in the main menu of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarmo page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarmo page shows. Leave empty if you do not use Alarmo: the Alarmo item then does not appear in the main menu.",
+          "alarm_page_entity_id": "Optional entity on the Alarmo page of the display, for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "reconfigure_dashboard_alarm": {
+        "title": "Alarm (Alarmo)",
+        "description": "Alarmo drives the alarm commands and the Alarm page of the display, which opens from the Alarm button on the home page of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarm page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarm page shows. Leave empty if you do not use Alarmo: the Alarm button then does not appear.",
+          "alarm_page_entity_id": "Optional entity on the Alarm page of the display (Display patch), for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "reconfigure_dashboard_alarm_c100x": {
+        "title": "Alarmo",
+        "description": "Alarmo drives the alarm commands and the Alarmo page of the display, which opens from the Alarmo item in the main menu of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarmo page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarmo page shows. Leave empty if you do not use Alarmo: the Alarmo item then does not appear in the main menu.",
+          "alarm_page_entity_id": "Optional entity on the Alarmo page of the display, for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "user_dashboard_pages": {
+        "title": "Display pages",
+        "description": "One section per page: the Status page, up to seven pages of your own and the built-in pages Energy, Agenda, Leave home and Situations. A section without a name and entities stays unused; \"Page +\" is free. Positions run from 1 to 12; pages with the same position are ordered Energy, Agenda, Leave home and Situations, then the other pages.",
+        "sections": {
+          "page_1": {
+            "name": "Page{page_1_position}: Status page",
+            "description": "The Home Assistant status page shows HA, alarm and time badges. Enable or disable it here, independently of its optional weather card and entities. Its heading on the display is Home Assistant.",
+            "data": {
+              "enabled": "Show the status page",
+              "weather_entity_id": "Weather",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "enabled": "Show this page independently of weather and entities. Turning it off preserves its settings.",
+              "weather_entity_id": "Weather entity for the weather card at the top of this page. Leave empty for no weather card.",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_2": {
+            "name": "Page{page_2_position}{page_2_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_3": {
+            "name": "Page{page_3_position}{page_3_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_4": {
+            "name": "Page{page_4_position}{page_4_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_5": {
+            "name": "Page{page_5_position}{page_5_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_6": {
+            "name": "Page{page_6_position}{page_6_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_7": {
+            "name": "Page{page_7_position}{page_7_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_8": {
+            "name": "Page{page_8_position}{page_8_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "agenda_page": {
+            "name": "Page{agenda_page_position}: Agenda",
+            "description": "Next five events in seven days. Read on Home Assistant only.",
+            "data": {
+              "enabled": "Show Agenda",
+              "position": "Position",
+              "calendars": "Calendars"
+            },
+            "data_description": {
+              "enabled": "Next five events in seven days. Read on Home Assistant only.",
+              "calendars": "Select up to eight calendars.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 10."
+            }
+          },
+          "leave_home_page": {
+            "name": "Page{leave_home_page_position}: Leave home",
+            "description": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+            "data": {
+              "enabled": "Show Leave home",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "lights": "Lights",
+              "actions": "Actions",
+              "show_alarm": "Show Alarmo readiness"
+            },
+            "data_description": {
+              "enabled": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+              "contacts": "Select up to 24 door/window sensors.",
+              "lights": "Select up to 24 lights.",
+              "actions": "Select up to eight existing allowlisted actions.",
+              "show_alarm": "Use the alarm already configured for this display.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 11."
+            }
+          },
+          "energy_page": {
+            "name": "Page{energy_page_position}: Energy",
+            "description": "An optional extra page. It shows Home Assistant's own Energy setup (Settings > Dashboards > Energy): grid, solar and battery meters, their power sensors, names and prices. A kind of source that is not set up there is left out, and without any source the page is not shown.",
+            "data": {
+              "enabled": "Show the energy page",
+              "position": "Position",
+              "view_now": "Now",
+              "view_today": "Today",
+              "view_power": "Power history",
+              "view_consumers": "Consumers",
+              "view_balance": "Balance"
+            },
+            "data_description": {
+              "enabled": "Disabled views cause no queries or caching of their own; data shared with active views remains. All views off hides the page and clears its caches without losing settings.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 2.",
+              "view_now": "Live flow between grid, solar, battery and home",
+              "view_today": "Today's hourly energy and totals",
+              "view_power": "Today's mean power in 15-minute intervals from existing Home Assistant statistics, not real-time values",
+              "view_consumers": "Top ten configured electrical devices by current power in W; unavailable readings are omitted, with no history queries",
+              "view_balance": "Self-sufficiency, solar used at home and costs"
+            }
+          },
+          "situations_page": {
+            "name": "Page{situations_page_position}: Situations",
+            "description": "Read-only selected household issues. No actions or automatic navigation.",
+            "data": {
+              "enabled": "Show Situations",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "garages": "Garage doors",
+              "lights": "Lights",
+              "tasks": "Task lists"
+            },
+            "data_description": {
+              "enabled": "Select up to 24 entities in total across all four fields. Unknown and unavailable states stay visible. Disabled by default.",
+              "position": "1 = first page; positions 1 to 12. Default: 12.",
+              "contacts": "Up to 24 contacts; open contacts are shown.",
+              "garages": "Up to 24 garage covers; open or moving doors are shown.",
+              "lights": "Up to 24 lights; lights that are on are shown.",
+              "tasks": "Up to 24 to-do lists; pending-item counts only. No task changes."
+            }
+          }
+        }
+      },
+      "reconfigure_dashboard_pages": {
+        "title": "Display pages",
+        "description": "One section per page: the Status page, up to seven pages of your own and the built-in pages Energy, Agenda, Leave home and Situations. A section without a name and entities stays unused; \"Page +\" is free. Positions run from 1 to 12; pages with the same position are ordered Energy, Agenda, Leave home and Situations, then the other pages.",
+        "sections": {
+          "page_1": {
+            "name": "Page{page_1_position}: Status page",
+            "description": "The Home Assistant status page shows HA, alarm and time badges. Enable or disable it here, independently of its optional weather card and entities. Its heading on the display is Home Assistant.",
+            "data": {
+              "enabled": "Show the status page",
+              "weather_entity_id": "Weather",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "enabled": "Show this page independently of weather and entities. Turning it off preserves its settings.",
+              "weather_entity_id": "Weather entity for the weather card at the top of this page. Leave empty for no weather card.",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_2": {
+            "name": "Page{page_2_position}{page_2_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_3": {
+            "name": "Page{page_3_position}{page_3_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_4": {
+            "name": "Page{page_4_position}{page_4_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_5": {
+            "name": "Page{page_5_position}{page_5_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_6": {
+            "name": "Page{page_6_position}{page_6_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_7": {
+            "name": "Page{page_7_position}{page_7_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_8": {
+            "name": "Page{page_8_position}{page_8_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "agenda_page": {
+            "name": "Page{agenda_page_position}: Agenda",
+            "description": "Next five events in seven days. Read on Home Assistant only.",
+            "data": {
+              "enabled": "Show Agenda",
+              "position": "Position",
+              "calendars": "Calendars"
+            },
+            "data_description": {
+              "enabled": "Next five events in seven days. Read on Home Assistant only.",
+              "calendars": "Select up to eight calendars.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 10."
+            }
+          },
+          "leave_home_page": {
+            "name": "Page{leave_home_page_position}: Leave home",
+            "description": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+            "data": {
+              "enabled": "Show Leave home",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "lights": "Lights",
+              "actions": "Actions",
+              "show_alarm": "Show Alarmo readiness"
+            },
+            "data_description": {
+              "enabled": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+              "contacts": "Select up to 24 door/window sensors.",
+              "lights": "Select up to 24 lights.",
+              "actions": "Select up to eight existing allowlisted actions.",
+              "show_alarm": "Use the alarm already configured for this display.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 11."
+            }
+          },
+          "energy_page": {
+            "name": "Page{energy_page_position}: Energy",
+            "description": "An optional extra page. It shows Home Assistant's own Energy setup (Settings > Dashboards > Energy): grid, solar and battery meters, their power sensors, names and prices. A kind of source that is not set up there is left out, and without any source the page is not shown.",
+            "data": {
+              "enabled": "Show the energy page",
+              "position": "Position",
+              "view_now": "Now",
+              "view_today": "Today",
+              "view_power": "Power history",
+              "view_consumers": "Consumers",
+              "view_balance": "Balance"
+            },
+            "data_description": {
+              "enabled": "Disabled views cause no queries or caching of their own; data shared with active views remains. All views off hides the page and clears its caches without losing settings.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 2.",
+              "view_now": "Live flow between grid, solar, battery and home",
+              "view_today": "Today's hourly energy and totals",
+              "view_power": "Today's mean power in 15-minute intervals from existing Home Assistant statistics, not real-time values",
+              "view_consumers": "Top ten configured electrical devices by current power in W; unavailable readings are omitted, with no history queries",
+              "view_balance": "Self-sufficiency, solar used at home and costs"
+            }
+          },
+          "situations_page": {
+            "name": "Page{situations_page_position}: Situations",
+            "description": "Read-only selected household issues. No actions or automatic navigation.",
+            "data": {
+              "enabled": "Show Situations",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "garages": "Garage doors",
+              "lights": "Lights",
+              "tasks": "Task lists"
+            },
+            "data_description": {
+              "enabled": "Select up to 24 entities in total across all four fields. Unknown and unavailable states stay visible. Disabled by default.",
+              "position": "1 = first page; positions 1 to 12. Default: 12.",
+              "contacts": "Up to 24 contacts; open contacts are shown.",
+              "garages": "Up to 24 garage covers; open or moving doors are shown.",
+              "lights": "Up to 24 lights; lights that are on are shown.",
+              "tasks": "Up to 24 to-do lists; pending-item counts only. No task changes."
+            }
+          }
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update {model} keys",
+        "description": "Enter the current keys for {name}. Leave a key empty to keep its saved value.",
+        "data": {
+          "agent_token": "Access key",
+          "maintenance_token": "Maintenance key",
+          "reinstall_agent": "I do not have the keys: reinstall the agent"
+        },
+        "data_description": {
+          "reinstall_agent": "Installs the bundled agent again through SSH with newly generated keys and saves them in this entry. The keys used so far stop working; everything else on the {model} stays as it is."
+        }
+      },
+      "reauth_reinstall": {
+        "title": "Reinstall the {model} agent",
+        "description": "Home Assistant logs in with the factory login of the {model} first. Enter the SSH user and password, or a private key, only if the device refused it; left empty, the factory login is tried again. This stops the installed agent, writes the bundled agent and a configuration with newly generated keys to the {model} through SSH, and starts it again. The new keys are saved for {name}; the old ones stop working. Display pages and the other settings on the {model} stay, and the device is not restarted. SSH credentials and keys are used only for this step and are not stored.",
+        "data": {
+          "bootstrap_ssh_username": "{model} SSH user",
+          "bootstrap_ssh_password": "{model} SSH password",
+          "bootstrap_ssh_key": "{model} SSH private key (optional)",
+          "bootstrap_ssh_key_passphrase": "Key passphrase (optional)"
+        },
+        "data_description": {
+          "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
+        }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
+        }
+      }
+    },
+    "abort": {
+      "model_mismatch": "This announcement is from a different station model than the configured entry with the same identity. Nothing was changed.",
+      "already_configured": "BTicino C300X/C100X is already configured.",
+      "reconfigure_successful": "BTicino {model} was reconfigured. Update the local device-agent or display-bridge config if you rotated credentials.",
+      "cannot_connect": "The device agent could not be reached. Check the address and that the agent is running.",
+      "unique_id_mismatch": "This is a different device than the one set up. Reconfigure the entry that belongs to it, or add the device as a new entry.",
+      "reauth_wrong_device": "The agent has a different identity. The saved entry was not changed.",
+      "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
+      "reauth_successful": "The credentials were updated.",
+      "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
+      "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
+      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
+      "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
+      "reinstall_station_unreadable": "Home Assistant could not confirm that this monitor is {name}. Nothing was changed. Check the monitor's IP address. After a factory reset, a shared USB address alone cannot identify the original monitor.",
+      "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",
+      "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
+      "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
+    },
+    "error": {
+      "setup_video_quality_changed": "The available settings changed. Review the recommendation again.",
+      "setup_video_quality_failed": "Could not save the video settings. Retry or continue without saving the remaining changes.",
+      "agent_bundle_missing": "The packaged ARMHF agent bundle is missing. Build/package the release bundle before using the installer.",
+      "device_install_failed": "The SSH install failed. Check SSH access and try again.",
+      "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
+      "device_install_verify_failed": "The installer finished, but the native agent did not answer with the generated access key.",
+      "reinstall_identity_unavailable": "Home Assistant could not match the station to an entry. Nothing was changed. If the station has an entry, check its IP address and reinstall the agent from that entry. If adding a second station is refused, delete the first station, add it again, then add the second one.",
+      "invalid_agent_port": "Enter a valid device agent port.",
+      "invalid_agent_host": "Enter the device agent host.",
+      "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL, or leave it empty.",
+      "invalid_device_host": "Enter the {model} address.",
+      "installer_dependency_missing": "Home Assistant could not install or load the optional SSH package (asyncssh==2.24.1). This is not an SSH login error. Home Assistant remembers a failed package install until a configuration check or a restart, even when the package arrived afterwards: run Developer tools > YAML > Check configuration (or restart Home Assistant), then retry. If it fails again, Settings > System > Logs names the cause and the installed asyncssh version.",
+      "invalid_ssh_password": "Enter the {model} SSH password.",
+      "invalid_ssh_username": "Enter the {model} SSH user.",
+      "invalid_alarm_entity": "Select an Alarmo alarm control panel entity or leave the field empty.",
+      "invalid_alarm_page_entity": "Select a supported dashboard entity for the alarm page or leave the field empty.",
+      "invalid_weather_entity": "Select a weather entity or leave the field empty.",
+      "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
+      "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
+      "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
+      "required": "This field is required.",
+      "invalid_dashboard_entities": "An entity cannot be shown on the display.",
+      "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
+      "invalid_action_map": "The action allowlist JSON is invalid.",
+      "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
+      "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
+      "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
+      "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
+      "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
+      "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
+      "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
+      "smartphone_ring_ha_unsupported": "This station does not support ringing Home Assistant in Smartphone mode.",
+      "invalid_auth": "The {model} rejected the access key. Enter the current key.",
+      "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
+      "invalid_maintenance_auth": "The {model} rejected the maintenance key. Enter the current maintenance key.",
+      "cannot_connect": "The {model} could not be validated. Check its address and connection, then try again.",
+      "ssh_login_refused": "The {model} refused the SSH login. Enter the SSH user and password of the device.",
+      "invalid_ssh_key": "The private key could not be read. Paste the whole key including its BEGIN and END lines, and its passphrase if it has one.",
+      "ssh_user_not_root": "This SSH user has no root rights. Log in as root or root2, not as bticino2.",
+      "ssh_unreachable": "The {model} does not answer on SSH (port 22). The integration needs SSH root access to the station: check the address and that SSH is enabled on the station and reachable from Home Assistant.",
+      "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key of the station's root login, or enable the password login for root on the station.",
+      "installer_firewall_hook_unsupported": "The device firewall hook cannot be inspected safely. Installation stopped before changing the station. Check the hook type and permissions; do not create a placeholder.",
+      "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
+      "device_model_incompatible": "This package does not support this station, or the station's model could not be confirmed. No device files were replaced.",
+      "c100x_confirmation_required": "Tick the box to set up the Classe 100X, or close this dialog to leave the station unchanged.",
+      "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
+      "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it."
+    },
+    "create_entry": {
+      "pcmu_restart": "As soon as no call or stream is running, the {model} switches its sound to PCMU and restarts once if needed. During the restart its entities are unavailable; then they connect again by themselves."
+    }
+  },
+  "options": {
+    "abort": {
+      "unique_id_mismatch": "This is a different device than the one set up. Reconfigure the entry that belongs to it, or add the device as a new entry.",
+      "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
+    },
+    "step": {
+      "connection": {
+        "title": "Connection to the {model}",
+        "description": "How Home Assistant and the {model} reach each other.",
+        "data": {
+          "agent_host": "Address of the {model}",
+          "agent_port": "Port",
+          "agent_token": "Access key",
+          "maintenance_token": "Maintenance key",
+          "callback_base_url": "Address of Home Assistant for the {model} (optional)"
+        },
+        "data_description": {
+          "agent_host": "IP address or host name of your {model}.",
+          "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
+          "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
+          "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+        }
+      },
+      "features": {
+        "title": "Video and audio",
+        "description": "Picture and sound of the door station in Home Assistant.",
+        "data": {
+          "video_enabled": "Door station video and audio",
+          "create_homeassistant_user": "Set up Home Assistant video and audio access on the {model}",
+          "smartphone_ring_ha": "Also ring Home Assistant when forwarding to the smartphone",
+          "door_audio_level_db": "Door level",
+          "audio_fine_gain_db": "Fine adjustment (dB)",
+          "webrtc_ice_policy": "Connection paths for the live picture",
+          "native_two_way_audio": "Talk through the Home Assistant camera view"
+        },
+        "data_description": {
+          "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
+          "create_homeassistant_user": "Home Assistant needs its own account on the {model} for video and audio. The integration can set it up here or through Repairs.",
+          "smartphone_ring_ha": "In Smartphone mode, the manufacturer's app still receives door calls. Turn this on to send them to Home Assistant as well. The forwarding mode does not change.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
+          "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
+          "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
+        }
+      },
+      "visitor_snapshot": {
+        "title": "Visitor Snapshot",
+        "description": "An image of the visitor is saved on every ring and at the start of a video stream. These settings apply to that image.",
+        "data": {
+          "snapshot_width": "Image width (pixels)",
+          "snapshot_height": "Image height (pixels)",
+          "snapshot_delay_seconds": "Image delay (seconds)",
+          "snapshot_retention_days": "Keep images (days)",
+          "snapshot_timestamp": "Write date and time into the image"
+        },
+        "data_description": {
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
+          "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
+          "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
+          "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
+        }
+      },
+      "video_audio": {
+        "title": "Video and audio",
+        "menu_options": {
+          "features": "Live video and sound",
+          "audio_codec": "Audio codec",
+          "video_resolution": "Video resolution",
+          "camera_quality_high": "Camera quality (High)",
+          "camera_quality_low": "Camera quality (Low)",
+          "camera_quality": "Camera quality",
+          "visitor_snapshot": "Visitor Snapshot",
+          "init": "Back"
+        },
+        "menu_option_descriptions": {
+          "features": "Live picture, talking, volumes and the video and audio access on the {model}.",
+          "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
+          "video_resolution": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
+          "camera_quality_high": "For the views set to High under Video resolution: the station camera and, where supported, the outdoor-unit cameras (Live view) and doorbell calls.",
+          "camera_quality_low": "For the views set to Low under Video resolution.",
+          "camera_quality": "Sets the main stream on this device.",
+          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
+          "init": "Back to settings."
+        },
+        "description": "Streams, volume and snapshots."
+      },
+      "audio_codec": {
+        "title": "Audio codec",
+        "description": "The codec the station uses for its sound. PCMU gives clearer sound; the station runs Speex from the factory.\n\nActive: {running}. Saving a change restarts the station (about 1 minute).",
+        "data": {
+          "audio_codec": "Audio codec (station restart)"
+        },
+        "data_description": {
+          "audio_codec": "Calls and streams stop while the station restarts."
+        }
+      },
+      "video_resolution": {
+        "title": "Video resolution",
+        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart.",
+        "data": {
+          "live_view": "Live view",
+          "doorbell_calls": "Doorbell calls"
+        },
+        "data_description": {
+          "live_view": "The station camera and, where supported, the outdoor-unit cameras you open in Home Assistant.",
+          "doorbell_calls": "The live picture while a visitor rings."
+        }
+      },
+      "camera_quality_high": {
+        "title": "Camera quality (High)",
+        "description": "For the views set to High under Video resolution: Live view and, where supported, doorbell calls.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate",
+          "use_recommended_snapshot_size": "Use recommended snapshot size (800×480)"
+        },
+        "data_description": {
+          "size": "Sizes depend on firmware and the installed device agent. Optional 960x576 matches the display's proportions when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits.",
+          "use_recommended_snapshot_size": "Use the display proportions for future snapshots. Leave unchecked to keep your size."
+        }
+      },
+      "camera_quality_low": {
+        "title": "Camera quality (Low)",
+        "description": "For the views set to Low under Video resolution. The manufacturer's app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate"
+        },
+        "data_description": {
+          "size": "Use 640×384 for 5:3 when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits."
+        }
+      },
+      "camera_quality": {
+        "title": "Camera quality",
+        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate",
+          "use_recommended_snapshot_size": "Use recommended snapshot size (800×480)"
+        },
+        "data_description": {
+          "size": "Sizes depend on firmware and the installed device agent. Optional 960x576 matches the display's proportions when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits.",
+          "use_recommended_snapshot_size": "Use the display proportions for future snapshots. Leave unchecked to keep your size."
+        }
+      },
+      "speech": {
+        "title": "Speech",
+        "description": "Quick replies and spoken notifications (Notify action with tts: true, or the legacy mode speech or both) use this engine and language. With a local engine such as Piper, nothing leaves your network. Without a choice, Home Assistant uses its default engine, which is the cloud one where Home Assistant Cloud is set up. tts_engine and language in a notification come before these settings.",
+        "data": {
+          "tts_engine": "Text-to-speech engine",
+          "tts_language": "Language"
+        },
+        "data_description": {
+          "tts_engine": "A text-to-speech entity of Home Assistant, for example tts.piper. Leave empty for the default engine.",
+          "tts_language": "Leave empty for the language of the engine. A language the engine names differently, for example de for de_DE, is saved as the engine names it."
+        }
+      },
+      "ai": {
+        "title": "AI",
+        "description": "After a ring, the saved visitor image can be described in one sentence. The sentence appears in the Visitor description sensor and on the image in the card. For this, the image is sent to the AI Task entity you choose here; depending on that entity, this can be a cloud service. Without an entity, nothing is sent. What a visitor says in a ring recording or in a video message of the answering machine can be written down as well. For this, the sound of the recording or message is sent to the speech-to-text entity you choose here, which can also be a cloud service. Without that entity, no sound is sent.",
+        "data": {
+          "ai_task_entity": "AI Task entity",
+          "ai_instructions": "Instructions",
+          "stt_entity": "Speech-to-text entity"
+        },
+        "data_description": {
+          "ai_task_entity": "An AI Task entity of Home Assistant that accepts images. Leave empty to switch the description off.",
+          "ai_instructions": "What the entity is asked about the image. Leave empty for the built-in instructions: one short sentence in the language of Home Assistant, without guessing who a person is.",
+          "stt_entity": "A speech-to-text entity of Home Assistant. It writes down the sound of ring recordings and of each new video message of the answering machine in the language of Home Assistant. Leave empty to switch the transcription off."
+        }
+      },
+      "device_activations": {
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
+        "data": {
+          "local_door_events_only": "Only local door unlock events",
+          "local_light_events_only": "Only local stair light events",
+          "inventory_action": "Next step"
+        },
+        "data_description": {
+          "local_door_events_only": "Report only commands through this station, including the manufacturer's app and Home Assistant. Events of unknown origin are skipped.",
+          "local_light_events_only": "Report only local commands. Other bus messages do not start the stair light timer in Home Assistant.",
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
+        }
+      },
+      "dashboard": {
+        "title": "Display and Display patch",
+        "description": "Home Assistant pages on the display of the C300X.\n\nDisplay patch on the device: {qml_patch_status}.\n\nSwitching the Display patch on or off writes display files on the device and reloads its screen; that can take up to about 60 seconds. The status changes once the device confirms it.\n\nWith the Display patch on, the Display menu also offers **Display pages** (weather and what is shown where) and **Display tiles**.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation",
+          "dashboard_dynamic_homepage": "Home page buttons"
+        },
+        "data_description": {
+          "device_ui_enabled": "On: installs the Home Assistant pages on the display of the C300X (Display patch). Off: restores the original display and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarm pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "How the display changes pages. The favourites bar shows the first four pages as buttons along the bottom edge. With more than four pages, the fourth button is More and opens the list of the other pages. The order follows the page positions.",
+          "dashboard_dynamic_homepage": "Where the Alarm and Home Assistant buttons sit on the home page of the C300X. Stock view: each button appears only while it has something to open and takes its place among the original buttons, also below them when the row is full. Fixed side by side: both keep two fixed places next to each other; a button with nothing to open leaves its place empty. A change applies the Display patch again and restarts the display once."
+        }
+      },
+      "dashboard_c100x": {
+        "title": "Home Assistant pages on the display",
+        "description": "Home Assistant pages on the display of the C100X.\n\n**Activate display pages** on the device page turns them on; **Restore original display**, or this switch turned off, brings back the original display. Each takes effect with one reboot of the C100X once it has been idle for about two minutes. There is no Display patch and no screen reload.\n\nWith the pages active, the Display menu also offers **Display pages** (weather and what is shown where) and **Display tiles**.",
+        "data": {
+          "device_ui_enabled": "Home Assistant pages on the display",
+          "actions_json": "Allowed actions (for experts)",
+          "dashboard_prevent_return": "Keep the page open on screen standby",
+          "dashboard_navigation": "Page navigation"
+        },
+        "data_description": {
+          "device_ui_enabled": "On while the Home Assistant pages are active on the display of the C100X; they come with Activate display pages. Off: restores the original display with one reboot of the C100X and discards the weather, page, tile and action settings. The Alarmo settings are kept.",
+          "actions_json": "Actions the display and its notifications may run, written as JSON: one entry per action with domain and service, optionally target and data. Leave empty if you use none.",
+          "dashboard_prevent_return": "On: the Home Assistant and Alarmo pages stay open when the screen goes to standby. Off: the display then returns to its home page.",
+          "dashboard_navigation": "Not used on the {model}: its pages follow one another like the station's own menus. Up and Down change the page, Return enters it, and the last entry is EXIT. The order follows the page positions."
+        }
+      },
+      "dashboard_entity_display": {
+        "title": "Display tiles",
+        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n- **Live stream address** (camera tiles, only where the station can show live video): the address of the camera's H.264 stream over RTSP, with a numeric IPv4 address instead of a host name, ideally 800x480, usually the camera's sub stream. Only a camera without a login or with Basic login works directly; for a camera that asks for Digest login, enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc built into Home Assistant serves RTSP to Home Assistant only). Left empty, the tile shows the picture only.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
+      },
+      "init": {
+        "title": "C300X settings",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
+        "menu_options": {
+          "connection": "Connection to the C300X",
+          "video_audio": "Video and audio",
+          "device_activations": "Devices and functions",
+          "speech": "Speech",
+          "ai": "AI",
+          "display": "Display",
+          "done": "Done",
+          "dashboard_alarm": "Alarmo"
+        },
+        "menu_option_descriptions": {
+          "connection": "Address, access key and maintenance key of the C300X, address of Home Assistant.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
+          "speech": "Text-to-speech engine and language for spoken notifications.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
+          "display": "Display patch, pages, tiles and Alarmo.",
+          "done": "Close the settings. Everything submitted is already saved.",
+          "dashboard_alarm": "Alarmo integration, independent of device display support."
+        }
+      },
+      "init_c100x": {
+        "title": "C100X settings",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
+        "menu_options": {
+          "connection": "Connection to the C100X",
+          "video_audio": "Video and audio",
+          "device_activations": "Devices and functions",
+          "speech": "Speech",
+          "ai": "AI",
+          "display": "Display",
+          "done": "Done",
+          "dashboard_alarm": "Alarmo"
+        },
+        "menu_option_descriptions": {
+          "connection": "Address, access key and maintenance key of the C100X, address of Home Assistant.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C100X.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
+          "speech": "Text-to-speech engine and language for spoken notifications.",
+          "ai": "Entities that describe the visitor image after a ring and transcribe recordings and video messages.",
+          "display": "Pages, tiles and Alarmo.",
+          "done": "Close the settings. Everything submitted is already saved.",
+          "dashboard_alarm": "Alarmo integration, independent of device display support."
+        }
+      },
+      "display": {
+        "title": "Display",
+        "description": "Everything the C300X display shows from Home Assistant. Pages and tiles appear here once the Display patch is on.",
+        "menu_options": {
+          "dashboard": "Display and Display patch",
+          "dashboard_page_list": "Display pages",
+          "dashboard_entity_display": "Display tiles",
+          "dashboard_alarm": "Alarm (Alarmo)",
+          "init": "Back"
+        },
+        "menu_option_descriptions": {
+          "dashboard": "Home Assistant pages on the display on or off, page navigation, the page on screen standby and allowed actions.",
+          "dashboard_page_list": "Weather, and which entities appear on which page and in which order.",
+          "dashboard_entity_display": "Size, name and secondary line of each tile.",
+          "dashboard_alarm": "Alarmo alarm panel and the quick action of the Alarm page.",
+          "init": "Back to the settings menu."
+        }
+      },
+      "display_c100x": {
+        "title": "Display",
+        "description": "Everything the C100X display shows from Home Assistant. Pages and tiles appear here once the display pages are activated.",
+        "menu_options": {
+          "dashboard": "Home Assistant pages on the display",
+          "dashboard_page_list": "Display pages",
+          "dashboard_entity_display": "Display tiles",
+          "dashboard_alarm": "Alarmo",
+          "init": "Back"
+        },
+        "menu_option_descriptions": {
+          "dashboard": "Home Assistant pages on the display on or off, page navigation, the page on screen standby and allowed actions.",
+          "dashboard_page_list": "Weather, and which entities appear on which page and in which order.",
+          "dashboard_entity_display": "Size, name and secondary line of each tile.",
+          "dashboard_alarm": "Alarmo alarm panel and the quick action of the Alarmo page.",
+          "init": "Back to the settings menu."
+        }
+      },
+      "dashboard_page_list": {
+        "title": "Display pages",
+        "description": "Pick a page to change it. The list follows the order of the display: Page 0 first, then the pages from 1. A page without a number is not shown: it is switched off or has no entities. While Page 0 is on, it is the only page: the display cannot reach other pages from it, so they are hidden; their settings stay.",
+        "menu_options": {
+          "ha_dashboard_page": "Page 0: HA dashboard",
+          "page_1": "Page{page_1_position}: Status page",
+          "page_2": "Page{page_2_position}{page_2_name}",
+          "page_3": "Page{page_3_position}{page_3_name}",
+          "page_4": "Page{page_4_position}{page_4_name}",
+          "page_5": "Page{page_5_position}{page_5_name}",
+          "page_6": "Page{page_6_position}{page_6_name}",
+          "page_7": "Page{page_7_position}{page_7_name}",
+          "page_8": "Page{page_8_position}{page_8_name}",
+          "agenda_page": "Page{agenda_page_position}: Agenda",
+          "leave_home_page": "Page{leave_home_page_position}: Leave home",
+          "energy_page": "Page{energy_page_position}: Energy",
+          "situations_page": "Page{situations_page_position}: Situations",
+          "page_new": "Add a page",
+          "display": "Back"
+        },
+        "menu_option_descriptions": {
+          "ha_dashboard_page": "Show a full-screen Home Assistant dashboard from the C300X Dashboard Renderer app or a standalone renderer. Off by default.",
+          "page_new": "Up to seven pages of your own.",
+          "display": "Back to the Display menu."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Page 0: HA dashboard",
+        "description": "For a standalone renderer, enter the stream and still picture addresses for view-only use. Touch requires Home Assistant with Supervisor and the running C300X Dashboard Renderer app.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "Leave empty for a standalone renderer. If touch was already set up, keep the saved address and wait for the renderer app to start before saving."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Page 0: HA dashboard",
+        "description": "Home Assistant found the renderer app **{addon}** at {host} and filled in the stream and still picture addresses. Keep the renderer running to show the dashboard.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "For encrypted touch, enable Touch input in the renderer app and save with its detected addresses unchanged, including the HTTPS touch address. Leave empty for view-only use."
+        }
+      },
+      "ha_dashboard_page_foreign": {
+        "title": "Page 0: HA dashboard",
+        "description": "The renderer app **{addon}** is paired with another monitor, so its addresses are not filled in. Turn Page 0 off on that monitor to release the renderer, or enter the stream and still picture addresses by hand for a view-only display.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "For encrypted touch, enable Touch input in the renderer app and save with its detected addresses unchanged, including the HTTPS touch address. Leave empty for view-only use."
+        }
+      },
+      "dashboard_alarm": {
+        "title": "Alarm (Alarmo)",
+        "description": "Alarmo drives the alarm commands and the Alarm page of the display, which opens from the Alarm button on the home page of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarm page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarm page shows. Leave empty if you do not use Alarmo: the Alarm button then does not appear.",
+          "alarm_page_entity_id": "Optional entity on the Alarm page of the display (Display patch), for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "dashboard_alarm_c100x": {
+        "title": "Alarmo",
+        "description": "Alarmo drives the alarm commands and the Alarmo page of the display, which opens from the Alarmo item in the main menu of the {model}. Choose the Alarmo alarm panel and, if you like, a quick action beside it on the Alarmo page.",
+        "data": {
+          "alarm_entity_id": "Alarmo alarm panel",
+          "alarm_page_entity_id": "Quick action"
+        },
+        "data_description": {
+          "alarm_entity_id": "Alarm panel that Home Assistant arms and disarms from the {model} and the Alarmo page shows. Leave empty if you do not use Alarmo: the Alarmo item then does not appear in the main menu.",
+          "alarm_page_entity_id": "Optional entity on the Alarmo page of the display, for example the stair light. Buttons, switches, scenes and scripts can be operated there, other entities are only shown. Leave empty to hide it."
+        }
+      },
+      "dashboard_pages": {
+        "title": "Display pages",
+        "description": "The settings of this page. The position is its place among the pages, from 1 to 12; the other pages are numbered around it. An entity chosen here that another page shows moves to this page. A page of your own without a name and entities is removed.",
+        "sections": {
+          "page_1": {
+            "name": "Page{page_1_position}: Status page",
+            "description": "The Home Assistant status page shows HA, alarm and time badges. Enable or disable it here, independently of its optional weather card and entities. Its heading on the display is Home Assistant.",
+            "data": {
+              "enabled": "Show the status page",
+              "weather_entity_id": "Weather",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "enabled": "Show this page independently of weather and entities. Turning it off preserves its settings.",
+              "weather_entity_id": "Weather entity for the weather card at the top of this page. Leave empty for no weather card.",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_2": {
+            "name": "Page{page_2_position}{page_2_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_3": {
+            "name": "Page{page_3_position}{page_3_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_4": {
+            "name": "Page{page_4_position}{page_4_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_5": {
+            "name": "Page{page_5_position}{page_5_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_6": {
+            "name": "Page{page_6_position}{page_6_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_7": {
+            "name": "Page{page_7_position}{page_7_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "page_8": {
+            "name": "Page{page_8_position}{page_8_name}",
+            "data": {
+              "name": "Name",
+              "position": "Position",
+              "entities": "Entities"
+            },
+            "data_description": {
+              "name": "Heading of this page on the display",
+              "position": "1 = first page",
+              "entities": "Order of the tiles; drag to reorder"
+            }
+          },
+          "agenda_page": {
+            "name": "Page{agenda_page_position}: Agenda",
+            "description": "Next five events in seven days. Read on Home Assistant only.",
+            "data": {
+              "enabled": "Show Agenda",
+              "position": "Position",
+              "calendars": "Calendars"
+            },
+            "data_description": {
+              "enabled": "Next five events in seven days. Read on Home Assistant only.",
+              "calendars": "Select up to eight calendars.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 10."
+            }
+          },
+          "leave_home_page": {
+            "name": "Page{leave_home_page_position}: Leave home",
+            "description": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+            "data": {
+              "enabled": "Show Leave home",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "lights": "Lights",
+              "actions": "Actions",
+              "show_alarm": "Show Alarmo readiness"
+            },
+            "data_description": {
+              "enabled": "Read-only checks for explicitly selected entities. Actions require confirmation; the alarm opens its existing PIN-protected controls.",
+              "contacts": "Select up to 24 door/window sensors.",
+              "lights": "Select up to 24 lights.",
+              "actions": "Select up to eight existing allowlisted actions.",
+              "show_alarm": "Use the alarm already configured for this display.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 11."
+            }
+          },
+          "energy_page": {
+            "name": "Page{energy_page_position}: Energy",
+            "description": "An optional extra page. It shows Home Assistant's own Energy setup (Settings > Dashboards > Energy): grid, solar and battery meters, their power sensors, names and prices. A kind of source that is not set up there is left out, and without any source the page is not shown.",
+            "data": {
+              "enabled": "Show the energy page",
+              "position": "Position",
+              "view_now": "Now",
+              "view_today": "Today",
+              "view_power": "Power history",
+              "view_consumers": "Consumers",
+              "view_balance": "Balance"
+            },
+            "data_description": {
+              "enabled": "Disabled views cause no queries or caching of their own; data shared with active views remains. All views off hides the page and clears its caches without losing settings.",
+              "position": "1 = first page; positions 1 to 12. Ties: Energy, Agenda, Leave home, Situations, then regular pages. Default position: 2.",
+              "view_now": "Live flow between grid, solar, battery and home",
+              "view_today": "Today's hourly energy and totals",
+              "view_power": "Today's mean power in 15-minute intervals from existing Home Assistant statistics, not real-time values",
+              "view_consumers": "Top ten configured electrical devices by current power in W; unavailable readings are omitted, with no history queries",
+              "view_balance": "Self-sufficiency, solar used at home and costs"
+            }
+          },
+          "situations_page": {
+            "name": "Page{situations_page_position}: Situations",
+            "description": "Read-only selected household issues. No actions or automatic navigation.",
+            "data": {
+              "enabled": "Show Situations",
+              "position": "Position",
+              "contacts": "Windows and doors",
+              "garages": "Garage doors",
+              "lights": "Lights",
+              "tasks": "Task lists"
+            },
+            "data_description": {
+              "enabled": "Select up to 24 entities in total across all four fields. Unknown and unavailable states stay visible. Disabled by default.",
+              "position": "1 = first page; positions 1 to 12. Default: 12.",
+              "contacts": "Up to 24 contacts; open contacts are shown.",
+              "garages": "Up to 24 garage covers; open or moving doors are shown.",
+              "lights": "Up to 24 lights; lights that are on are shown.",
+              "tasks": "Up to 24 to-do lists; pending-item counts only. No task changes."
+            }
+          }
+        }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
+        }
+      }
+    },
+    "error": {
+      "invalid_action_map": "The action allowlist JSON is invalid.",
+      "invalid_agent_host": "Enter the device agent host.",
+      "invalid_agent_port": "Enter a valid device agent port.",
+      "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL, or leave it empty.",
+      "invalid_alarm_entity": "Select an Alarmo alarm control panel entity or leave the field empty.",
+      "invalid_alarm_page_entity": "Select a supported dashboard entity for the alarm page or leave the field empty.",
+      "invalid_weather_entity": "Select a weather entity or leave the field empty.",
+      "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
+      "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
+      "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
+      "invalid_dashboard_entities": "An entity cannot be shown on the display.",
+      "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
+      "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
+      "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "dashboard_touch_unmanaged": "For touch, start the installed renderer and use its detected addresses. For a view-only display, clear the touch address.",
+      "dashboard_touch_credential": "Check the station ID and maintenance key in the integration. A valid station ID and a maintenance key of at least 32 bytes are required.",
+      "dashboard_touch_assigned": "This renderer is already assigned to another monitor. Select its monitor or clear the touch address for a view-only display.",
+      "dashboard_touch_update": "Update the renderer to a version that supports encrypted monitor touch, then save again.",
+      "dashboard_agent_update": "The station agent cannot pair encrypted pictures yet. Run the agent update in Repairs, then save again.",
+      "dashboard_media_downgrade": "The renderer already shows encrypted pictures. Use its https picture address, then save again.",
+      "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
+      "dashboard_release_failed": "Could not release the renderer. Check Supervisor and try saving again.",
+      "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
+      "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
+      "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
+      "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
+      "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
+      "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
+      "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
+      "required": "This field is required.",
+      "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
+      "smartphone_ring_ha_unsupported": "This station does not support ringing Home Assistant in Smartphone mode.",
+      "invalid_auth": "The {model} rejected the access key. Enter the current key.",
+      "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
+      "invalid_maintenance_auth": "The {model} rejected the maintenance key. Enter the current maintenance key.",
+      "cannot_connect": "The {model} could not be validated. Check its address and connection, then try again.",
+      "camera_quality_failed": "The {model} did not save the values. Check the connection and try again.",
+      "camera_quality_unsupported": "This {model} does not offer the camera quality setting.",
+      "camera_quality_out_of_range": "Outside what the device takes for this stream; only the value saved on the device may stay as it is.",
+      "camera_quality_restart_pending": "Saved, but the device did not restart. Restart the station to apply the new values (about 1 minute).",
+      "audio_codec_failed": "The {model} did not switch its audio codec. Check the connection and try again.",
+      "audio_codec_busy": "The {model} is busy with another maintenance task, for example an update or a restart. Nothing was changed; try again when it has finished.",
+      "audio_codec_blocked": "The {model} does not allow this audio codec change for the device model it detected. Nothing was changed.",
+      "audio_codec_write_failed": "The {model} could not write its audio codec files. It did not restart and keeps the codec in use; open this setting again to see which codec the files hold.",
+      "maintenance_key_rejected": "The {model} rejected the saved maintenance key. Enter the current key under Connection to the {model} in these options, or in the re-authentication Home Assistant shows under Settings > Devices & services.",
+      "access_key_rejected": "The {model} rejected the saved access key. Enter the current key under Connection to the {model} in these options.",
+      "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
+      "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
+      "tts_engine_missing": "This text-to-speech entity does not exist.",
+      "tts_language_unsupported": "The engine cannot speak this language.",
+      "ai_task_entity_missing": "This AI Task entity does not exist.",
+      "ai_instructions_too_long": "The instructions are too long (1000 characters at most).",
+      "stt_entity_missing": "This speech-to-text entity does not exist."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "home_call_active": {
+        "name": "Home call active"
+      },
+      "door_contact": {
+        "name": "Door contact"
+      }
+    },
+    "button": {
+      "delete_latest_video_message": {
+        "name": "Delete latest video message"
+      },
+      "delete_latest_text_memo": {
+        "name": "Delete latest text memo"
+      },
+      "activate_display_pages": {
+        "name": "Activate display pages"
+      },
+      "reboot": {
+        "name": "Reboot"
+      },
+      "restore_display_pages": {
+        "name": "Restore original display"
+      },
+      "remove_agent": {
+        "name": "Remove device agent"
+      },
+      "restart_agent": {
+        "name": "Restart device agent"
+      },
+      "reload_gui": {
+        "name": "Reload device display"
+      },
+      "stair_light": {
+        "name": "Stair light"
+      },
+      "stop_doorbell_video": {
+        "name": "Stop doorbell video"
+      },
+      "delete_latest_voice_memo": {
+        "name": "Delete latest voice memo"
+      },
+      "door": {
+        "name": "Door unlock"
+      },
+      "activation_lock": {
+        "name": "Door lock {address}"
+      },
+      "activation_actuator": {
+        "name": "Actuator {address}"
+      },
+      "activation_stair_light": {
+        "name": "Stair light {address}"
+      },
+      "assist_listen": {
+        "name": "Talk to Assist"
+      },
+      "intercom_call": {
+        "name": "Call"
+      },
+      "intercom_general_call": {
+        "name": "General call"
+      },
+      "intercom_pager_call": {
+        "name": "Pager call"
+      },
+      "intercom_hangup": {
+        "name": "Hang up intercom call"
+      }
+    },
+    "camera": {
+      "doorbell_camera": {
+        "name": "Doorbell camera"
+      },
+      "unit_camera": {
+        "name": "Camera"
+      }
+    },
+    "event": {
+      "floor_bell": {
+        "name": "Floor bell",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
+      },
+      "doorbell_event": {
+        "name": "Doorbell ring event",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Station ring",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
+      },
+      "door": {
+        "name": "Door",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Opened"
+            }
+          }
+        }
+      },
+      "stair_light": {
+        "name": "Stair light",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "activated": "Activated",
+              "deactivated": "Deactivated"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Intercom call",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Incoming call",
+              "outgoing": "Outgoing call",
+              "peer_identified": "Other unit identified",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "incoming": "Incoming",
+              "outgoing": "Outgoing"
+            }
+          },
+          "kind": {
+            "name": "Kind",
+            "state": {
+              "internal": "Internal",
+              "external": "External",
+              "general": "General call",
+              "pager": "Pager"
+            }
+          },
+          "requested_kind": {
+            "name": "Requested kind",
+            "state": {
+              "external": "External (ran as an internal call: no apartment interface answered)"
+            }
+          },
+          "peer": {
+            "name": "Other unit"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ringing",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "answered": {
+            "name": "Answered"
+          },
+          "reason": {
+            "name": "Reason for the end",
+            "state": {
+              "end_frame": "End of the call",
+              "station_idle": "Station idle",
+              "timeout": "No end seen"
+            }
+          }
+        }
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "name": "Speaker",
+        "state": {
+          "idle": "Ready",
+          "playing": "Playing"
+        },
+        "state_attributes": {
+          "last_result": {
+            "name": "Last sound",
+            "state": {
+              "played": "Played",
+              "preempted": "Interrupted by a call or camera view",
+              "stopped": "Stopped",
+              "device_busy": "Speaker in use",
+              "sound_path_failed": "Speaker could not be switched on",
+              "play_failed": "Could not be played",
+              "failed": "Ended unexpectedly",
+              "not_played": "Not played",
+              "unknown": "Unknown"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "smartphone_forwarding_mode": {
+        "name": "Forwarding",
+        "state": {
+          "enabled": "Smartphone",
+          "homeassistant": "Home Assistant",
+          "blocked": "Blocked"
+        }
+      },
+      "pipeline": {
+        "name": "Assistant",
+        "state": {
+          "preferred": "Preferred"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Finished speaking detection",
+        "state": {
+          "default": "Default",
+          "aggressive": "Aggressive",
+          "relaxed": "Relaxed"
+        }
+      }
+    },
+    "number": {
+      "ringer_volume": {
+        "name": "Ringer volume"
+      }
+    },
+    "sensor": {
+      "bus_address": {
+        "name": "Bus address"
+      },
+      "agent_status": {
+        "name": "Device agent status",
+        "state": {
+          "ok": "OK",
+          "warning": "Warning",
+          "error": "Error"
+        }
+      },
+      "media_readiness": {
+        "name": "Media readiness",
+        "state": {
+          "ready": "Ready",
+          "warning": "Warning",
+          "blocked": "Blocked",
+          "unavailable": "Unavailable"
+        }
+      },
+      "agent_diagnostics": {
+        "name": "Device agent diagnostics",
+        "state": {
+          "unknown": "Diagnostics not loaded",
+          "agent_offline": "Agent offline",
+          "agent_reconnecting": "Reconnecting",
+          "repair_required": "Repair required",
+          "subscription_missing": "Subscription missing",
+          "display_event_watchdog": "Display event watchdog active",
+          "media_watchdog_tripped": "High CPU watchdog active",
+          "external_media_active": "External media active",
+          "media_stopping": "Stopping media",
+          "home_call_active": "Home call active",
+          "home_call_starting": "Home call starting",
+          "ring_media_active": "Ring media active",
+          "ring_call_active": "Ring call active",
+          "doorbell_call_active": "Doorbell call active",
+          "media_starting": "Media starting",
+          "doorbell_media_active": "Doorbell media active",
+          "rtsp_busy": "RTSP busy",
+          "media_resources_open": "Media resources open",
+          "idle": "Idle"
+        }
+      },
+      "device_cpu": {
+        "name": "Device CPU"
+      },
+      "device_load": {
+        "name": "Device load"
+      },
+      "device_memory": {
+        "name": "Device memory"
+      },
+      "device_temperature": {
+        "name": "Device temperature"
+      },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "wifi_link_rate": {
+        "name": "Wi-Fi link rate"
+      },
+      "voicemail_messages": {
+        "name": "Video messages"
+      },
+      "text_memos": {
+        "name": "Text memos"
+      },
+      "voice_memos": {
+        "name": "Voice memos"
+      },
+      "call": {
+        "name": "Call",
+        "state": {
+          "idle": "Idle",
+          "ringing": "Ringing",
+          "answered": "Answered",
+          "viewing": "Viewing"
+        }
+      },
+      "station_call_state": {
+        "name": "Station call state",
+        "state": {
+          "idle": "Idle",
+          "setup": "Setting up",
+          "ringing": "Ringing",
+          "viewing": "Viewing",
+          "waiting": "Waiting",
+          "calling": "Calling",
+          "conversation": "Conversation",
+          "answering_machine": "Answering machine",
+          "greeting": "Greeting",
+          "recording": "Recording",
+          "playback": "Playback"
+        }
+      },
+      "visitor_description": {
+        "name": "Visitor description"
+      }
+    },
+    "switch": {
+      "answering_machine": {
+        "name": "Answering machine"
+      },
+      "touch_tone": {
+        "name": "Touch tone"
+      },
+      "wifi_power_save": {
+        "name": "Wi-Fi power save"
+      },
+      "assist_listening_tone": {
+        "name": "Listening tone"
+      },
+      "ringer_mute": {
+        "name": "Ringer mute"
+      },
+      "maintenance_ssh": {
+        "name": "SSH",
+        "state_attributes": {
+          "ssh_state": {
+            "name": "SSH state",
+            "state": {
+              "running": "Running",
+              "stopped": "Stopped",
+              "managed_externally": "Run by another tool"
+            }
+          },
+          "managed_by": {
+            "name": "Run by"
+          }
+        }
+      },
+      "maintenance_no_auth": {
+        "name": "Agent noAuth"
+      },
+      "maintenance_no_auth_access": {
+        "name": "Agent noAuth maintenance"
+      },
+      "maintenance_mdns_discovery": {
+        "name": "Agent mDNS discovery"
+      },
+      "gui_function_patch": {
+        "name": "Display patch"
+      },
+      "firewall_patch": {
+        "name": "API firewall patch"
+      },
+      "ipv6_firewall_patch": {
+        "name": "IPv6 firewall patch"
+      },
+      "native_mqtt_bridge": {
+        "name": "Native MQTT bridge"
+      },
+      "legacy_mqtt_bridge": {
+        "name": "Legacy MQTT bridge"
+      },
+      "homeassistant_media_user_setup": {
+        "name": "Home Assistant media user"
+      },
+      "stream_snapshots": {
+        "name": "Save images",
+        "state_attributes": {
+          "last_failure": {
+            "name": "Last failure",
+            "state": {
+              "snapshot_unavailable": "Display picture could not be read",
+              "snapshot_throttled": "Requested too soon after the previous image",
+              "invalid_snapshot_size": "Station rejected the image size",
+              "invalid_image": "Station delivered an invalid image",
+              "agent_unreachable": "Device agent not reachable",
+              "agent_error": "Device agent reported an error",
+              "save_failed": "Home Assistant could not save the image"
+            }
+          }
+        }
+      },
+      "save_images": {
+        "name": "Save images"
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist satellite",
+        "state_attributes": {
+          "last_result": {
+            "name": "Last capture",
+            "state": {
+              "completed": "Listened for the full time",
+              "closed": "Ended by Home Assistant",
+              "stopped": "Stopped",
+              "yielded": "Interrupted by the station",
+              "device_busy": "Station sound in use",
+              "sound_path_failed": "Microphone could not be switched on",
+              "capture_failed": "Recording failed",
+              "timeout": "Did not end in time",
+              "failed": "Ended unexpectedly",
+              "unknown": "Unknown"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "alarm_not_configured": {
+      "message": "No alarm control panel entity is configured."
+    },
+    "agent_command_failed": {
+      "message": "The {model} device-agent command failed or is not supported by the installed agent."
+    },
+    "station_busy": {
+      "message": "The station is busy with a call. Try again after it ends."
+    },
+    "ssh_managed_externally": {
+      "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
+    },
+    "foreign_active_route": {
+      "message": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "unsupported_active_route": {
+      "message": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
+    },
+    "gui_function_patch_required": {
+      "message": "This action requires the {model} Display patch. Enable and apply the Display patch in the integration options first."
+    },
+    "gui_function_patch_required_c100x": {
+      "message": "This action needs the Home Assistant pages on the C100X display. Activate them first with Activate display pages on the device page; the C100X reboots once."
+    },
+    "display_disabled": {
+      "message": "Display notifications need the Home Assistant pages on the {model} display. Turn them on in the integration options first."
+    },
+    "display_disabled_c100x": {
+      "message": "Display notifications need the Home Assistant pages on the C100X display. Activate them first with Activate display pages on the device page."
+    },
+    "unknown_notification_action": {
+      "message": "A notification button uses an action ID that is not configured in the {model} actions."
+    },
+    "display_notification_queue_full": {
+      "message": "The {model} display already holds the maximum number of notifications with the same or a higher priority. Dismiss one or wait until one expires."
+    },
+    "display_notifications_unloaded": {
+      "message": "The {model} display notifications are being reloaded. Try again in a moment."
+    },
+    "doorbell_video_not_available": {
+      "message": "Doorbell video is not enabled or is not supported by the installed {model} device agent."
+    },
+    "home_call_not_available": {
+      "message": "Home call is not enabled or is not supported by the installed {model} device agent."
+    },
+    "ring_capture_busy": {
+      "message": "{model} cannot record the ring right now: another recording or a reply is running, or the station is busy. Try again in a moment."
+    },
+    "ring_capture_call_in_use": {
+      "message": "{model} did not record the ring: someone is in the call, or a card is just connecting to it. Try again in a moment."
+    },
+    "ring_capture_no_place": {
+      "message": "{model} did not record the ring: all places for viewers of this call are taken. Close a view of the ring and try again."
+    },
+    "ring_capture_call_answered": {
+      "message": "{model} did not record the ring: the call is already answered and someone is in it."
+    },
+    "ring_capture_announcement_watched": {
+      "message": "{model} did not play the announcement: without recorded sound it cannot run while the ring is being watched. Turn on Include audio, or close the views of the ring."
+    },
+    "capture_announcement_requires_ring": {
+      "message": "Announcements are only available in ring capture mode. Remove announcement_path for an on-demand recording."
+    },
+    "on_demand_capture_busy": {
+      "message": "On-demand capture requires idle media. Close other camera streams or calls and try again."
+    },
+    "entry_id_required": {
+      "message": "More than one BTicino C300X/C100X station exists: select one station or outdoor unit as the target."
+    },
+    "target_ambiguous": {
+      "message": "Select one target only: one BTicino C300X/C100X station or one of its outdoor units (device or entity)."
+    },
+    "invalid_call_door": {
+      "message": "Select the door unlock button belonging to the calling outdoor unit."
+    },
+    "target_unsupported": {
+      "message": "Select a BTicino C300X/C100X station or outdoor unit (device or entity) as the target; areas, floors, labels and \"all\" are not supported."
+    },
+    "invalid_action_id": {
+      "message": "The action ID is invalid."
+    },
+    "invalid_alarm_command": {
+      "message": "The alarm command is invalid."
+    },
+    "video_message_not_available": {
+      "message": "No {model} video message is available."
+    },
+    "text_memo_not_available": {
+      "message": "No {model} text memo is available."
+    },
+    "text_memo_write_not_supported": {
+      "message": "Writing a text memo is not supported by the installed {model} device agent."
+    },
+    "text_memo_write_not_supported_c100x": {
+      "message": "The {model} has no text memos: the station cannot show them."
+    },
+    "unknown_action": {
+      "message": "The action ID {action_id} is not configured."
+    },
+    "unknown_entry": {
+      "message": "The target is not a BTicino C300X/C100X station or outdoor unit, or it no longer exists."
+    },
+    "entry_not_loaded": {
+      "message": "The BTicino C300X/C100X entry is not loaded. Enable it or wait until it has started."
+    },
+    "voice_memo_not_available": {
+      "message": "No {model} voice memo is available."
+    },
+    "alarm_not_ready": {
+      "message": "The alarm cannot be armed because one or more sensors are blocking it."
+    },
+    "alarm_invalid_code": {
+      "message": "The alarm code was rejected."
+    },
+    "alarm_state_unconfirmed": {
+      "message": "The requested alarm state was not confirmed. Check the alarm state before trying again."
+    },
+    "alarm_command_rejected": {
+      "message": "The alarm command was rejected. Check the alarm state and its integration for details."
+    },
+    "call_unit_pending": {
+      "message": "The station has not named the ringing outdoor unit yet. Nothing was sent to the station; try again in a moment."
+    },
+    "call_not_current": {
+      "message": "That call is over or is not the current call. Nothing was sent to the station."
+    },
+    "ring_capture_unit_unproven": {
+      "message": "Home Assistant cannot prove which outdoor unit the station's display showed while this ring was recorded (the display switched, or the record of what it showed is incomplete), so the recording cannot open a door. Nothing was sent to the station."
+    },
+    "ring_capture_other_unit": {
+      "message": "This recording is of a ring at another outdoor unit, so it cannot open this unit's door. Nothing was sent to the station."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "Home Assistant cannot tell which outdoor unit rang for this recording (it is not of a doorbell ring, the station named no unit, or the first event Home Assistant received of that ring was not its first press), so it cannot open a door. Nothing was sent to the station."
+    },
+    "ring_call_not_active": {
+      "message": "Home Assistant is not connected to this ringing call, so it cannot answer or hang it up; the station keeps ringing. Nothing was sent to the station."
+    },
+    "reply_call_not_ringing": {
+      "message": "No doorbell call is ringing, so there is nobody to reply to. Nothing was sent to the station."
+    },
+    "call_reply_busy": {
+      "message": "The call is in use: a reply or a ring recording is running, or someone is talking to the visitor. Nothing was sent to the station."
+    },
+    "reply_media_not_ready": {
+      "message": "The media setup of the station is not ready, so Home Assistant cannot speak at the outdoor unit. See the Media readiness sensor. Nothing was sent to the station."
+    },
+    "reply_speech_unavailable": {
+      "message": "Text-to-speech could not make the reply. Choose an engine and a language under Speech in the settings, or name them in tts_engine and language. The call was not answered."
+    },
+    "reply_language_unsupported": {
+      "message": "The text-to-speech engine cannot speak the language {language}. Choose another under Speech in the settings or name it in language. The call was not answered."
+    },
+    "reply_codec_unavailable": {
+      "message": "This Home Assistant cannot encode {codec}, the audio codec the station runs, so it cannot speak at the outdoor unit. The call was not answered."
+    },
+    "reply_talkback_not_ready": {
+      "message": "The call was answered, but the station did not open the sound path to the outdoor unit in time. Nothing was said and the call was ended."
+    },
+    "reply_not_played": {
+      "message": "The reply could not be played at the outdoor unit. The call was ended."
+    },
+    "unknown_unit": {
+      "message": "The station has no such outdoor unit."
+    },
+    "unit_video_unsupported": {
+      "message": "The station cannot show on-demand video of this outdoor unit."
+    },
+    "view_unit_retry_wait": {
+      "message": "The outdoor unit did not answer the station's request for its picture. The station is not asked again for about a minute; try again then."
+    },
+    "wifi_power_save_failed": {
+      "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
+    },
+    "wifi_power_save_pending": {
+      "message": "The {model} saved the Wi-Fi power save setting but could not apply it yet, because its Wi-Fi worker did not start. It applies the setting as soon as the worker runs."
+    },
+    "assist_busy": {
+      "message": "The station is still listening or answering. Try again when it is done."
+    },
+    "assist_mic_busy": {
+      "message": "The station's microphone is still in use or is being switched off. Try again in a few seconds."
+    },
+    "assist_mic_failed": {
+      "message": "The station could not switch its microphone on."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "The Assist satellite of the station is disabled or not loaded."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "The station has no wake words: it listens after a press of Talk to Assist or a request from Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "The station is playing a sound. Try again when it is over."
+    },
+    "assist_mic_ring_busy": {
+      "message": "The station rang less than a minute ago. Try again in a moment."
+    },
+    "assist_mic_media_busy": {
+      "message": "A camera view or a call is running on the station. Try again when it has ended."
+    },
+    "assist_mic_device_busy": {
+      "message": "The station is using its microphone or speaker itself. Try again when it is done."
+    },
+    "assist_mic_yielded": {
+      "message": "The station took its microphone back before it could listen. Try again."
+    },
+    "assist_mic_unsupported": {
+      "message": "This station's agent cannot capture the microphone."
+    },
+    "intercom_call_busy": {
+      "message": "The station is in a call, is ringing, shows a camera or has just started an intercom call. Try again when it is idle."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "The station does not list a matching intercom unit at bus address {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "The station cannot verify a unique intercom target at bus address {peer}. Check the station's inventory for missing or conflicting entries."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "The station's own bus address is not known, so it cannot place or end an intercom call."
+    },
+    "intercom_call_state_unknown": {
+      "message": "The station did not report its call state. Try again in a moment."
+    },
+    "intercom_call_failed": {
+      "message": "The {model} could not start the intercom call to bus address {peer}: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_general_not_configured": {
+      "message": "The station has no general call set up."
+    },
+    "intercom_pager_not_configured": {
+      "message": "The station has no pager set up."
+    },
+    "intercom_every_unit_failed": {
+      "message": "The {model} could not start the call to every indoor unit: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_hangup_no_call": {
+      "message": "The station has no intercom call to hang up."
+    },
+    "intercom_hangup_busy": {
+      "message": "The station is busy with a door call, a camera view or another bus request. No hang-up command was sent."
+    },
+    "intercom_hangup_failed": {
+      "message": "The {model} could not end the intercom call: the agent could not be reached or the bus did not accept the command."
+    }
+  },
+  "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Restore touch on Page 0",
+      "description": "After reinstallation the station could not confirm encrypted touch. Start the renderer, then open Display → Display pages in this station’s settings and save Page 0 again. For view-only use, clear the touch address before saving."
+    },
+    "c100x_display_boot_check_failed": {
+      "title": "{entry_title}: Display check failed at the station start",
+      "description": "{entry_title}: when the station started, the device agent could not check the pending display activation (its display package was missing or the check failed, for example after a firmware update). The agent started anyway. Display activation stays off and the backups of the original pages are kept. Press Restore original display to go back to it; if that fails, update the device agent with its repair first. If it happens again, report it with the agent diagnostics."
+    },
+    "c100x_display_rolled_back": {
+      "title": "{entry_title}: Display pages were rolled back",
+      "description": "{entry_title}: the Home Assistant pages did not start on the C100X display after the reboot, so the station went back to its original display at the following boot. Nothing else was changed. Press Activate display pages to try again. If it rolls back again, report it with the agent diagnostics."
+    },
+    "agent_capability_mismatch": {
+      "title": "{entry_title}: Device agent capabilities are missing",
+      "description": "The configured {model} device agent for {entry_title} answered without usable capabilities. Update or reconfigure the local device agent, then reload the integration."
+    },
+    "device_agent_update_required": {
+      "title": "{entry_title}: Device agent update required",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{entry_title}: Update the device agent",
+            "description": "Home Assistant will upload the packaged native agent through the currently configured maintenance API. SSH credentials are not needed. Active display and firewall patches are checked read-only first and refreshed only if they were already active and the packaged patch source changed. If you use local Ring Call handling, also verify the Home Assistant media-user setup in the integration options after the update.\n\nInstalled: {installed_version} (API {installed_api_version}, bundle {installed_bundle_hash})\nPackaged: {available_version} (API {available_api_version}, bundle {available_bundle_hash})\nUpdate path: {update_path}\nDisplay patch status: {qml_patch_status}\nReason: {reason}"
+          },
+          "ssh_install": {
+            "title": "{entry_title}: Reinstall the device agent over SSH",
+            "description": "This installed agent cannot update itself yet. Home Assistant will log in with the factory login of the {model}, or with the SSH credentials or private key entered here once the device refused it, to install the packaged agent, then refresh only active display and firewall patches when the packaged patch source changed. The SSH credentials and the key are not stored. If you use local Ring Call handling, also verify the Home Assistant media-user setup in the integration options after the update.\n\nInstalled: {installed_version} (API {installed_api_version}, bundle {installed_bundle_hash})\nPackaged: {available_version} (API {available_api_version}, bundle {available_bundle_hash})\nUpdate path: {update_path}\nDisplay patch status: {qml_patch_status}\nReason: {reason}",
+            "data": {
+              "bootstrap_ssh_username": "SSH username",
+              "bootstrap_ssh_password": "SSH password",
+              "bootstrap_ssh_key": "SSH private key (optional)",
+              "bootstrap_ssh_key_passphrase": "Key passphrase (optional)"
+            }
+          }
+        },
+        "error": {
+          "ssh_install_failed": "The SSH repair install failed. Check SSH access and retry.",
+          "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
+          "update_failed": "The device-agent update failed. Check that maintenance access is enabled and retry.",
+          "update_root_already_writable": "The update was refused before applying because the root filesystem (/) was already writable. If you previously remounted / writable manually, restart the device normally, then retry this Repair. Otherwise, investigate why / is writable before retrying.",
+          "update_root_readonly_failed": "The update could not return the root filesystem (/) to read-only. The final device state is uncertain; successful rollback is not confirmed. Keep recovery files and check the agent and filesystem state before any further update.",
+          "update_apply_failed": "The agent reported a generic update failure; the cause and final device state are unknown. If you previously remounted / writable manually, a normal device restart may help. Check the device state before retrying; this error does not confirm rollback.",
+          "update_verify_failed": "The update was sent, but the agent still reports an older or incompatible bundle.",
+          "ssh_login_refused": "The {model} refused the SSH login. Enter the SSH user and password of the device.",
+          "invalid_ssh_key": "The private key could not be read. Paste the whole key including its BEGIN and END lines, and its passphrase if it has one.",
+          "ssh_user_not_root": "This SSH user has no root rights. Log in as root or root2, not as bticino2.",
+          "ssh_unreachable": "The {model} does not answer on SSH (port 22). The integration needs SSH root access to the station: check the address and that SSH is enabled on the station and reachable from Home Assistant.",
+          "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key of the station's root login, or enable the password login for root on the station.",
+          "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
+          "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
+          "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it.",
+          "reinstall_identity_unavailable": "The station's identity could not be verified. No changes were made to the station or its Home Assistant entry. Check that the agent is running, then try again.",
+          "wrong_device": "This address now leads to a different station. Nothing was changed on it."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
+        }
+      }
+    },
+    "device_agent_startup_disabled": {
+      "title": "{entry_title}: Device agent does not start after reboot",
+      "description": "{entry_title} can reach the {model} device agent now, but the device startup link is missing or invalid. The agent will stop working again after the next {model} reboot. Run the device-agent repair/update action or reinstall the agent over SSH to recreate the startup link."
+    },
+    "device_agent_self_test_failed": {
+      "title": "{entry_title}: Device agent self-test found a problem",
+      "description": "{entry_title} reached the {model} device agent, but the read-only self-test reported a failed setup check. Failed checks: {failed_checks}. Reasons: {reasons}. What to do: {actions}. No automatic repair was run. IPv6 firewall is optional unless this HA instance reaches the device over IPv6."
+    },
+    "firewall_blocked_before_block": {
+      "title": "{entry_title}: Firewall rule blocks the media ports",
+      "description": "{entry_title}: the {model} firewall boot script has a rule of its own before the integration's rules that blocks incoming traffic, so the video, API and talkback ports stay closed. Turning on or applying the \"API firewall patch\" switch cannot change this: it only adds the integration's rules after that rule. Remove the rule from the station's firewall boot script, or limit it so it no longer blocks these ports, then refresh the self-test."
+    },
+    "device_agent_ui_event_watchdog": {
+      "title": "{entry_title}: Display event watcher was protected",
+      "description": "{entry_title} detected too many simultaneous {model} display event watchers. The device agent rejected the extra watcher to prevent a local display polling loop that can overload the {model}. Active watchers: {waiters}/{capacity}. Rejected watchers: {overflows}. Reload the {model} display GUI from the integration if the display dashboard or memo view no longer updates, then refresh diagnostics."
+    },
+    "device_display_unsupported": {
+      "title": "{entry_title}: Display pages are not available",
+      "description": "{entry_title}: the device agent does not know the display program or the display start script of this station ({reason}). It left the display as shipped and runs without the display pages: the station shows no Home Assistant pages or buttons, and the Display patch stays off. The other features of the agent work as they did before the integration offered display pages for firmware 3.0.x. Applying the Display patch again checks the station once more."
+    },
+    "device_core_qml_hook_required": {
+      "title": "{entry_title}: Core media hook is missing",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{entry_title}: Apply the core media hook",
+            "description": "Home Assistant will apply only the minimal core media hook required to detect when the {model} display or another media client closes a media session. This is separate from the optional dashboard display patch.\n\nCurrent core hook state: {qml_patch_status}"
+          }
+        },
+        "error": {
+          "core_patch_failed": "Applying the core media hook failed. Check maintenance access and retry.",
+          "core_patch_verify_failed": "The core media hook action ran, but the agent did not confirm the patched state."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded.",
+          "core_patch_unsupported": "The installed {model} device agent does not support applying the core media hook.",
+          "display_unsupported": "The device agent does not know the display of this station; it runs without the display pages, and there is no core media hook to apply."
+        }
+      }
+    },
+    "device_display_followup_pending": {
+      "title": "{entry_title}: Display pages still have to be applied",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{entry_title}: Apply the display pages again",
+            "description": "{entry_title}: the agent was updated or installed, and the display steps that follow are not done on the station's display yet. The display pages of this agent are not applied yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs these display steps now: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
+          }
+        },
+        "error": {
+          "core_patch_failed": "The display steps did not succeed. Check that the station is reachable and its display runs, then retry.",
+          "core_patch_verify_failed": "The display steps ran, but the agent did not confirm the core media hook."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded.",
+          "core_patch_unsupported": "The installed C300X device agent does not support the display steps.",
+          "display_unsupported": "The device agent does not know the display of this station; it runs without the display pages, and there are no display steps to run."
+        }
+      }
+    },
+    "device_qml_transaction_stuck": {
+      "title": "{entry_title}: Display write left unfinished",
+      "description": "A Display patch write on {entry_title} was interrupted (power loss, crash or a forced stop) and the device agent could not finish it automatically. The display files were left as they are; nothing is lost: the files from before that write are kept on the device in a hidden folder `.c300x-qml-transaction.*` inside /home/bticino/bin/gui/skins/default.\n\nWhat to do: check the {model} display. If it works, apply the Display patch again from the integration (switch it off and on), which rebuilds every display file from the stock backups. If the warning stays, reboot the {model} so the agent tries again at start. If it still stays, the agent cannot restore that folder safely and leaves it alone: once the display works, remove that folder over SSH (see Troubleshooting, Display problems, in the documentation)."
+    },
+    "device_user_required": {
+      "title": "{entry_title}: Media user setup required",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{entry_title}: Create the Home Assistant media user",
+            "description": "Home Assistant will ask the device agent to create or repair the dedicated `homeassistant` {model} media user. Existing media users are kept. The agent writes only the required device-side user and routing state."
+          }
+        },
+        "error": {
+          "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
+          "smartphone_ring_ha_mismatch": "The station did not confirm the requested setting. Check the device agent and the smartphone call routing, then try again.",
+          "device_not_registered": "The {model} has not been added in the manufacturer's app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the manufacturer's app, then retry. Forwarding can stay on Smartphone afterwards.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
+        }
+      }
+    },
+    "foreign_active_route": {
+      "title": "{entry_title}: Call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "foreign_active_route_c100x": {
+      "title": "{entry_title}: Call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the {model}."
+    },
+    "unsupported_active_route": {
+      "title": "{entry_title}: Call routing cannot be read",
+      "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
+    },
+    "media_setup_repair_required": {
+      "title": "{entry_title}: Media setup checks failed ({failed_checks})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{entry_title}: Repair the media setup",
+            "description": "Home Assistant can run the matching repair for the failed media-readiness checks now. Depending on the failed checks, this can re-check agent reachability, refresh agent setup metadata, apply the IPv4 media firewall, or repair the Home Assistant media-user/routing setup. Ring Call forwarding is never changed by this repair. IPv6 is optional and is not changed by this repair.\n\nFailed checks: {failed_checks}\nFixable checks: {fixable_checks}\nRecommended action: {recommended_action}"
+          }
+        },
+        "error": {
+          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
+        }
+      }
+    },
+    "invalid_action_map": {
+      "title": "{entry_title}: Dashboard action allowlist is invalid",
+      "description": "The action allowlist for {entry_title} cannot be parsed: {error}. Fix the configured action map, then reload the integration."
+    },
+    "missing_alarm_entity": {
+      "title": "{entry_title}: Configured alarm entity is missing",
+      "description": "{entry_title} references {entity_id}, but Home Assistant does not know that entity. Pick an existing alarm control panel entity in the integration options or clear the alarm setting."
+    },
+    "media_watchdog_timeout": {
+      "title": "{entry_title}: Media watchdog stopped a high-load session",
+      "description": "{entry_title} reported sustained device CPU load for at least {duration_seconds} seconds ({cpu_percent}%). Home Assistant closed its active {model} media sessions to avoid keeping the device under load. Reason: {reason}."
+    },
+    "view_unit_no_answer": {
+      "title": "{entry_title}: Outdoor unit at address {address} does not answer the station camera",
+      "description": "The station camera of {entry_title} got no picture ({time}): the {model} asked the outdoor unit at bus address {address} for its picture and the unit did not answer. Either no outdoor unit has this address, or the unit was not reachable or was busy with another call. Check the outdoor unit's address in the station's configuration and that the outdoor unit has power and is connected to the bus. This message disappears once the station camera shows a picture again."
+    },
+    "frontend_card_setup_hint": {
+      "title": "{entry_title}: Add the Lovelace card",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{entry_title}: Set up the Lovelace card",
+            "description": "Ring once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices. If the station later detects another entrance, Home Assistant offers this Repair again. It does not add cards automatically.\n\nChoose a dashboard and view for the {model} station card (suggested: {dashboard_path}). You can include a card for each additional entrance. Nothing changes until you confirm.",
+            "menu_options": {
+              "confirm": "Create or refresh card",
+              "ignore": "Ignore this hint"
+            }
+          },
+          "confirm": {
+            "title": "{entry_title}: Create or refresh the Lovelace card",
+            "description": "Additional entrances: {additional_units}. Cameras with live video: {named_cameras}. Other devices: {equipment_count}. {target_names}\n\nSelect a storage-mode dashboard for the {model} station card for {entry_title}. Additional cards are included by default. Cameras and intercoms without a live source show device details, not a video player.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
+            "data": {
+              "dashboard_path": "Dashboard",
+              "view_path": "View path",
+              "include_unit_cards": "Include additional entrances, cameras and devices"
+            }
+          }
+        },
+        "error": {
+          "camera_entity_missing": "Home Assistant could not find the {model} camera entity for this config entry.",
+          "lovelace_config_invalid": "The selected Lovelace dashboard config is not writable in the expected format.",
+          "lovelace_storage_unavailable": "No storage-mode Lovelace dashboard is available. YAML dashboards must be edited manually.",
+          "lovelace_unavailable": "Lovelace is not available yet."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
+        }
+      }
+    },
+    "unsupported_callback_url": {
+      "title": "{entry_title}: Callback URL is not usable by the device agent",
+      "fix_flow": {
+        "step": {
+          "configure": {
+            "title": "{entry_title}: Configure the local callback URL",
+            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
+            "data": {
+              "callback_base_url": "Callback base URL (HTTP or HTTPS)"
+            }
+          }
+        },
+        "error": {
+          "invalid_callback_base_url": "Enter a reachable Home Assistant HTTP or HTTPS base URL."
+        },
+        "abort": {
+          "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
+        }
+      }
+    },
+    "callback_certificate_untrusted": {
+      "title": "{entry_title}: Station does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Either enter a local http address of Home Assistant, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or give Home Assistant a certificate from a public certificate authority that is valid for the host name in that address. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "{entry_title}: Station does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Home Assistant only answers on https, so give it a certificate from a public certificate authority that is valid for a host name the {model} can resolve, and use that host name, not an IP address, as Address of Home Assistant for the {model} under Configure > Connection to the {model} or as Home Assistant's internal URL. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_address_unavailable": {
+      "title": "{entry_title}: Station has no local https address for Home Assistant",
+      "description": "Home Assistant only answers on https, and no local address with a valid certificate is known for the {model} of {entry_title}, so rings and other events cannot reach Home Assistant. An https address with an IP address fails the certificate check, and the external or Home Assistant Cloud address is never used. Either enter Home Assistant's address with a host name its certificate is valid for, for example {https_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or set Home Assistant's internal URL (Settings > System > Network) to such a host name. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19), so a public name is the safe choice; it then reaches your router's public address, which must forward it back to Home Assistant (NAT loopback). An internal URL with the same host name as the external URL (for example a DuckDNS name or split DNS) is not used automatically either; to use it, enter it by hand as Address of Home Assistant for the {model}: an address entered there is used exactly as entered. Once a usable address exists, this message disappears at the next check within a few minutes, or at once after reloading the integration."
+    },
+    "callback_https_unreachable": {
+      "title": "{entry_title}: Station cannot reach Home Assistant over https",
+      "description": "The {model} of {entry_title} could not deliver to the https address it uses for Home Assistant (name not found, no connection or no answer), so rings and other events do not arrive. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19): a name known only in your network may then not work, and a public name leads to your router's public address, which must forward it back to Home Assistant (NAT loopback). If Home Assistant also answers on http in your network, enter its local http address, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}. Otherwise use a public host name with a valid certificate that reaches Home Assistant from the {model}. This message disappears once the {model} delivers events again."
+    },
+    "outdoor_units_breaking_change": {
+      "title": "{entry_title}: Ring event and door button on the default outdoor unit",
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+    }
+  },
+  "selector": {
+    "door_audio_level": {
+      "options": {
+        "0": "Stock",
+        "3": "+3 dB",
+        "6": "+6 dB",
+        "9": "+9 dB",
+        "12": "+12 dB"
+      }
+    },
+    "capture_mode": {
+      "options": {
+        "ring": "Ring call",
+        "on_demand": "Live recording without ringing"
+      }
+    },
+    "tile_field": {
+      "options": {
+        "width": "Width",
+        "height": "Height",
+        "name": "Name",
+        "secondary": "Secondary line",
+        "live": "Live stream address",
+        "status_page": "Status page",
+        "untitled_page": "Page without title",
+        "alarm_page": "Alarm page"
+      }
+    },
+    "tile_size": {
+      "options": {
+        "auto": "Automatic",
+        "half": "Half",
+        "full": "Full"
+      }
+    },
+    "tile_name": {
+      "options": {
+        "friendly_name": "Name from Home Assistant",
+        "entity_id": "Entity ID",
+        "custom": "Own text"
+      }
+    },
+    "tile_secondary": {
+      "options": {
+        "state": "State",
+        "entity_id": "Entity ID",
+        "last_changed": "Last changed",
+        "last_updated": "Last updated",
+        "none": "Nothing"
+      }
+    },
+    "device_activation_flow_action": {
+      "options": {
+        "done": "Back to overview",
+        "add": "Add a function",
+        "edit": "Edit a function",
+        "remove": "Remove a function"
+      }
+    },
+    "device_activation_item_type": {
+      "options": {
+        "lock": "Door lock",
+        "actuator": "Actuator",
+        "stair_light": "Stair light"
+      }
+    },
+    "device_activation_mode": {
+      "options": {
+        "automatic": "Automatic",
+        "manual": "Manual"
+      }
+    },
+    "webrtc_ice_policy": {
+      "options": {
+        "all": "All addresses",
+        "drop_link_local": "Without link-local addresses (fe80::, 169.254.x.x)",
+        "prefer_ipv4_ula": "IPv4 and local IPv6 (ULA) - recommended",
+        "ipv4_only": "IPv4 only"
+      }
+    },
+    "dashboard_navigation": {
+      "options": {
+        "pager": "Arrows (previous / next)",
+        "tabs": "Favourites bar"
+      }
+    },
+    "dashboard_dynamic_homepage": {
+      "options": {
+        "stock": "Stock view (when needed, also stacked)",
+        "side_by_side": "Fixed side by side"
+      }
+    },
+    "display_patch_status": {
+      "options": {
+        "patched": "applied",
+        "original": "not applied (original files)",
+        "unknown": "unknown",
+        "unavailable": "not available",
+        "display_failed": "applied, but the display started as shipped",
+        "display_unsupported": "not available for the display of this station"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continue",
+        "manual": "Edit manual functions",
+        "stair_light": "Stair light address",
+        "refresh": "Read inventory again"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Outdoor unit",
+        "lock": "Door lock",
+        "actuator": "Actuator",
+        "stair_light": "Stair light",
+        "vde_camera": "Entrance camera",
+        "tvcc": "TVCC camera",
+        "internal_intercom": "Internal intercom",
+        "external_intercom": "External intercom",
+        "ip_camera": "IP camera",
+        "unnamed": "No name reported",
+        "no_address": "No bus address reported",
+        "empty": "The station archive lists no configured devices.",
+        "missing": "The station reports no configuration archive. This is normal on a fresh installation.",
+        "default_reported": "Default outdoor unit reported by the station",
+        "default_assumed": "Assumed starting point: default outdoor unit with camera. No unit or video support has been confirmed.",
+        "unit_id": "ID",
+        "bus_address": "Bus address",
+        "video_supported": "Camera: on-demand video supported",
+        "video_unsupported": "On-demand video not supported",
+        "video_unconfirmed": "Camera support not confirmed",
+        "discovery_hint": "Use your other devices as you normally would. Ring each additional outdoor unit now. Wait a moment, then select “Read inventory again”. A call that reports its address can identify an outdoor unit. Not every device reports an address.",
+        "not_seen": "No outdoor unit discovered on the bus yet.",
+        "no_manual": "No manual functions configured.",
+        "unavailable": "Full station inventory unavailable.",
+        "partial": "Only part of the station inventory is shown.",
+        "observed_unavailable": "Bus discovery unavailable.",
+        "generic": "Generic function",
+        "scenario": "Scene",
+        "pager": "Paging announcement",
+        "general_intercom": "General intercom",
+        "switchboard": "Concierge switchboard",
+        "connected_lock": "Connected lock",
+        "light": "Light",
+        "light_group": "Light group",
+        "dimmer": "Dimmer",
+        "dimmer_100": "100-level dimmer",
+        "automation": "Automation",
+        "automation_group": "Automation group",
+        "contact": "Contact",
+        "scenario_module": "Scene module",
+        "scheduled_scenario": "Scheduled scene",
+        "alarm_zone": "Alarm zone",
+        "alarm_scenario": "Alarm scene",
+        "alarm_auxiliary": "Auxiliary alarm function",
+        "gateway": "Gateway",
+        "amplifier": "Amplifier",
+        "amplifier_group": "Amplifier group",
+        "power_amplifier": "Power amplifier",
+        "radio_source": "Radio source",
+        "auxiliary_source": "Auxiliary audio source",
+        "multimedia_source": "Multimedia source",
+        "energy_meter": "Energy meter",
+        "load_control": "Load control",
+        "load_monitor": "Load monitor",
+        "circuit_breaker": "Circuit breaker",
+        "thermostat": "Thermostat",
+        "temperature_probe": "Temperature probe",
+        "hvac": "Heating and air conditioning",
+        "hvac_command": "Heating and air conditioning command",
+        "hvac_scenario": "Heating and air conditioning scene",
+        "media_link": "Media link",
+        "no_individual_address": "No individual bus address needed",
+        "truncated": "Display limit reached. Additional station records are not shown.",
+        "station_address": "reported by the station",
+        "air_conditioner": "Air conditioner",
+        "air_handling_unit": "Air handling unit",
+        "underfloor_heating": "Underfloor climate control",
+        "variable_air_volume": "Variable air volume unit",
+        "up_down_automation": "Up/down automation",
+        "open_close_automation": "Open/close automation",
+        "stop_and_go": "Stop & Go circuit breaker",
+        "stop_and_go_plus": "Stop & Go Plus circuit breaker",
+        "stop_and_go_btest": "Stop & Go BTest circuit breaker",
+        "water_meter": "Water meter",
+        "gas_meter": "Gas meter",
+        "hot_water_meter": "Domestic hot water meter",
+        "heating_cooling_meter": "Heating/cooling meter",
+        "custom_meter": "Custom meter",
+        "firmware_class": "Type",
+        "firmware_variant": "Variant"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (factory setting)",
+        "pcmu": "PCMU (clearer sound)"
+      }
+    }
+  },
+  "services": {
+    "show_display_notification": {
+      "name": "Show display notification",
+      "description": "Create or replace a temporary native-display notification. Messages are cleared on HA restart or integration reload; this does not wake the display.",
+      "fields": {
+        "notification_id": {
+          "name": "Notification ID"
+        },
+        "title": {
+          "name": "Title"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "icon": {
+          "name": "Symbol"
+        },
+        "priority": {
+          "name": "Priority"
+        },
+        "expires_in": {
+          "name": "Expires after"
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "At most two configured action_id and label pairs. Only existing allowlisted actions can be run."
+        }
+      }
+    },
+    "dismiss_display_notification": {
+      "name": "Dismiss display notification",
+      "description": "Remove a notification by its stable ID. This does not resolve the underlying physical condition.",
+      "fields": {
+        "notification_id": {
+          "name": "Notification ID"
+        }
+      }
+    },
+    "run_action": {
+      "name": "Run action",
+      "description": "Run one configured action by its allowlisted action id.",
+      "fields": {
+        "action_id": {
+          "name": "Action ID",
+          "description": "Configured action id to run."
+        }
+      }
+    },
+    "alarm_command": {
+      "name": "Send alarm command",
+      "description": "Send an alarm command to the configured alarm control panel entity.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "Alarm command to execute."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Optional alarm code. The integration never stores this value."
+        },
+        "force": {
+          "name": "Bypass open sensors",
+          "description": "Force arming through Alarmo when open sensors block the selected arm mode."
+        }
+      }
+    },
+    "list_video_sources": {
+      "name": "List configured cameras",
+      "description": "List the station's named cameras without starting video."
+    },
+    "camera_picture": {
+      "name": "Adjust camera picture",
+      "description": "Read all three live picture settings, or supply a control and a value (0 to 100% in steps of 10) to change one. Requires the updated device agent and an active Ring Call video or on-demand video with verified source values and ranges. Saved media is unchanged.",
+      "fields": {
+        "control": {
+          "name": "Control"
+        },
+        "value": {
+          "name": "Value"
+        }
+      }
+    },
+    "activate_doorbell_video": {
+      "name": "Activate doorbell video",
+      "description": "Start or renew the doorbell video session through the local device agent. Use this from automations to pre-warm the camera when the doorbell rings.",
+      "fields": {
+        "audio": {
+          "name": "Enable audio",
+          "description": "Request the station audio path together with video. Required for browser or Home Assistant mobile frontend talkback."
+        }
+      }
+    },
+    "unlock_call": {
+      "name": "Unlock calling door",
+      "description": "Unlock the selected door only while this incoming call is active and the station has confirmed its caller.",
+      "fields": {
+        "entity_id": {
+          "name": "Door unlock button"
+        },
+        "unit": {
+          "name": "Calling unit ID"
+        },
+        "call_id": {
+          "name": "Call ID"
+        }
+      }
+    },
+    "answer_call": {
+      "name": "Answer call",
+      "description": "Answer a call at the station through the local device agent. Without a call ID it answers the current call. Media playback still needs a browser, recorder or other media consumer.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to answer, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current."
+        }
+      }
+    },
+    "hangup_call": {
+      "name": "Hang up call",
+      "description": "Hang up a call at the station through the local device agent. Without a call ID it hangs up the current call.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to hang up, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current."
+        }
+      }
+    },
+    "reply_to_call": {
+      "name": "Reply to call",
+      "description": "Answer a ringing call, say one sentence at the outdoor unit with text-to-speech and hang up. The sentence is made before the call is answered: when it cannot be made, the call keeps ringing. An answered call is always ended, also when the sentence could not be played. Returns whether the sentence was played and how many seconds it took.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to reply to, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current. Without it the current call is taken."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The sentence to say to the visitor, at most 200 characters."
+        },
+        "tts_engine": {
+          "name": "Text-to-speech engine",
+          "description": "The engine that speaks the sentence. Without it: the engine chosen under Speech in the settings, else Home Assistant's default engine."
+        },
+        "language": {
+          "name": "Language",
+          "description": "The language of the sentence. Without it: the language chosen under Speech in the settings, else the engine's own."
+        }
+      }
+    },
+    "capture_doorbell_call": {
+      "name": "Capture doorbell video",
+      "description": "Record a short video on Home Assistant from an incoming ring call or an idle on-demand stream. With a speech-to-text entity chosen in the AI settings, the response of a ring recording with sound also holds what was said (transcript).",
+      "fields": {
+        "capture_mode": {
+          "name": "Capture mode",
+          "description": "Ring records an incoming call. On-demand records without ringing when no other media session is active."
+        },
+        "call_id": {
+          "name": "Call ID",
+          "description": "Optional ring call ID from the triggering event. The recording is rejected if the call is no longer current."
+        },
+        "press_seq": {
+          "name": "Press sequence",
+          "description": "Optional sequence from the triggering ring event. Requires the call ID and rejects a later press in the same call."
+        },
+        "output_path": {
+          "name": "Output path",
+          "description": "Absolute MP4 path below /media/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
+        },
+        "duration_seconds": {
+          "name": "Duration",
+          "description": "Capture duration in seconds."
+        },
+        "include_audio": {
+          "name": "Include audio",
+          "description": "Include the station audio track when available."
+        },
+        "wav_output_dir": {
+          "name": "Capture file directory",
+          "description": "Base directory below /media/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /media/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
+        },
+        "announcement_path": {
+          "name": "Announcement path",
+          "description": "Optional HA-local audio file below /media/c300x/ to play through the station talkback while capturing. Available only in ring mode."
+        }
+      }
+    },
+    "evaluate_ring_analysis": {
+      "name": "Evaluate ring analysis",
+      "description": "Compare what a visitor said in a ring recording with an exact phrase and, if asked to, open the door only on a match. The words come from the built-in transcription of the recording (speech-to-text entity in the AI settings); this action sends no sound anywhere.",
+      "fields": {
+        "expected_phrase": {
+          "name": "Expected phrase",
+          "description": "Exact phrase the transcript of the recording must be. Upper and lower case, punctuation and extra blanks are ignored; more or fewer words never match."
+        },
+        "capture_path": {
+          "name": "Capture metadata path",
+          "description": "Optional capture metadata JSON below /media/c300x/, as capture_doorbell_call returns it in metadata_path. Defaults to /media/c300x/latest.capture.json, the latest recording."
+        },
+        "decision_path": {
+          "name": "Decision path",
+          "description": "JSON decision path below /media/c300x/. Defaults to /media/c300x/analysis/decision.json."
+        },
+        "unlock_on_match": {
+          "name": "Unlock on match",
+          "description": "Open the door only when the phrase matches, and only the door of the outdoor unit that rang in the recording; a target of another outdoor unit is refused. Defaults to false."
+        }
+      }
+    },
+    "start_home_call": {
+      "name": "Start home call",
+      "description": "Start a local audio Home Call to the station through the local device agent.",
+      "fields": {
+        "duration_seconds": {
+          "name": "Duration seconds",
+          "description": "Optional maximum call duration. Set 0 or leave empty to keep the call active until stopped or ended remotely."
+        }
+      }
+    },
+    "stop_home_call": {
+      "name": "Stop home call",
+      "description": "Stop the active local Home Call through the local device agent."
+    },
+    "play_latest_video_message": {
+      "name": "Play latest video message",
+      "description": "Play the latest stored answering-machine video message on a media player.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Media player",
+          "description": "Media player entity that should play the latest video message."
+        }
+      }
+    },
+    "play_latest_voice_memo": {
+      "name": "Play latest voice memo",
+      "description": "Play the latest stored manual voice memo on a media player.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Media player",
+          "description": "Media player entity that should play the latest voice memo."
+        }
+      }
+    },
+    "write_text_memo": {
+      "name": "Write text memo",
+      "description": "Create a local manual text memo on the station. The memo is written only when this service is called.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "Memo text to store on the station. Maximum 512 UTF-8 bytes."
+        },
+        "read": {
+          "name": "Mark as read",
+          "description": "Store the memo as already read. Leave disabled for a normal unread memo."
+        }
+      }
+    }
+  },
+  "device": {
+    "outdoor_unit": {
+      "name": "Outdoor unit {unit}"
+    }
+  }
+}

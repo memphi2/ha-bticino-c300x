@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "agent_version": "3.6.0",
+  "inputs_sha256": "66ac89a0504e94d0b120d67574d86c4b33601a69b81a4c8dd8f72bd0ca75d927",
+  "binary_sha256": "1bd0672da9ae8ce60748486ce39c0012495f882d85ba2ec376dbd28f8a5aa96d",
+  "local_build_settings_sha256": "0253ef18de1854be6f8f75a86508f8a928cf5c068d27f2365953ca40a473f62b"
+}

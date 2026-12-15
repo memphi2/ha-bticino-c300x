@@ -1,0 +1,54 @@
+#include "file_atomic.h"
+#include "station_view_store.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "media_unit.h"
+#include "outdoor_units.h"
+
+int c300x_station_view_store_load(const char *path, const char *default_address, char *fallback,
+                                  size_t fallback_len)
+{
+    const char *state = "missing";
+    char stored_default[C300X_MEDIA_DEVADDR_LEN], stored[C300X_MEDIA_DEVADDR_LEN];
+    char extra, *text;
+
+    fallback[0] = '\0';
+    if (path == NULL || path[0] == '\0') return 0;
+    text = c300x_station_file_read(path, 64, &state);
+    if (text == NULL) {
+        if (strcmp(state, "missing") != 0) (void)unlink(path);
+        return 0;
+    }
+    int ok = sscanf(text, "%23s %23s %c", stored_default, stored, &extra) == 2
+        && strcmp(stored_default, default_address) == 0 && c300x_media_devaddr_valid(stored);
+    free(text);
+    if (!ok) {
+        (void)unlink(path);
+        return 0;
+    }
+    snprintf(fallback, fallback_len, "%s", stored);
+    return 1;
+}
+
+void c300x_station_view_store_save(const char *path, const char *default_address, const char *fallback)
+{
+    if (fallback[0] == '\0') {
+        if (path != NULL && path[0] != '\0') (void)unlink(path);
+        return;
+    }
+    c300x_station_view_store_line(path, default_address, fallback);
+}
+
+void c300x_station_view_store_line(const char *path, const char *first, const char *second)
+{
+    char temp[C300X_UNIT_PATH_LEN + 8];
+    FILE *file = c300x_atomic_open(path, temp, sizeof(temp));
+
+    if (file == NULL) return;
+    int ok = fprintf(file, "%s%s%s\n", first, second[0] ? " " : "", second) > 0;
+    (void)c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
+}

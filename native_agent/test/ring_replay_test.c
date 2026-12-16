@@ -3566,6 +3566,37 @@ static void scoped_failed_play(const char *reason) {
     expect_play_failure(reason);
 }
 
+static void scoped_retry_after_refusal(void) {
+    const char *path = "/outdoor-units/20/video";
+    scoped_failed_play("scoped_sip_answer_486");
+    int closed = 1;
+    atomic_store(&station_busy, 0);
+    for (int i = 0; i < 12; i++) {
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", path, "") == 503);
+        assert(strstr(rtsp_response, "Retry-After: "));
+        close(fd);
+        wait_disconnects(++closed);
+    }
+    assert(atomic_load(&ondemand_invites) == 1);
+    char json[C300X_VIEW_START_JSON_SIZE];
+    start_json(json, sizeof(json));
+    assert(strstr(json, "\"fixed\":{\"code\":\"scoped_sip_answer_486\""));
+    int fd = scoped_open("/outdoor-units/21/video");
+    assert(rtsp_request(fd, "PLAY", "/outdoor-units/21/video", "") == 200);
+    close(fd);
+    wait_disconnects(++closed);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 503);
+    close(fd);
+    wait_disconnects(++closed);
+    atomic_store(&clock_offset, 5100);
+    fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    close(fd);
+    wait_disconnects(++closed);
+}
+
 /* A ring takes over a fixed view and gets the microphone, also from a view that talked. */
 static void scoped_ring_talkback(const char *path) {
     atomic_store(&station_busy, 0);
@@ -5100,6 +5131,7 @@ int main(int argc, char **argv) {
         || strcmp(argv[1], "scoped_sip_register_403") == 0 || strcmp(argv[1], "scoped_sip_answer_486") == 0
         || strcmp(argv[1], "scoped_sip_answer_timeout") == 0 || strcmp(argv[1], "scoped_busy") == 0)
         scoped_failed_play(argv[1]);
+    else if (strcmp(argv[1], "scoped_retry_after_refusal") == 0) scoped_retry_after_refusal();
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
     else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);
     else if (strcmp(argv[1], "scoped_bus_switch") == 0) scoped_live(3);

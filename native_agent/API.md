@@ -2074,6 +2074,12 @@ of another source runs (also for a refused DESCRIBE); `scoped_sip_register_403` 
 before the deadline; `scoped_generation_revoked` means the view lost ownership
 during admission or setup. The reason describes the last rejection, not a history.
 
+After SIP setup fails or the answer has no usable media, the same fixed
+RTSP path refuses DESCRIBE for five seconds with `503`, `Retry-After` in
+seconds and the diagnostic reason `scoped_retry_wait`. Retries do not extend
+the pause. Other paths are not put on hold. The original start error remains
+in `last_start_failure.fixed` until the next fixed start result.
+
 ### `POST /api/v1/video/doorbell/actions/stop`
 
 Authentication: normal API token.

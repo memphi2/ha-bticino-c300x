@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When the station refuses a camera call, the same camera now waits five
+  seconds before accepting another stream request. This prevents rapid
+  retries while the card stays open. Other entrances remain available.
+
 - **Remove device agent** now checks whether you need to restore call
   routing or reboot the station before removal starts.
 

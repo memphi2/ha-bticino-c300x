@@ -4,6 +4,7 @@
 #include "media_default_route.h"
 #include "media_sip.h"
 #include "outdoor_units.h"
+#include "time_util.h"
 #include "unit_media.h"
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -147,6 +148,30 @@ int c300x_scoped_resolve(const struct c300x_config *config, const char *path, ch
     return resolve(config, path, target, unit_dial, &video, unit);
 }
 
+/* A failed PLAY can trigger an immediate reconnect. Refuse DESCRIBE during
+ * the pause so the client backs off before opening tracks or calling again.
+ * Only a real start failure starts the clock, never a retry. */
+static int retry_seconds(media_bridge_t *bridge, const char *path, bool failed)
+{
+    pthread_mutex_lock(&bridge->mutex);
+    long long now = c300x_monotonic_ms(), left = 0;
+    size_t slot = 0;
+    for (size_t i = 0; i < sizeof(bridge->scoped_retry) / sizeof(bridge->scoped_retry[0]); ++i) {
+        if (!strcmp(bridge->scoped_retry[i].path, path)) {
+            slot = i;
+            left = bridge->scoped_retry[i].until_ms - now;
+            break;
+        }
+        if (bridge->scoped_retry[i].until_ms < bridge->scoped_retry[slot].until_ms) slot = i;
+    }
+    if (failed) {
+        snprintf(bridge->scoped_retry[slot].path, sizeof(bridge->scoped_retry[slot].path), "%s", path);
+        bridge->scoped_retry[slot].until_ms = now + 5000;
+    }
+    pthread_mutex_unlock(&bridge->mutex);
+    return left > 0 ? (int)((left + 999) / 1000) : 0;
+}
+
 int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
                          struct c300x_rtsp_writer *writer, int fd, const char *method,
                          const char *uri, const char *cseq, const char *transport,
@@ -158,7 +183,13 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     char headers[768] = "", target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN], unit[C300X_UNIT_WHERE_LEN];
     const char *sdp = NULL;
     int code = 404, done = 0, retry = 0, video = 1;
-    if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial, &video, v->unit)) {
+    bool describe = path && !v->path[0] && !strcmp(method, "DESCRIBE");
+    int wait = describe ? retry_seconds(bridge, path, false) : 0;
+    if (wait) {
+        snprintf(headers, sizeof(headers), "Retry-After: %d\r\n", wait);
+        rtsp_note_describe_reject(bridge, "scoped_retry_wait");
+        code = 503;
+    } else if (describe && resolve(config, path, v->target, v->unit_dial, &video, v->unit)) {
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
         /* Unknown is offered with video: the station's answer tells, and the view then goes on without. */
@@ -201,7 +232,11 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
             }
         }
     }
-    if (code != 200 && !strcmp(method, "PLAY")) rtsp_note_play_failure(bridge, reason);
+    if (code != 200 && !strcmp(method, "PLAY")) {
+        if (!strncmp(reason, "scoped_sip_", 11) || !strcmp(reason, "scoped_sdp_unusable"))
+            retry_seconds(bridge, v->path, true);
+        rtsp_note_play_failure(bridge, reason);
+    }
     send_rtsp_response(writer, fd, code, cseq, headers, sdp);
     return (code == 200 || retry) && !done;
 }

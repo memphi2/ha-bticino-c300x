@@ -38,6 +38,7 @@ CASES = {
     )},
     "scoped_video_timeout": 1, "scoped_generation_revoked": 0, "scoped_busy": 0,
     "scoped_sip_register_403": 0, "scoped_sip_answer_486": 1, "scoped_sip_answer_timeout": 1,
+    "scoped_retry_after_refusal": 3,
     "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
     "scoped_bad_video_key": 1,
     "scoped_neg_first_audio_declined": 1, "scoped_neg_first_audio_accepted": 1,
@@ -159,7 +160,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
     if case.startswith("scoped_neg_") or case in {
-        "scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor",
+        "scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor", "scoped_retry_after_refusal",
     }:
         # A tester's C300X 1.7.x: three units, "Scala A" at 23 without a camera.
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'

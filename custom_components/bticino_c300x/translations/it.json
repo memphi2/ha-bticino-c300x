@@ -2257,6 +2257,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: riavvia la stazione",
+      "description": "La stazione usa ancora il precedente inoltro delle chiamate o i file di sistema sono ancora scrivibili. Quando non ci sono chiamate o registrazioni in corso, premi «Riavvia» nella pagina del dispositivo. Riavviare solo l’agente non basta."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Ripristina il tocco sulla pagina 0",
       "description": "Dopo la reinstallazione, la stazione non ha potuto confermare il tocco cifrato. Avvia il renderer, apri le pagine del display nelle impostazioni di questa stazione e salva di nuovo la pagina 0. Per la sola visualizzazione, cancella prima l’indirizzo touch."

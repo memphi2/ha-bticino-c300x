@@ -250,6 +250,8 @@ def media_readiness_action(
         return "no_action_needed"
     if "agent_reachable" in failed:
         return "check_agent_reachability_and_token"
+    if "station_reboot_required" in warnings:
+        return "reboot_station"
     if "capabilities" in failed or "media_capabilities_missing" in warnings:
         return "update_or_reconfigure_device_agent"
     if "firewall" in failed or "talkback_rtp" in failed or "rtsp" in failed:

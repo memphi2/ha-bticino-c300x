@@ -21,6 +21,13 @@ def homeassistant_account_label(hass: HomeAssistant) -> str:
     return f"Home Assistant {location_name}"
 
 
+def routing_reboot_required(status: object) -> bool:
+    """The saved routing is not running yet or our write left the root writable."""
+    return isinstance(status, Mapping) and (
+        status.get("device_routing_current") is False or status.get("root_writable") is True
+    )
+
+
 def device_user_status_available(status: Mapping[str, Any]) -> bool:
     """Return whether a device-user status payload is usable."""
 

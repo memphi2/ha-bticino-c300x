@@ -2813,7 +2813,15 @@ restore answer `"root_writable": true` when the routing write succeeded but `/`
 could not be made read-only again (the replaced binary is still running); a
 reboot makes it read-only. The agent remembers that root as its own, also
 across an agent restart, and its next device write or agent update tries the
-read-only remount again.
+read-only remount again. The device-user status read also reports
+`root_writable` until the agent's write window has been closed. A system
+already writable before the agent's work does not set this flag.
+
+`device_routing_applied` describes the saved file. `device_routing_current`
+is true if the running program matches the installed path, false if the
+previous program is still running after replacement, or null if no instance
+could be identified. A false value or `root_writable: true` calls for a
+station reboot, not a second setup request.
 
 The label is then written by `qml_patch.sh media-user-label-apply` (not on a
 Qt 5 display), as a QML write job: the request stays open, other maintenance

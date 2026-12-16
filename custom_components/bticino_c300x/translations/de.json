@@ -2257,6 +2257,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: Station neu starten",
+      "description": "Die Station verwendet noch die bisherige Rufweiterleitung oder die Systemdateien sind noch beschreibbar. Sobald kein Gespräch und keine Aufnahme läuft, wähle auf der Geräteseite „Neu starten“. Ein Neustart des Agenten allein reicht nicht."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Touch auf Seite 0 erneut einrichten",
       "description": "Nach der Neuinstallation konnte die Station den verschlüsselten Touch-Zugang nicht bestätigen. Starte den Renderer und speichere in den Einstellungen dieser Station unter Anzeige → Anzeigeseiten die Seite 0 erneut. Für die reine Anzeige leere vorher die Touch-Adresse."

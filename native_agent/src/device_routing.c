@@ -9,9 +9,11 @@
 #include "device_routing.h"
 
 #include "device_patch_io.h"
+#include "root_mount.h"
 #include "sha256.h"
 #include "string_util.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -428,6 +430,33 @@ done:
     return valid;
 }
 
+/* Linux keeps the old executable mapped across rename. Check its exact path,
+ * not the shortened process name. A surviving old instance takes precedence. */
+static int running_routing(const char *target)
+{
+    DIR *proc = opendir("/proc");
+    if (!proc) return 0;
+    struct dirent *item;
+    int running = 0;
+    size_t len = strlen(target);
+    while ((item = readdir(proc)) != NULL) {
+        char path[48], exe[C300X_MAX_PATH_LEN + sizeof(" (deleted)")];
+        size_t digits = strspn(item->d_name, "0123456789");
+        if (!digits || digits > 10 || item->d_name[digits]) continue;
+        snprintf(path, sizeof(path), "/proc/%.10s/exe", item->d_name);
+        ssize_t n = readlink(path, exe, sizeof(exe) - 1);
+        if (n < 0 || (size_t)n < len || memcmp(exe, target, len)) continue;
+        exe[n] = '\0';
+        if (!strcmp(exe + len, " (deleted)")) {
+            running = -1;
+            break;
+        }
+        if (!exe[len]) running = 1;
+    }
+    closedir(proc);
+    return running;
+}
+
 int c300x_device_routing_read_status(
     struct c300x_device_routing_status *status
 )
@@ -439,11 +468,13 @@ int c300x_device_routing_read_status(
 
     memset(status, 0, sizeof(*status));
     status->supported = 1;
+    status->root_writable = c300x_root_pending_close();
     if (!device_patch_target_path(target_path, sizeof(target_path))) {
         c300x_copy_string(status->state, sizeof(status->state), "missing");
         set_status_error(status, "target_path_failed");
         return 0;
     }
+    status->running = running_routing(target_path);
     if (!device_patch_backup_path(backup_path, sizeof(backup_path))) {
         c300x_copy_string(status->state, sizeof(status->state), "missing");
         set_status_error(status, "backup_path_failed");
@@ -618,7 +649,7 @@ int c300x_device_routing_apply(
         set_error(error, error_len, "patched_ranges_mismatch");
         return 0;
     }
-    status->root_writable = root_writable;
+    status->root_writable |= root_writable;
     return 1;
 }
 
@@ -681,7 +712,7 @@ int c300x_device_routing_restore(
         set_error(error, error_len, "routing_restore_failed");
         return 0;
     }
-    status->root_writable = root_writable;
+    status->root_writable |= root_writable;
     return 1;
 }
 

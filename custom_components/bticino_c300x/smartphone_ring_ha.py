@@ -19,6 +19,7 @@ from .device_user import (
     device_user_route_refusal,
     device_user_status_available,
     homeassistant_account_label,
+    routing_reboot_required,
 )
 from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
@@ -63,8 +64,10 @@ def store_device_user_status(
     previous = entry.runtime_data.device_user_status
     entry.runtime_data.device_user_status = status
     actual = reported_ring_route(status)
-    if reported_ring_route(previous) is not actual or (
-        actual is True and previous.get("routes_consistent") != status.get("routes_consistent")
+    if (
+        routing_reboot_required(previous) != routing_reboot_required(status)
+        or reported_ring_route(previous) is not actual
+        or (actual is True and previous.get("routes_consistent") != status.get("routes_consistent"))
     ):
         async_dispatcher_send(hass, SIGNAL_FORWARDING_CHANGED, entry.entry_id)
 

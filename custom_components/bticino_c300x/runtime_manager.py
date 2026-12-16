@@ -82,6 +82,7 @@ from .device_profile import STATION_MODEL, remember_station_model
 from .device_user import (
     device_user_bootstrap_needed,
     device_user_bootstrap_satisfied,
+    routing_reboot_required,
 )
 from .display_patch_sync import async_settle_display_setting, display_setting_pending
 from .display_settings import DISPLAY_SETTING_KEYS, display_settings
@@ -110,6 +111,7 @@ from .smartphone_ring_ha import (
     manages_media_user,
     requested_ring_route,
     ring_route_mismatch,
+    store_device_user_status,
 )
 from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
@@ -340,6 +342,7 @@ class C300XRuntimeManager:
 
             # A reconnect can follow an agent restart the metrics did not show.
             async_schedule_qml_status_refresh(self.hass, self.entry, restarted=False)
+            await _async_refresh_pending_routing(self.hass, self.entry, api)
             await self._async_refresh_display_registration(api)
 
         self.on_runtime_registration_created = _async_refresh_runtime_registration
@@ -991,6 +994,30 @@ async def _async_sync_device_ui_patch(entry: BticinoC300XConfigEntry) -> bool:
         diagnostics.mark_failure(error, datetime.now(UTC))
         _LOGGER.warning("C300X Display patch status sync failed: %s", error)
         return False
+
+
+async def _async_refresh_pending_routing(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, api: C300XAgentApi,
+) -> None:
+    """Recheck a pending reboot on reconnect without applying the setup again."""
+    from .repair_issues import async_sync_entry_repair_issues
+
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None or getattr(runtime, "api", None) is not api:
+        return
+    before = getattr(runtime, "device_user_status", None)
+    if not routing_reboot_required(before):
+        return
+    try:
+        status = await api.async_device_user_status()
+    except C300XAgentApiError:
+        return
+    if getattr(entry, "runtime_data", None) is not runtime or getattr(runtime, "device_user_status", None) is not before:
+        return
+    if status.get("root_writable") is None or status.get("device_routing_current") is None:
+        return
+    store_device_user_status(hass, entry, status)
+    async_sync_entry_repair_issues(hass, entry)
 
 
 async def _async_sync_device_user(

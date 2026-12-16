@@ -22,6 +22,13 @@ static int test_fsync(int fd)
 
 int main(int argc, char **argv)
 {
+    if (argc == 1) return getchar() == EOF ? 0 : 1;
+    if (argc == 2 && !strcmp(argv[1], "name")) {
+        char name[sizeof(C300X_DEVICE_PATCH_TARGET_MASK)];
+        assert(device_patch_file_name(name, sizeof(name)));
+        puts(name);
+        return 0;
+    }
     assert(argc == 4);
     target_dir = argv[1];
     backup_dir = argv[2];
@@ -37,7 +44,7 @@ int main(int argc, char **argv)
         assert(strcmp(argv[3], "restore") == 0);
         ok = c300x_device_routing_restore(&status, error, sizeof(error));
     }
-    printf("ok=%d state=%s patched=%d error=%s root_writable=%d\n", ok, status.state, status.patched,
-           error, status.root_writable);
+    printf("ok=%d state=%s patched=%d error=%s root_writable=%d running=%d\n",
+           ok, status.state, status.patched, error, status.root_writable, status.running);
     return ok ? 0 : 1;
 }

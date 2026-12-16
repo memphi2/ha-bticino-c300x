@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Home Assistant now tells you when changing call routing requires a
+  station reboot. Restarting the device agent alone is not enough.
+
 - Turning off **Home Assistant media user** now keeps it off when Home
   Assistant reloads the station or restarts. To restore access, turn the
   switch back on.

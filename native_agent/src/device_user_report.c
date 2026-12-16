@@ -68,6 +68,7 @@ void c300x_device_user_status_body(
         "\"routes_consistent\":%s,"
         "\"device_routing_supported\":%s,"
         "\"device_routing_applied\":%s,"
+        "\"device_routing_current\":%s,"
         "\"device_routing_state\":%s,"
         "\"device_routing_backup_present\":%s,"
         "\"device_routing_error\":%s,"
@@ -95,6 +96,7 @@ void c300x_device_user_status_body(
         status->routes_consistent ? "true" : "false",
         routing_status.supported ? "true" : "false",
         routing_status.patched ? "true" : "false",
+        routing_status.running ? JSON_BOOL(routing_status.running > 0) : "null",
         routing_state_json,
         routing_status.backup_present ? "true" : "false",
         routing_error_json,

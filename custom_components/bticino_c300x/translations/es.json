@@ -2257,6 +2257,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: reinicia la estación",
+      "description": "La estación aún usa el desvío de llamadas anterior o los archivos del sistema aún permiten la escritura. Cuando no haya llamadas ni grabaciones en curso, pulsa «Reiniciar» en la página del dispositivo. No basta con reiniciar el agente."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Restablecer el control táctil en la página 0",
       "description": "Después de la reinstalación, la estación no pudo confirmar el control táctil cifrado. Inicia el renderizador, abre las páginas de pantalla en los ajustes de esta estación y vuelve a guardar la página 0. Para solo visualizar, borra primero la dirección táctil."

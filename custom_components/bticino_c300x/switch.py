@@ -40,6 +40,7 @@ from .const import (
     EVENT_AGENT_EVENT_RECEIVED,
     MEDIA_USER_SETUP_ENTITY_KEY,
     SIGNAL_AUTH_CONFIG_CHANGED,
+    SIGNAL_FORWARDING_CHANGED,
     SIGNAL_MQTT_CHANGED,
     SIGNAL_QML_PATCH_CHANGED,
     SIGNAL_SETTING_STATE,
@@ -169,6 +170,8 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
             "routes_consistent",
             "media_identity_available",
             "device_routing_state",
+            "device_routing_current",
+            "root_writable",
             "device_routing_backup_present",
             "device_routing_error",
             "media_user_label_state",
@@ -236,6 +239,15 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
         await super().async_added_to_hass()
         # The startup sync that follows the platforms reports to the Repairs.
         await self._async_read(follow_up=False)
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, SIGNAL_FORWARDING_CHANGED, self._routing_changed,
+        ))
+
+    @callback
+    def _routing_changed(self, entry_id: str) -> None:
+        if entry_id == self._entry.entry_id and self._status is not self._entry.runtime_data.device_user_status:
+            self._status = self._entry.runtime_data.device_user_status
+            self.async_write_ha_state()
 
     async def _async_read(self, *, follow_up: bool) -> None:
         try:

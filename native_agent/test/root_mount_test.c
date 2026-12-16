@@ -46,6 +46,7 @@ static void leave_open(void)
     ro_busy = 1;
     assert(c300x_patch_remount_root("rw") == 1 && c300x_patch_remount_root("ro") == 0);
     assert(strcmp(calls, "rw ro ") == 0 && !root_read_only && marked());
+    assert(c300x_root_pending_close());
     ro_busy = 0;
 }
 
@@ -60,13 +61,16 @@ static void left_open_is_closed_later(void)
     ro_busy = 1;
     assert(c300x_device_file_remount("rw") == 1 && c300x_device_file_remount("ro") == 1);
     assert(strcmp(calls, "ro ") == 0 && !root_read_only && marked());
+    assert(c300x_root_pending_close());
     ro_busy = 0;
     calls[0] = '\0';
     assert(c300x_device_file_remount("rw") == 1 && c300x_device_file_remount("ro") == 1);
     assert(strcmp(calls, "ro ") == 0 && root_read_only && !marked());
     /* Writable by someone else afterwards: not ours again. */
+    assert(!c300x_root_pending_close());
     calls[0] = '\0';
     root_read_only = 0;
+    assert(!c300x_root_pending_close());
     assert(c300x_device_file_remount("rw") == 1 && c300x_device_file_remount("ro") == 1);
     assert(strcmp(calls, "") == 0 && !root_read_only);
     /* The agent update check closes it before refusing a writable root. */
@@ -125,6 +129,7 @@ int main(int argc, char **argv)
         /* A new agent process (self-update) finds the writable root. */
         root_read_only = 0;
         assert(marked());
+        assert(c300x_root_pending_close());
         assert(c300x_patch_remount_root("rw") == 1 && c300x_patch_remount_root("ro") == 1);
         assert(strcmp(calls, "ro ") == 0 && root_read_only && !marked());
         return 0;

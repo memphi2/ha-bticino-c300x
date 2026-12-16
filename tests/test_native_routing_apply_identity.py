@@ -40,21 +40,42 @@ def run(binary, target, backup, action, **env):
                           capture_output=True, text=True, timeout=10)
 
 
-def stock_copy(tmp_path, firmware="1.7.19"):
-    original = FIRMWARE_ROOT / f"rootfs-{firmware}/home/bticino/bin/bt_answering_machine"
+@pytest.fixture(scope="module")
+def routing_name(apply_identity_binary):
+    return subprocess.check_output([apply_identity_binary, "name"], text=True, timeout=5).strip()
+
+
+def stock_copy(tmp_path, routing_name, firmware="1.7.19"):
+    original = FIRMWARE_ROOT / f"rootfs-{firmware}/home/bticino/bin" / routing_name
     if not original.is_file():
         pytest.skip(f"Extracted firmware unavailable: {original}")
-    target = tmp_path / "bin/bt_answering_machine"
-    backup = tmp_path / "backup/bt_answering_machine"
+    target = tmp_path / "bin" / routing_name
+    backup = tmp_path / "backup" / routing_name
     target.parent.mkdir()
     backup.parent.mkdir()
     shutil.copy2(original, target)
     return target, backup
 
 
-def test_failed_sync_leaves_the_stock_binary(apply_identity_binary, tmp_path):
+def test_running_program_tracks_replacement_and_exit(apply_identity_binary, tmp_path, routing_name):
+    target = tmp_path / routing_name
+    backup = tmp_path / "backup" / routing_name
+    shutil.copy2(apply_identity_binary, target)
+    with subprocess.Popen([target], stdin=subprocess.PIPE) as process:
+        try:
+            assert "running=1" in run(apply_identity_binary, target, backup, "status").stdout
+            replacement = tmp_path / "replacement"
+            shutil.copy2(target, replacement)
+            os.replace(replacement, target)
+            assert "running=-1" in run(apply_identity_binary, target, backup, "status").stdout
+        finally:
+            process.terminate()
+    assert "running=0" in run(apply_identity_binary, target, backup, "status").stdout
+
+
+def test_failed_sync_leaves_the_stock_binary(apply_identity_binary, tmp_path, routing_name):
     """A patched copy that fsync could not write out must not replace the vendor binary."""
-    target, backup = stock_copy(tmp_path)
+    target, backup = stock_copy(tmp_path, routing_name)
     stock = target.read_bytes()
     result = run(apply_identity_binary, target, backup, "apply", C300X_TEST_FSYNC_FAIL="1")
     assert result.returncode != 0, result.stdout
@@ -70,21 +91,14 @@ def test_failed_sync_leaves_the_stock_binary(apply_identity_binary, tmp_path):
     "patched_outside", "missing_backup", "corrupt_backup", "stock_symlink",
     "stale_backup", "foreign_backup",
 ])
-def test_apply_whole_identity(apply_identity_binary, tmp_path, firmware, case):
-    original = FIRMWARE_ROOT / f"rootfs-{firmware}/home/bticino/bin/bt_answering_machine"
-    if not original.is_file():
-        pytest.skip(f"Extracted firmware unavailable: {original}")
-    target = tmp_path / "bin/bt_answering_machine"
-    backup = tmp_path / "backup/bt_answering_machine"
-    target.parent.mkdir()
-    backup.parent.mkdir()
-    shutil.copy2(original, target)
+def test_apply_whole_identity(apply_identity_binary, tmp_path, routing_name, firmware, case):
+    target, backup = stock_copy(tmp_path, routing_name, firmware)
     stock = target.read_bytes()
     binary = apply_identity_binary
     if case in {"stale_backup", "foreign_backup"}:
         if case == "foreign_backup":
             other = FIRMWARES[(FIRMWARES.index(firmware) + 1) % len(FIRMWARES)]
-            shutil.copy2(FIRMWARE_ROOT / f"rootfs-{other}/home/bticino/bin/bt_answering_machine", backup)
+            shutil.copy2(FIRMWARE_ROOT / f"rootfs-{other}/home/bticino/bin" / routing_name, backup)
         else:
             backup.write_bytes(b"stale recovery material")
         result = run(binary, target, backup, "apply")
@@ -139,12 +153,12 @@ def test_apply_whole_identity(apply_identity_binary, tmp_path, firmware, case):
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)
-def test_own_patched_file_without_backup(apply_identity_binary, tmp_path, firmware):
+def test_own_patched_file_without_backup(apply_identity_binary, tmp_path, routing_name, firmware):
     """A station whose agent was removed by a version before 3.0.0 keeps the
     patched file without its backup. On 1.7.19 and 2.0.2 that exact file
     reads as patched and apply writes nothing; on other firmware, and with
     one byte changed, it stays unsupported."""
-    target, backup = stock_copy(tmp_path, firmware)
+    target, backup = stock_copy(tmp_path, routing_name, firmware)
     assert run(apply_identity_binary, target, backup, "apply").returncode == 0
     backup.unlink()
     patched = target.read_bytes()
@@ -168,13 +182,13 @@ def test_own_patched_file_without_backup(apply_identity_binary, tmp_path, firmwa
     assert target.read_bytes() == data and not backup.exists()
 
 
-def test_apply_on_a_busy_root_is_done(apply_identity_binary, tmp_path):
+def test_apply_on_a_busy_root_is_done(apply_identity_binary, tmp_path, routing_name):
     """remount,ro fails while the daemon still runs the replaced binary.
 
     The patch is on disk; the apply must succeed (so the HA user setup goes
     on) and report root_writable instead of remount_ro_failed.
     """
-    target, backup = stock_copy(tmp_path)
+    target, backup = stock_copy(tmp_path, routing_name)
     stock = target.read_bytes()
     result = run(apply_identity_binary, target, backup, "apply", C300X_DEVICE_PATCH_NO_REMOUNT="ro_busy")
     assert result.returncode == 0, result.stdout

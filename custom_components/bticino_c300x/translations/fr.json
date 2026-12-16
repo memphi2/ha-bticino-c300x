@@ -2257,6 +2257,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title} : redémarrer la station",
+      "description": "La station utilise encore l’ancien routage des appels ou les fichiers système sont encore accessibles en écriture. En dehors des appels et des enregistrements, appuyez sur « Redémarrer » sur la page de l’appareil. Redémarrer l’agent seul ne suffit pas."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title} : Rétablir le tactile sur la page 0",
       "description": "Après la réinstallation, la station n’a pas pu confirmer le tactile chiffré. Démarrez le moteur de rendu, puis ouvrez les pages de l’écran dans les réglages de cette station et enregistrez à nouveau la page 0. Pour l’affichage seul, effacez d’abord l’adresse tactile."

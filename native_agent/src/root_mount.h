@@ -14,6 +14,9 @@
  * "ro" means a root this agent made writable stays writable. */
 int c300x_root_remount(const char *mode);
 
+/* Still writable after our last write, not a live window or a foreign mount. */
+int c300x_root_pending_close(void);
+
 /* Retries the close of a root this agent left writable, when no window is
  * open; before a check that refuses a writable root (agent update). */
 void c300x_root_close_left_open(void);

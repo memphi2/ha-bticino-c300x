@@ -63,7 +63,7 @@ static int start_status(struct c300x_http_maintenance *owner, int fd,
     (void)c300x_device_user_read_status(&state->status);
     memset(&state->routing, 0, sizeof(state->routing));
     (void)c300x_device_routing_read_status(&state->routing);
-    state->routing.root_writable = root_writable;
+    state->routing.root_writable |= root_writable;
     if (c300x_label_script_usable(state->config->maintenance_qml_patch_script)
         && c300x_command_job_start_capture(&owner->job,
             state->config->maintenance_qml_patch_script, "status", state->output, 4096, 10000)) {

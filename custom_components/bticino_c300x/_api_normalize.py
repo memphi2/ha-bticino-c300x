@@ -425,6 +425,10 @@ def normalize_device_user_status(data: Any) -> dict[str, Any]:
         "routes_consistent": status_bool("routes_consistent"),
         "device_routing_supported": status_bool("device_routing_supported"),
         "device_routing_applied": status_bool("device_routing_applied"),
+        **{
+            key: data[key] if isinstance(data[key], bool) else None
+            for key in ("device_routing_current", "root_writable") if key in data
+        },
         "device_routing_state": _optional_string(
             data.get("device_routing_state")
         ),

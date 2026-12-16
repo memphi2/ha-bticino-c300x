@@ -94,6 +94,14 @@ int c300x_root_remount(const char *mode)
     return ok;
 }
 
+int c300x_root_pending_close(void)
+{
+    pthread_mutex_lock(&root_lock);
+    int pending = !root_writers && left_open() && root_is_writable();
+    pthread_mutex_unlock(&root_lock);
+    return pending;
+}
+
 void c300x_root_close_left_open(void)
 {
     pthread_mutex_lock(&root_lock);

@@ -86,6 +86,8 @@ int c300x_device_routing_read_status(struct c300x_device_routing_status *status)
     int patched = strcmp(test_case, "user-failure-patched") == 0;
     memset(status, 0, sizeof(*status));
     status->patched = patched;
+    status->running = strcmp(test_case, "busy-root") == 0 ? -1 : 1;
+    status->root_writable = status->running < 0;
     c300x_copy_string(status->state, sizeof(status->state), patched ? "patched" : "stock");
     return 1;
 }
@@ -283,6 +285,10 @@ int main(int argc, char **argv)
         assert(strstr(response_body, "\"detail\":\"unsupported_smartphone_route\"") != NULL);
     } else if (strcmp(operation, "status") == 0) {
         assert(response_status == 200 && writes == 0 && reads == 1);
+        assert(strstr(response_body, strcmp(test_case, "busy-root") == 0
+            ? "\"device_routing_current\":false" : "\"device_routing_current\":true") != NULL);
+        assert(strstr(response_body, strcmp(test_case, "busy-root") == 0
+            ? "\"root_writable\":true" : "\"root_writable\":false") != NULL);
         assert(strstr(response_body, "\"status_available\":true") != NULL);
         assert(strstr(response_body, "\"smartphone_ring_ha_supported\":true") != NULL);
         assert(strstr(response_body, "\"smartphone_ring_ha\":false") != NULL);

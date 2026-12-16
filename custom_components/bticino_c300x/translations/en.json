@@ -2257,6 +2257,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: Reboot the station",
+      "description": "The station is still using the previous call routing or its system files are still writable. When no call or recording is active, press Reboot on the station’s device page. Restarting the agent alone is not enough."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Restore touch on Page 0",
       "description": "After reinstallation the station could not confirm encrypted touch. Start the renderer, then open Display → Display pages in this station’s settings and save Page 0 again. For view-only use, clear the touch address before saving."

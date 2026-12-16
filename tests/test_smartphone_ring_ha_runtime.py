@@ -58,6 +58,25 @@ def _fixture(preference, responses, *, media=True, user=True, mode="enabled"):
     return hass, entry, session
 
 
+def test_pending_routing_reconnect_rechecks_without_writing(monkeypatch):
+    hass, entry, session = _fixture(True, [
+        _status(True, device_routing_current=False, root_writable=True),
+        _status(True, device_routing_current=True, root_writable=False),
+    ])
+    sync = Mock()
+    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", sync)
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    readiness = media_readiness(entry)
+    assert "station_reboot_required" in readiness["warnings"]
+    assert readiness["recommended_action"] == "reboot_station"
+    assert readiness["media_user_ok"] is False
+    for _ in range(2):
+        asyncio.run(runtime_manager._async_refresh_pending_routing(hass, entry, entry.runtime_data.api))
+    assert [r["args"][0] for r in session.requests] == ["GET", "GET"]
+    assert "station_reboot_required" not in media_readiness(entry)["warnings"]
+    sync.assert_called_once_with(hass, entry)
+
+
 def _writes(session):
     return [r["kwargs"]["json"] for r in session.requests if r["args"][0] == "POST"]
 

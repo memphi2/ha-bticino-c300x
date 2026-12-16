@@ -71,6 +71,9 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t size) {
     if (address != NULL && address->sa_family == AF_INET
         && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &type_len) == 0 && type == SOCK_DGRAM) {
         struct sockaddr_in any = *(const struct sockaddr_in *)address;
+        /* Unlike the fixed device ports, these must be private to the replay. */
+        int reuse = 0;
+        assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == 0);
         any.sin_port = 0;
         return __real_bind(fd, (struct sockaddr *)&any, sizeof(any));
     }
@@ -185,6 +188,14 @@ static void bound_port(int fd, struct sockaddr_in *out) {
     assert(getsockname(fd, (struct sockaddr *)out, &size) == 0);
 }
 
+static void assert_exclusive_destination(const struct sockaddr_in *to) {
+    int probe = socket(AF_INET, SOCK_DGRAM, 0), reuse = 1;
+    assert(probe >= 0);
+    assert(setsockopt(probe, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == 0);
+    assert(__real_bind(probe, (const struct sockaddr *)to, sizeof(*to)) == -1 && errno == EADDRINUSE);
+    close(probe);
+}
+
 /* Whether the station takes this video add, and whether its stream follows. */
 static bool video_add_takes_effect(int add) {
     switch (scenario) {
@@ -225,6 +236,7 @@ static void answer(int fd) {
         if (video_add_takes_effect(video_adds) && !video_started) {
             pthread_mutex_lock(&g_bridge.mutex);
             bound_port(g_bridge.rtp_fd, &video_to);
+            assert_exclusive_destination(&video_to);
             pthread_mutex_unlock(&g_bridge.mutex);
             atomic_store(&video_at_us, at + STREAM_DELAY_US);
             assert(pthread_create(&video_thread, NULL, station_video, NULL) == 0);

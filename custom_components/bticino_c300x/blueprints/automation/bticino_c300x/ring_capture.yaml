@@ -34,7 +34,7 @@ blueprint:
           mode: slider
     include_audio:
       name: Include audio
-      description: Save device audio when available.
+      description: Answers the call to record sound. Only use this if you have permission to record the conversation.
       default: true
       selector:
         boolean:

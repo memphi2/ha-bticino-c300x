@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.7.0b1 - 2026-12-16
 
 - **Ring blueprints: select the monitor again.** The phone alerts for
   Android and iOS, the doorbell notification and the ring capture now ask
@@ -29,6 +29,11 @@
 
 - On a Classe 100X, **Configure** opens again. Before, it stopped with an
   error, so no setting could be changed after the setup.
+
+- The ring-capture blueprint and privacy guide now explain when to turn
+  off audio recording.
+
+- After upgrading, run the agent update Repair to install agent 3.7.0.
 
 ## v3.6.0 - 2026-12-15
 

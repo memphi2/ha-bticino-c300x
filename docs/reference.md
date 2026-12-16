@@ -326,6 +326,8 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 ## Recording Clips
 
 `bticino_c300x.capture_doorbell_call` records 1-15 seconds.
+Audio is on by default. Check [recording permissions](../PRIVACY.md#video-and-audio)
+or set `include_audio: false` for video only.
 
 | `capture_mode` | Starts from | Call |
 | --- | --- | --- |

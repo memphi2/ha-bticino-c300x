@@ -123,7 +123,8 @@ dashboard in dark mode. Turn Page 0 off to return to the built-in pages.
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[What's new in 3.6.0](CHANGELOG.md)
+[What's new in 3.6.0](CHANGELOG.md) |
+[3.7.0b1 beta](.github/release-notes/v3.7.0b1.md)
 
 ## Status and Legal
 

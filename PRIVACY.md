@@ -101,6 +101,12 @@ device CPU, RAM and network activity.
 
 ## Video and Audio
 
+**Before recording:** Check that you may record people at your entrance.
+Get any required consent before recording conversations or sending audio
+to a transcription service. If you are unsure about recording sound, turn
+off **Include audio** in the [Ring capture blueprint](docs/classe-300x/2-use.md#recording-a-ring)
+or set `include_audio: false` in the capture action.
+
 Stored answering-machine videos, voice memos and local Ring Capture MP4 files
 can be played by any authenticated Home Assistant user; see
 [Stored Media Access](SECURITY.md#stored-media-access).

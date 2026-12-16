@@ -635,7 +635,8 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
    every entrance on that monitor, or select one outdoor unit. Choose the
    recording length (5 seconds by default, 1-15).
 4. **Include audio** is on by default and **answers the call** to record
-   sound. Turn it off for video only. A card that shows the ring does not
+   sound. Turn it off for video only. Check [recording permissions](../../PRIVACY.md#video-and-audio)
+   before enabling the automation. A card that shows the ring does not
    prevent the recording.
 
 MP4 files go to `/media/c300x/` and show up in the card's history, with

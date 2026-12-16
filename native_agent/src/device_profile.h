@@ -44,6 +44,12 @@ static inline int c300x_device_display_adapter(void)
     return c300x_device_model() == C300X_DEVICE_MODEL_C100X;
 }
 
+/* In module mode, on-demand views are dialed by module ID. */
+static inline int c300x_device_module_view_dialing(void)
+{
+    return c300x_device_model() == C300X_DEVICE_MODEL_C100X;
+}
+
 /* How the station names itself: its model, and on the network. */
 #define C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"
 #define C100X_MDNS_SERVICE "_bticino-c100x-agent._tcp.local"

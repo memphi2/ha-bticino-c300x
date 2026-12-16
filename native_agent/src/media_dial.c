@@ -94,7 +94,7 @@ static int parse(struct directory *map, const char *json)
 static struct directory load(void)
 {
     struct directory map = {0};
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C100X || !module_mode()) {
+    if (!c300x_device_module_view_dialing() || !module_mode()) {
         map.numeric = 1;
         return map;
     }

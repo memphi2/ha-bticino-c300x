@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = ROOT / "custom_components" / "bticino_c300x"
 TRANSLATIONS = INTEGRATION / "translations"
@@ -1028,11 +1030,15 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
 
 
 def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:
-    # 3.1 replaced the ring blueprints' Door station device with a Doorbell
-    # event input; an automation made from them does not run until it is set.
+    # Match the selectors actually offered by the packaged ring blueprints.
     blueprints = INTEGRATION / "blueprints" / "automation" / "bticino_c300x"
-    ring = sorted(path.name for path in blueprints.glob("*.yaml")
-                  if "\n    doorbell_event:\n      name: Doorbell\n" in path.read_text(encoding="utf-8"))
+    ring = []
+    for blueprint in sorted(blueprints.glob("*.yaml")):
+        inputs = yaml.load(blueprint.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["blueprint"]["input"]
+        if inputs.get("station", {}).get("name") == "Monitor":
+            assert inputs["entrance"]["name"] == "Entrance"
+            assert inputs["entrance"]["default"] == []
+            ring.append(blueprint.name)
     assert ring == ["doorbell_call_android.yaml", "doorbell_call_ios.yaml", "doorbell_notification.yaml",
                     "ring_capture.yaml"]
     for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
@@ -1042,7 +1048,7 @@ def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:
             assert name in first, (path.name, name)
         assert "Wyoming" not in first, path.name
         # The input to select, by the name the blueprint gives it.
-        assert re.search(r"\bDoorbell\b(?! notification)", first), path.name
+        assert "Monitor" in first and "Entrance" in first, path.name
 
 
 def test_the_migration_guide_preserves_concrete_replacements() -> None:

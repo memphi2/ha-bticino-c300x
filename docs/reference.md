@@ -12,39 +12,39 @@ replacements for older events, actions and entities.
 
 ## Models and Features
 
-**Yes**: offered. **In test**: offered on the Classe 100X but not yet
-confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51)).
-**No**: not offered; Home Assistant creates no entity for it.
+The Classe 100X is supported on firmware `1.5.8`. **Yes** means the integration
+offers the feature; **No** means it does not. Some features require specific
+wiring, equipment or display activation, as noted below.
 
 | Feature | Classe 300X | Classe 100X 1.5.8 |
 | --- | --- | --- |
-| Outdoor units as devices, door contact, station call state | Yes | In test |
-| Door unlock, stair light, activations | Yes | In test |
-| Live video, Ring Call, Home Call, talking | Yes | In test |
-| Intercom calls: Intercom call event, **Call** on an intercom, General call, Pager call, Hang up intercom call | Yes | In test |
-| Forwarding select | Yes | In test |
-| Picture controls | Yes; tested on `1.7.19` | In test |
-| Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
+| Outdoor units as devices, door contact, station call state | Yes | Yes |
+| Door unlock, stair light, activations | Yes | Yes |
+| Live video, Ring Call, Home Call, talking | Yes | Yes |
+| Intercom calls: Intercom call event, **Call** on an intercom, General call, Pager call, Hang up intercom call | Yes | Yes |
+| Forwarding select | Yes | Yes |
+| Picture controls | Yes; tested on `1.7.19` | Yes |
+| Camera quality | Yes; `3.0.6` only the low stream | Yes; low stream only |
 | Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
-| Visitor images, ring recordings | Yes | In test |
+| Visitor images, ring recordings | Yes | Yes |
 | Audio codec setting | `1.7.x` and `2.0.2`; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | [Quick replies](classe-300x/2-use.md#quick-replies) (`reply_to_call`), announcement in a ring recording (`announcement_path`) | With the PCMU audio codec: `3.0.6` always; `1.7.x` and `2.0.2` with **Audio codec** set to **PCMU** | No; the station's codec is Speex |
-| Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
-| Fine adjustment | Yes | In test |
-| Ringer volume | Yes | In test; after the display activation |
-| Ringer mute | Yes | In test; after the display activation |
+| Door level | In the station's audio chip; in software where the chip cannot be used | Yes; in software |
+| Fine adjustment | Yes | Yes |
+| Ringer volume | Yes | Yes; after the display activation |
+| Ringer mute | Yes | Yes; after the display activation |
 | Answering machine, video messages, voice memos | Yes | No |
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
 | [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; tested on `1.7.19`, not on `2.0.2`; on `3.0.6` built from the station's own route for recording a voice memo and not yet confirmed on a station | No |
-| Display pages | Display patch | In test; activation by reboot, keys only |
-| Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
-| Touch tone switch | With the Display patch | In test; after the activation |
-| Wi-Fi sensors, Wi-Fi power save switch | Yes | In test |
+| Display pages | Display patch | Yes; activation by reboot, keys only |
+| Display notices (Notify `display`) | With the display pages | Yes; after the activation, without a tone |
+| Touch tone switch | With the Display patch | Yes; after the activation |
+| Wi-Fi sensors, Wi-Fi power save switch | Yes | Yes |
 | Message LED (Notify `led`) | Where the station has one | No |
 | Home page buttons, Reload device display | Yes | No |
-| Agent install, update and removal | Yes | In test |
+| Agent install, update and removal | Yes | Yes |
 
 ## Options
 
@@ -169,26 +169,32 @@ the station's configuration, else **Outdoor unit** and its address (for
 example **Outdoor unit 21**). A unit that is not configured on the station
 appears with its first ring.
 
+On a Classe 100X in module mode, ringing and opening a live view are separate:
+an entrance can ring and support two-way audio even if it is missing from the
+station's camera list. In that case you can answer the call, but you cannot
+start a live view of that entrance while idle. If two views show the same
+entrance, try cycling cameras on the monitor itself before changing HA settings.
+
 Outdoor unit entities:
 
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
-| Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
-| Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
-| Camera | camera | Requests this entrance's video and sound and, like the station camera, talks through your microphone; shows only its saved still. It can exist on the default unit even when it is the only entrance. It uses the stream **Live view** sets on `1.7.19` and `2.0.2`, else Low. Attribute `video`: `false` for a unit without a camera, whose view is sound and talk only, `true` with a camera, empty while not learned yet. | In test |
-| Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
-| Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
-| Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
-| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views (these also need the station's switch). Off also hides the ones already saved, everywhere including the media browser; the files stay until they expire. | In test |
+| Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | Yes |
+| Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | Yes |
+| Camera | camera | Requests this entrance's video and sound and, like the station camera, talks through your microphone; shows only its saved still. It can exist on the default unit even when it is the only entrance. It uses the stream **Live view** sets on `1.7.19` and `2.0.2`, else Low. Attribute `video`: `false` for a unit without a camera, whose view is sound and talk only, `true` with a camera, empty while not learned yet. | Yes |
+| Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | Yes |
+| Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | Yes |
+| Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | Yes |
+| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views (these also need the station's switch). Off also hides the ones already saved, everywhere including the media browser; the files stay until they expire. | Yes |
 
 Entities on configured equipment:
 
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
-| Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
-| Call | button | On an internal intercom device whose bus address is `1` and one or two digits (for example `18`), and on an external intercom device with such an address, usually with `#2` (for example `18#2`). The station calls that indoor unit, which rings as for a call from the station's display; two stations with the same address, which both ring for the door, can call each other this way. You talk at the station, Home Assistant carries no intercom sound. The station's **Intercom call** event follows the call with `peer` set to this address. An external call needs an apartment interface in the installation; without one the station makes it as an internal call to the same number, and if it is hung up before it is answered, the other unit can keep ringing for up to 30 seconds, as after a hang-up at the station's display. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, when the station does not list the unit, or when it lists the address as an internal and an external unit. | In test |
-| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
-| Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
+| Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | Yes |
+| Call | button | On an internal intercom device whose bus address is `1` and one or two digits (for example `18`), and on an external intercom device with such an address, usually with `#2` (for example `18#2`). The station calls that indoor unit, which rings as for a call from the station's display; two stations with the same address, which both ring for the door, can call each other this way. You talk at the station, Home Assistant carries no intercom sound. The station's **Intercom call** event follows the call with `peer` set to this address. An external call needs an apartment interface in the installation; without one the station makes it as an internal call to the same number, and if it is hung up before it is answered, the other unit can keep ringing for up to 30 seconds, as after a hang-up at the station's display. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, when the station does not list the unit, or when it lists the address as an internal and an external unit. | Yes |
+| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | Yes |
+| Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | Yes |
 
 Station entities:
 
@@ -199,36 +205,36 @@ Station entities:
 | Talk to Assist | button | Opens the microphone for one request to Assist. | No |
 | Assistant, Finished speaking detection | select | Configuration. The Assist pipeline the station talks to, and how long a pause ends what was said. | No |
 | Listening tone | switch | Configuration, on by default. The station plays a tone right before its microphone opens and right after it closes. | No |
-| Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
-| Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
-| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input; disabled by default, enable it when a floor bell is wired. | In test |
-| Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
-| Intercom call | event | A call between the station and another indoor unit: fires `incoming` or `outgoing`, `peer_identified`, `answered` and `ended`. An intercom's **Call** button, **General call** and **Pager call** start one and **Hang up intercom call** ends it; Home Assistant cannot answer it or talk. | In test |
-| General call, Pager call | button | The station calls every indoor unit at once, with its general call or its pager, as from its display; the first unit that answers talks with the station. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, or when the station has no general call or no pager set up. | In test |
-| Hang up intercom call | button | Ends the station's intercom call, with whichever unit, ringing or in conversation. Available while the station is connected; without an intercom call a press is refused with a message. It does not end door calls or camera views. | In test |
-| Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `calling` (the station placed a call itself, for example an intercom call), `conversation`, `answering_machine`, `greeting`, `recording`, `playback` (it plays a stored message or a stream to an app); attribute `code`. | In test |
-| Visitor description | sensor | Only while an AI Task entity is chosen under **Configure > AI**: the sentence that describes the visitor image of the latest described ring; attributes `visit_id`, `call_id`, `unit`, `described_at`, `media_content_id`. [Visitor description](classe-300x/2-use.md#visitor-description) | In test |
-| Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
-| Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
-| Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
-| Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
+| Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | Yes |
+| Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | Yes |
+| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input; disabled by default, enable it when a floor bell is wired. | Yes |
+| Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | Yes |
+| Intercom call | event | A call between the station and another indoor unit: fires `incoming` or `outgoing`, `peer_identified`, `answered` and `ended`. An intercom's **Call** button, **General call** and **Pager call** start one and **Hang up intercom call** ends it; Home Assistant cannot answer it or talk. | Yes |
+| General call, Pager call | button | The station calls every indoor unit at once, with its general call or its pager, as from its display; the first unit that answers talks with the station. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, or when the station has no general call or no pager set up. | Yes |
+| Hang up intercom call | button | Ends the station's intercom call, with whichever unit, ringing or in conversation. Available while the station is connected; without an intercom call a press is refused with a message. It does not end door calls or camera views. | Yes |
+| Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `calling` (the station placed a call itself, for example an intercom call), `conversation`, `answering_machine`, `greeting`, `recording`, `playback` (it plays a stored message or a stream to an app); attribute `code`. | Yes |
+| Visitor description | sensor | Only while an AI Task entity is chosen under **Configure > AI**: the sentence that describes the visitor image of the latest described ring; attributes `visit_id`, `call_id`, `unit`, `described_at`, `media_content_id`. [Visitor description](classe-300x/2-use.md#visitor-description) | Yes |
+| Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | Yes |
+| Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | Yes |
+| Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | Yes |
+| Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | Yes |
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. With a speech-to-text entity chosen under **Configure > AI**, Video messages also has `latest_message_transcript` and `latest_message_transcribed_at`. | No |
-| Home call active | binary sensor | On during a Home Call. | In test |
-| Forwarding | select | Smartphone, Home Assistant, Blocked. Ringing HA alongside the manufacturer's app is an optional setting under Smartphone, not a fourth mode. | In test |
+| Home call active | binary sensor | On during a Home Call. | Yes |
+| Forwarding | select | Smartphone, Home Assistant, Blocked. Ringing HA alongside the manufacturer's app is an optional setting under Smartphone, not a fourth mode. | Yes |
 | Ringer volume | number | `0` to `10`. | After the display activation |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
-| Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | In test |
+| Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | Yes |
 | Answering machine | switch | | No |
-| Save images | switch | Configuration. The station takes every display image: off, it takes none, also for a ring of an outdoor unit whose switch is on. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved, the units' display images included. Attribute `last_failure`. | In test |
-| Home Assistant media user | switch | Station access for video and calls. | In test |
-| SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | In test |
+| Save images | switch | Configuration. The station takes every display image: off, it takes none, also for a ring of an outdoor unit whose switch is on. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved, the units' display images included. Attribute `last_failure`. | Yes |
+| Home Assistant media user | switch | Station access for video and calls. | Yes |
+| SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | Yes |
 | Display patch | switch | Display pages on or off. | No |
-| API firewall patch, IPv6 firewall patch | switch | No IPv6 switch on `3.0.6`. | In test |
-| Native MQTT bridge, Legacy MQTT bridge | switch | Local MQTT. | In test |
-| Stair light, one per activation | button | **Stair light** switches the station's stair light; a stair light activation at another address has a button of its own. The lock of an outdoor unit is that unit's **Door unlock**, not an activation of the station. An item of the station without a name there is named by its type and address, for example **Actuator 25**. An activation of the station at the address of a configured device is on that device. An activation has the attributes `activation_id`, `activation_type`, `address_mode`, `address`, `source` (`config` or `station`) and `unit`. | In test |
-| Stop doorbell video | button | Ends a stream. | In test |
-| Reboot, Restart device agent, Remove device agent | button | Maintenance. | In test |
+| API firewall patch, IPv6 firewall patch | switch | No IPv6 switch on `3.0.6`. | Yes |
+| Native MQTT bridge, Legacy MQTT bridge | switch | Local MQTT. | Yes |
+| Stair light, one per activation | button | **Stair light** switches the station's stair light; a stair light activation at another address has a button of its own. The lock of an outdoor unit is that unit's **Door unlock**, not an activation of the station. An item of the station without a name there is named by its type and address, for example **Actuator 25**. An activation of the station at the address of a configured device is on that device. An activation has the attributes `activation_id`, `activation_type`, `address_mode`, `address`, `source` (`config` or `station`) and `unit`. | Yes |
+| Stop doorbell video | button | Ends a stream. | Yes |
+| Reboot, Restart device agent, Remove device agent | button | Maintenance. | Yes |
 | Reload device display | button | Restarts the station's display. | No |
 | Activate display pages, Restore original display | button | Display pages on or off with one reboot. | Classe 100X only |
 | Delete latest video message, text memo, voice memo | button | Need the Display patch. | No |

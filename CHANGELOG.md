@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Remove device agent** now checks whether you need to restore call
+  routing or reboot the station before removal starts.
+
 - Home Assistant now tells you when changing call routing requires a
   station reboot. Restarting the device agent alone is not enough.
 

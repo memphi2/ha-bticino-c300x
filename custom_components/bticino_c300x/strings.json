@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "Removal has not started. Reboot the station, wait for it to reconnect, then try again."
+    },
+    "routing_restore_required": {
+      "message": "Removal has not started. Turn off Home Assistant media user on the device page first. Enable the switch if it is hidden."
+    },
     "alarm_not_configured": {
       "message": "No alarm control panel entity is configured."
     },

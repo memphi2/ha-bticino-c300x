@@ -9,6 +9,7 @@ import pytest
 
 from custom_components.bticino_c300x import button as button_module  # noqa: E402
 from custom_components.bticino_c300x.api_errors import (  # noqa: E402
+    C300XAgentApiConnectionError,
     C300XAgentApiError,
     C300XAgentApiUnsupportedError,
 )
@@ -1011,6 +1012,19 @@ def test_reload_gui_button_calls_maintenance_api() -> None:
         assert api.reload_gui_calls == 1
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("reason", ["routing_restore_required", "station_reboot_required"])
+def test_remove_agent_button_explains_preflight(reason: str) -> None:
+    class Refused(_FakeMemoApi):
+        async def async_remove_agent(self) -> dict[str, Any]:
+            raise C300XAgentApiConnectionError("Conflict", http_status=409, agent_state=reason)
+
+    entry = _FakeEntry(runtime_data=_FakeRuntimeData(api=Refused()))
+    button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["remove_agent"])  # type: ignore[arg-type]
+    with pytest.raises(button_module.HomeAssistantError) as caught:
+        asyncio.run(button.async_press())
+    assert caught.value.translation_key == reason
 
 
 def test_remove_agent_button_calls_maintenance_api() -> None:

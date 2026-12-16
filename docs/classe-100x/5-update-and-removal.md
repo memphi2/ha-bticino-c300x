@@ -46,7 +46,9 @@ Do these steps in order:
 2. Turn off **Home Assistant media user**. The original call routing program
    comes back from its backup; the added user lines stay. Home Assistant
    remembers this choice when the station entry reloads.
-3. Enable **Remove device agent** on the device page and press it.
+3. If Home Assistant asks for a station reboot, press **Reboot** and wait
+   for the station to reconnect. Restarting just the agent is not enough.
+4. Enable **Remove device agent** on the device page and press it.
 
 Removal first checks that the display files and the call routing program are
 the originals, or restores them from their backups. If that fails, it stops

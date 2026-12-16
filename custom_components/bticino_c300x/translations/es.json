@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "La eliminación no ha comenzado. Reinicia la estación, espera a que se vuelva a conectar e inténtalo de nuevo."
+    },
+    "routing_restore_required": {
+      "message": "La eliminación no ha comenzado. Desactiva primero «Usuario multimedia de Home Assistant» en la página del dispositivo. Habilita el interruptor si está oculto."
+    },
     "alarm_not_configured": {
       "message": "No hay ninguna entidad de panel de control de alarma configurada."
     },

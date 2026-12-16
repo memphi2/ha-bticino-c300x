@@ -3108,7 +3108,12 @@ Schedules a device reboot.
 {"confirm": "remove_agent"}
 ```
 
-Schedules native-agent removal while keeping the configured safety behavior.
+Before scheduling removal or starting SSH, the agent checks call routing.
+If the running station still has patched routing installed, it returns
+`409 routing_restore_required`: turn off **Home Assistant media user** first.
+If the previous program is still running or the agent left the system writable,
+it returns `409 station_reboot_required`. Reboot the station before retrying.
+Neither refusal schedules removal or a reboot.
 
 `POST /api/v1/maintenance/agent/actions/restart`
 

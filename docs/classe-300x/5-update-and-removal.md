@@ -158,8 +158,12 @@ does not uninstall the device agent and does not reset the station.
 same as deleting the entry. Use it only when you want the agent gone.
 
 1. Choose a time with no active call or recording.
-2. Enable the **Remove device agent** button on the device page and press it.
-3. Keep the Home Assistant entry until the removal reports its result.
+2. Turn off **Home Assistant media user**. If the switch is hidden, enable
+   it on the device page first.
+3. If Home Assistant asks for a station reboot, press **Reboot** and wait
+   for the station to reconnect. Restarting just the agent is not enough.
+4. Enable the **Remove device agent** button on the device page and press it.
+5. Keep the Home Assistant entry until the removal reports its result.
 
 What it does:
 

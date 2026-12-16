@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "La suppression n’a pas commencé. Redémarrez la station, attendez sa reconnexion et réessayez."
+    },
+    "routing_restore_required": {
+      "message": "La suppression n’a pas commencé. Désactivez d’abord « Patch utilisateur Home Assistant » sur la page de l’appareil. Activez le commutateur s’il est masqué."
+    },
     "alarm_not_configured": {
       "message": "Aucune entité alarm_control_panel n'est configurée."
     },

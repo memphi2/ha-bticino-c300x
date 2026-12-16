@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "Die Entfernung hat nicht begonnen. Starte die Station neu, warte auf die Verbindung und versuche es erneut."
+    },
+    "routing_restore_required": {
+      "message": "Die Entfernung hat nicht begonnen. Schalte zuerst auf der Geräteseite „Home Assistant User-Patch“ aus. Aktiviere den Schalter, falls er ausgeblendet ist."
+    },
     "alarm_not_configured": {
       "message": "Es ist keine Alarm-Control-Panel-Entität konfiguriert."
     },

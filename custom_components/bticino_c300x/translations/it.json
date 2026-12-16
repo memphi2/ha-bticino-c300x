@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "La rimozione non è iniziata. Riavvia la stazione, attendi la riconnessione e riprova."
+    },
+    "routing_restore_required": {
+      "message": "La rimozione non è iniziata. Disattiva prima «Patch utente Home Assistant» nella pagina del dispositivo. Abilita l’interruttore se è nascosto."
+    },
     "alarm_not_configured": {
       "message": "Nessuna entità pannello di allarme configurata."
     },

@@ -55,8 +55,9 @@ Follow the five steps per model:
 | 5 | [Update and removal](docs/classe-300x/5-update-and-removal.md) | [Update and removal](docs/classe-100x/5-update-and-removal.md) |
 
 Updating from 3.0.x? Make a Home Assistant backup first and follow the
-[3.1 migration guide](docs/migrate-to-3.1.md): automations made from the
-ring blueprints need their **Doorbell** input selected again.
+[3.1 migration guide](docs/migrate-to-3.1.md). In the current
+[ring blueprints](docs/classe-300x/2-use.md#blueprints), select the
+**Monitor** in each existing automation; **Entrance** is optional.
 
 ## Features
 

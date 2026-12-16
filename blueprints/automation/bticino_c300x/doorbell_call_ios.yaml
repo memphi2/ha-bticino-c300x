@@ -4,15 +4,25 @@ blueprint:
   domain: automation
   source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/doorbell_call_ios.yaml
   input:
-    doorbell_event:
-      name: Doorbell
-      description: The doorbell event of the outdoor unit to react to. For the fastest reaction pick the station's ring event instead; it fires at once, without the outdoor unit's name. Not the indoor station's Floor bell event; the floor bell starts no call, so there is nothing to answer.
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
       selector:
-        entity:
+        device:
           filter:
             - integration: bticino_c300x
-              domain: event
-              device_class: doorbell
+              model: Classe 300X
+            - integration: bticino_c300x
+              model: Classe 100X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
     notify_service:
       name: iOS notify service
       description: Companion App notify service, for example notify.mobile_app_your_iphone.
@@ -113,16 +123,21 @@ blueprint:
 mode: restart
 
 trigger:
-  - platform: state
-    entity_id: !input doorbell_event
-    not_from:
-      - unavailable
-    not_to:
-      - unavailable
-      - unknown
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
 
 variables:
-  doorbell_event: !input doorbell_event
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
   # An outdoor unit's device hangs below the station, which has the sensors.
   doorbell_device: "{{ device_id(doorbell_event) }}"
   c300x_device: "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
@@ -201,6 +216,12 @@ condition:
           and state_attr(media_readiness_entity, 'forwarding_homeassistant') is true) }}
   - condition: template
     value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
 
 action:
   # The script context is available here, after automation variables render.

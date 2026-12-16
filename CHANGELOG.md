@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Turning off **Home Assistant media user** now keeps it off when Home
+  Assistant reloads the station or restarts. To restore access, turn the
+  switch back on.
 - On a Classe 100X, **Configure** opens again. Before, it stopped with an
   error, so no setting could be changed after the setup.
 

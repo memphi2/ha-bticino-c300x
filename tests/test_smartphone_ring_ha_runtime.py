@@ -174,6 +174,55 @@ def test_manual_switch_checks_the_requested_route(monkeypatch, applied):
     assert _writes(session)[0][RING] is True
 
 
+@pytest.mark.parametrize("route", [None, False, True])
+@pytest.mark.parametrize("in_data", [False, True])
+def test_media_switch_survives_reload(monkeypatch, route, in_data):
+    restored = _status(False, device_routing_applied=False)
+    hass, entry, session = _fixture(route, [restored, restored, _status(bool(route))])
+    if in_data:
+        entry.data.update(entry.options)
+        entry.options.clear()
+    entry.options["other_setting"] = "untouched"
+    entry.data["homeassistant_media_user_bootstrapped"] = True
+    hass.config_entries.async_update_entry.side_effect = lambda target, *, options: setattr(target, "options", options)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    switch._status = _status(bool(route))
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+
+    asyncio.run(switch.async_turn_off())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert _writes(session) == [{"confirm": "restore_ha_user_setup"}]
+    assert entry.options["create_homeassistant_user"] is False
+    assert entry.options.get(RING, entry.data.get(RING)) is (None if route is None else False)
+    assert entry.options["other_setting"] == "untouched"
+
+
+def test_media_switch_reenables_setup_on_explicit_request(monkeypatch):
+    hass, entry, session = _fixture(False, [_status(False), _status(False), _status(False)], user=False)
+    entry.data["homeassistant_media_user_bootstrapped"] = True
+    hass.config_entries.async_update_entry.side_effect = lambda target, *, options: setattr(target, "options", options)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+
+    asyncio.run(switch.async_turn_on())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert entry.options["create_homeassistant_user"] is True
+    assert [r["args"][0] for r in session.requests] == ["GET", "POST", "GET"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_unconfirmed_media_switch_keeps_saved_choice(monkeypatch, enabled):
+    hass, entry, _ = _fixture(None, [_status(False, device_routing_applied=not enabled)], user=not enabled)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+    with pytest.raises(HomeAssistantError, match="did not confirm"):
+        asyncio.run(switch.async_turn_on() if enabled else switch.async_turn_off())
+    hass.config_entries.async_update_entry.assert_not_called()
+
+
 def test_general_media_repair_carries_the_route_and_never_switches_forwarding_mode(monkeypatch):
     hass, entry, session = _fixture(True, [_status(False), _status(True),
                                            {"ok": True, "checks": {}}, _status(True)])
@@ -193,6 +242,7 @@ def test_restoring_media_user_cannot_silently_leave_its_route(monkeypatch, reply
     monkeypatch.setattr(switch, "_store_status", AsyncMock())
     with pytest.raises(HomeAssistantError):
         asyncio.run(switch.async_turn_off())
+    hass.config_entries.async_update_entry.assert_not_called()
     assert len(_writes(session)) == 1
     assert _writes(session)[0]["confirm"] == "restore_ha_user_setup"
 

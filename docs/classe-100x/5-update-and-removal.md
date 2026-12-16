@@ -44,7 +44,8 @@ Do these steps in order:
 1. If the display pages are active, press **Restore original display** and
    wait for the reboot.
 2. Turn off **Home Assistant media user**. The original call routing program
-   comes back from its backup; the added user lines stay.
+   comes back from its backup; the added user lines stay. Home Assistant
+   remembers this choice when the station entry reloads.
 3. Enable **Remove device agent** on the device page and press it.
 
 Removal first checks that the display files and the call routing program are

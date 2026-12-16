@@ -96,7 +96,7 @@ disabled by default; enable them only when you need them.
 | **Agent noAuth**, **Agent noAuth maintenance** | Recovery only. Keep them off. |
 | **Agent mDNS discovery** | Keep it on, so Home Assistant finds the station at a new address. |
 | **API firewall patch**, **IPv6 firewall patch** | Open the station's firewall for the agent. Repairs turns on what is needed. Turn IPv6 on only if Home Assistant reaches the station over IPv6. |
-| **Home Assistant media user** | The station access for video and calls. |
+| **Home Assistant media user** | Sets up or restores call routing for Home Assistant. The switch also saves your choice. Turning it off removes the extra Home Assistant recipient for smartphone forwarding. |
 | **Native MQTT bridge**, **Legacy MQTT bridge** | Local MQTT. **Legacy MQTT bridge** off keeps fquinto's old bridge off. |
 | **Reboot**, **Restart device agent**, **Reload device display** | Restart the station, the agent or the display. |
 | **Remove device agent** | See [below](#remove-the-device-agent). |

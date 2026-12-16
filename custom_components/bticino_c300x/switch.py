@@ -33,8 +33,10 @@ from .capabilities import (
 )
 from .const import (
     CONF_AGENT_TOKEN,
+    CONF_CREATE_HOMEASSISTANT_USER,
     CONF_DEVICE_UI_ENABLED,
     CONF_MAINTENANCE_TOKEN,
+    CONF_SMARTPHONE_RING_HA,
     EVENT_AGENT_EVENT_RECEIVED,
     MEDIA_USER_SETUP_ENTITY_KEY,
     SIGNAL_AUTH_CONFIG_CHANGED,
@@ -42,6 +44,7 @@ from .const import (
     SIGNAL_QML_PATCH_CHANGED,
     SIGNAL_SETTING_STATE,
 )
+from .device_user import device_user_bootstrap_satisfied
 from .display_activation import display_activation_confirmed, display_unsupported
 from .entity import (
     C300XEntity,
@@ -188,6 +191,9 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
         except C300XAgentApiError as err:
             raise HomeAssistantError("C300X Home Assistant media user failed") from err
         await self._store_status(status)
+        if not device_user_bootstrap_satisfied(status):
+            raise HomeAssistantError("The station did not confirm Home Assistant media access")
+        self._save_access(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Restore the routing/QML parts of the Home Assistant media-user setup."""
@@ -205,6 +211,19 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
         actual = reported_ring_route(status)
         if actual is True or (previous is True and actual is None):
             raise HomeAssistantError("The station did not confirm removal of the Smartphone ring route")
+        if status.get("device_routing_applied") is not False:
+            raise HomeAssistantError("The station did not confirm restoration of the original call routing")
+        self._save_access(False)
+
+    def _save_access(self, enabled: bool) -> None:
+        """Keep the next entry setup from undoing a confirmed switch action."""
+        options = dict(self._entry.options)
+        if entry_config_value(self._entry, CONF_CREATE_HOMEASSISTANT_USER) is not enabled:
+            options[CONF_CREATE_HOMEASSISTANT_USER] = enabled
+        if not enabled and entry_config_value(self._entry, CONF_SMARTPHONE_RING_HA) is True:
+            options[CONF_SMARTPHONE_RING_HA] = False
+        if options != self._entry.options:
+            self.hass.config_entries.async_update_entry(self._entry, options=options)
 
     async def async_update(self) -> None:
         """Refresh setup state through the agent read-only endpoint."""

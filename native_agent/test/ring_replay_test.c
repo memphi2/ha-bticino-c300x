@@ -3953,6 +3953,8 @@ static void module_view(const char *test) {
         assert(!atomic_load(&ondemand_invites));
     } else {
         assert(rtsp_request(fd, "PLAY", path, "") == 200);
+        /* As in scoped_live: the slot is marked played after the 200. */
+        assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
         expect_log(side ? "Imodule-21" : !strcmp(test, "scoped_module_numeric") ? "I20" : "Imodule-20");
         expect_view(side ? "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}"
                          : "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");

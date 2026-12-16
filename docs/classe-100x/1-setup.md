@@ -6,14 +6,10 @@
 This page takes a Classe 100X from SSH access to a working doorbell card in
 Home Assistant.
 
-## Status: In Testing
+## Supported Firmware
 
-Support for the Classe 100X on firmware `1.5.8` is in testing. Setup and the
-doorbell card run on Classe 100X stations; not every function is confirmed on
-a station yet. Testing continues in
-[issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). What works
-and what does not:
-[2. Use](2-use.md#what-works). Testers make a private backup first:
+Classe 100X firmware `1.5.8` is supported. See [supported features](2-use.md#what-works).
+Before setup, make a private backup:
 [C100X backup and recovery](../c100x-backup.md#make-a-private-backup).
 
 ## Requirements

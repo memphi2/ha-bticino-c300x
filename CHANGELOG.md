@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.7.0 - 2026-12-16
+
+- Classe 100X firmware `1.5.8` is now supported. This stable release includes
+  the changes listed under 3.7.0b1 below and uses the same station agent.
+- When upgrading from 3.6.0, select the monitor in each existing ring automation
+  and install agent 3.7.0 through the agent update Repair.
+
 ## v3.7.0b1 - 2026-12-16
 
 - **Ring blueprints: select the monitor again.** The phone alerts for

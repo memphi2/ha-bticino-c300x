@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Ring blueprints: select the monitor again.** The phone alerts for
+  Android and iOS, the doorbell notification and the ring capture now ask
+  for a **Monitor** and, if you want only one entrance, an **Entrance**.
+  Open each automation made from them and select the monitor; until then it
+  does not run.
+
+- On a Classe 100X with firmware 1.5.8, the live view now calls the entrance
+  by the station's own ID for it. Before, the station refused the call. An
+  entrance missing from the station's list has no live view; it still shows
+  its picture when someone rings.
+
 - When the station refuses a camera call, the same camera now waits five
   seconds before accepting another stream request. This prevents rapid
   retries while the card stays open. Other entrances remain available.
@@ -15,6 +26,7 @@
 - Turning off **Home Assistant media user** now keeps it off when Home
   Assistant reloads the station or restarts. To restore access, turn the
   switch back on.
+
 - On a Classe 100X, **Configure** opens again. Before, it stopped with an
   error, so no setting could be changed after the setup.
 

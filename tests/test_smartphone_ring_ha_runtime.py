@@ -77,6 +77,53 @@ def test_pending_routing_reconnect_rechecks_without_writing(monkeypatch):
     sync.assert_called_once_with(hass, entry)
 
 
+@pytest.mark.parametrize("settled", [True, False])
+def test_pending_routing_is_asked_again_until_the_station_services_run(monkeypatch, settled):
+    pending = _status(True, device_routing_current=False, root_writable=True)
+    starting = _status(True, device_routing_current=None, root_writable=False)
+    running = _status(True, device_routing_current=settled, root_writable=False)
+    hass, entry, session = _fixture(True, [pending, starting, starting, running])
+    tasks, waits, real_sleep = [], [], asyncio.sleep
+    entry.async_create_background_task = lambda _hass, coro, _name: tasks.append(asyncio.ensure_future(coro))
+    sync = Mock()
+    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", sync)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        assert "station_reboot_required" in media_readiness(entry)["warnings"]
+        await real_sleep(0)
+
+    async def reconnect():
+        await runtime_manager._async_sync_device_user(hass, entry)
+        monkeypatch.setattr(runtime_manager.asyncio, "sleep", sleep)
+        runtime_manager._schedule_pending_routing_refresh(hass, entry, entry.runtime_data.api)
+        await asyncio.gather(*tasks)
+
+    asyncio.run(reconnect())
+    assert waits == [10, 20]
+    assert [r["args"][0] for r in session.requests] == ["GET"] * 4
+    assert ("station_reboot_required" in media_readiness(entry)["warnings"]) is not settled
+    sync.assert_called_once_with(hass, entry)
+
+
+def test_pending_routing_recheck_ends_and_yields_to_a_newer_status(monkeypatch):
+    pending = _status(True, device_routing_current=False, root_writable=True)
+    starting = _status(True, device_routing_current=None, root_writable=False)
+    limit = len(runtime_manager._PENDING_ROUTING_RETRY_SECONDS)
+    for newer in (False, True):
+        hass, entry, session = _fixture(True, [starting] * (limit + 1))
+        entry.runtime_data.device_user_status = pending
+
+        async def sleep(_seconds, entry=entry, newer=newer):
+            if newer:
+                entry.runtime_data.device_user_status = _status(True)
+
+        monkeypatch.setattr(runtime_manager.asyncio, "sleep", sleep)
+        asyncio.run(runtime_manager._async_refresh_pending_routing(hass, entry, entry.runtime_data.api))
+        assert len(session.requests) == (2 if newer else limit + 1)
+        assert (entry.runtime_data.device_user_status is pending) is not newer
+
+
 def _writes(session):
     return [r["kwargs"]["json"] for r in session.requests if r["args"][0] == "POST"]
 

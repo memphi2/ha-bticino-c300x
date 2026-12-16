@@ -8,8 +8,8 @@
   Open each automation made from them and select the monitor; until then it
   does not run.
 
-- On a Classe 100X with firmware 1.5.8, the live view now calls the entrance
-  by the station's own ID for it. Before, the station refused the call. An
+- On a Classe 100X, the live view now calls the entrance by the station's
+  own ID for it. Before, the station refused the call. An
   entrance missing from the station's list has no live view; it still shows
   its picture when someone rings.
 

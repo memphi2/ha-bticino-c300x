@@ -55,12 +55,6 @@ struct c300x_device_names {
 };
 const struct c300x_device_names *c300x_device_names(void);
 
-/* A direct view requires a station module rather than a numeric address. */
-static inline int c300x_device_uses_view_modules(void)
-{
-    return c300x_device_model() == C300X_DEVICE_MODEL_C100X;
-}
-
 /* What is proven for one firmware of one model. Another firmware has none. */
 enum {
     C300X_STATION_CAMERA_CATALOG = 1 << 0, /* the layout of the camera catalog files */
@@ -69,7 +63,6 @@ enum {
     C300X_STATION_PICTURE_ADV7180 = 1 << 3,
     C300X_STATION_PICTURE_EITHER = 1 << 4,
     C300X_STATION_PICTURE_TVP5150 = 1 << 5,
-    C300X_STATION_MODULE_VIEWS = 1 << 6,
 };
 /* By the names, for a caller that was given them; 0 for a pair not listed. */
 unsigned c300x_station_features(const char *model, const char *firmware);

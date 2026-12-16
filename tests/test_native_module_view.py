@@ -63,15 +63,11 @@ def test_original_view_mode(station, tmp_path, firmware):
     replay(station, tmp_path, "fixed" if firmware.startswith("c100x-") else "numeric")
 
 
-@pytest.mark.parametrize("case", ["firmware", "mismatch", "disabled", "duplicate", "malformed", "nul", "oversize"])
-def test_module_gate(station, tmp_path, case):
-    setup(tmp_path, version="1.5.9" if case == "firmware" else "1.5.8")
+@pytest.mark.parametrize("case", ["duplicate", "malformed", "nul", "oversize"])
+def test_an_unreadable_directory_gives_no_view(station, tmp_path, case):
+    setup(tmp_path)
     file = tmp_path / "modules.json"
-    if case == "mismatch":
-        (tmp_path / "adapter").unlink()
-    elif case == "disabled":
-        (tmp_path / "settings").write_text("[Working mode]\nCloud=bs\n[Other]\nCloud=eliot\n")
-    elif case == "duplicate":
+    if case == "duplicate":
         file.write_text(file.read_text().replace('"id": "module-20"', '"id": "module-20", "id": "other"'))
     elif case == "malformed":
         file.write_text(file.read_text() + "!")
@@ -82,15 +78,39 @@ def test_module_gate(station, tmp_path, case):
     replay(station, tmp_path, "refuse")
 
 
+def test_another_firmware_uses_the_directory_too(station, tmp_path):
+    setup(tmp_path, version="1.5.9")
+    replay(station, tmp_path, "fixed")
+
+
+def test_without_the_module_mode_the_station_takes_the_address(station, tmp_path):
+    setup(tmp_path)
+    (tmp_path / "settings").write_text("[Working mode]\nCloud=bs\n[Other]\nCloud=eliot\n")
+    replay(station, tmp_path, "numeric")
+
+
+@pytest.mark.parametrize("modules", [
+    [{"deviceType": "EU"}, unit()], [unit("21") | {"privateAddress": None}, unit()],
+    [unit("not-an-address", "other"), unit()], [unit("21", "x" * 256), unit()], ["text", unit()],
+    [unit() | {"device": "other", "system": "other"}], [{k: v for k, v in unit().items() if k not in ("device", "system")}],
+    [unit() | {"privateAddress": {"addressValues": [{"value": "20"}]}}],
+    [unit(), unit()], [unit(), unit(key="second-id")],
+], ids=["empty", "no-address", "bad-address", "bad-id", "no-object", "other-names", "no-names", "no-type",
+        "listed-twice", "two-ids"])
+def test_an_odd_entry_does_not_cost_the_view(station, tmp_path, modules):
+    setup(tmp_path)
+    (tmp_path / "modules.json").write_text(json.dumps({"modules": modules}))
+    replay(station, tmp_path, "fixed")
+
+
 def test_module_directory_cannot_enable_translation_on_another_model(station, tmp_path):
     setup(tmp_path, "C300X", "1.7.19")
     replay(station, tmp_path, "numeric")
 
 
 @pytest.mark.parametrize("modules", [
-    None, [], [unit("21")], [unit("20#2")], [unit(), unit("21")], [unit(), unit(key="different")],
-    [unit() | {"deviceType": "Lock"}], [unit() | {"device": "other"}],
-    [unit() | {"privateAddress": {"addressType": "other", "addressValues": [{"value": "20"}]}}],
+    None, [], [unit("21")], [unit("20#2")], [unit(), unit("21")],
+    [unit() | {"deviceType": "Lock"}],
     [unit(key="x\r\na=extra")], [unit(key="")], [unit(key="x" * 256)],
     [unit() | {"privateAddress": {"addressType": "OPEN", "addressValues": [{"value": "21"}, {"value": "20"}]}}],
 ])

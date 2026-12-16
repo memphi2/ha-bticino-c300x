@@ -3,7 +3,6 @@
 #include "c300x_agent.h"
 #include "camera_files.h"
 #include "device_profile.h"
-#include "firmware_version.h"
 #include "json_parse.h"
 #include "media_default_route.h"
 #include "media_unit.h"
@@ -58,29 +57,22 @@ static const char *space(const char *p)
     return p + strspn(p, " \t\r\n");
 }
 
-/* Only the first private address is used for direct selection. A malformed
- * entrance cannot be skipped: it could be another claim to the same ID. */
-static int add(struct directory *map, const char *obj, const char *end)
+/* An entrance needs an ID and an address, the first one listed. One without
+ * them is skipped: it must not cost the other entrances their view. */
+static void add(struct directory *map, const char *obj, const char *end)
 {
     const char *address, *values;
     char type[64];
-    if (!field(obj, end, "deviceType", type, sizeof(type))) return 0;
-    if (strcmp(type, "EU")) return 1;
-    if (map->count == MAX_ENDPOINTS || !field(obj, end, "device", type, sizeof(type))
-        || strcmp(type, "AudioVideoTerminal")
-        || !field(obj, end, "system", type, sizeof(type)) || strcmp(type, "videodoorentry")
+    if (map->count == MAX_ENDPOINTS || !field(obj, end, "deviceType", type, sizeof(type)) || strcmp(type, "EU")
         || c300x_json_unique_member(obj, end, "privateAddress", &address) != 1
-        || !field(address, end, "addressType", type, sizeof(type)) || strcmp(type, "OPEN")
-        || c300x_json_unique_member(address, end, "addressValues", &values) != 1 || *values != '[')
-        return 0;
+        || c300x_json_unique_member(address, end, "addressValues", &values) != 1 || *values != '[') return;
     struct endpoint *entry = &map->entries[map->count];
     if (!field(space(values + 1), end, "value", entry->where, sizeof(entry->where))
         || !c300x_media_devaddr_valid(entry->where)
-        || !field(obj, end, "id", entry->id, sizeof(entry->id)) || !entry->id[0]) return 0;
+        || !field(obj, end, "id", entry->id, sizeof(entry->id)) || !entry->id[0]) return;
     for (const unsigned char *p = (const unsigned char *)entry->id; *p; ++p)
-        if (*p < 0x21 || *p > 0x7e) return 0;
+        if (*p < 0x21 || *p > 0x7e) return;
     ++map->count;
-    return 1;
 }
 
 static int parse(struct directory *map, const char *json)
@@ -91,7 +83,8 @@ static int parse(struct directory *map, const char *json)
     p = space(p + 1);
     while (*p != ']') {
         const char *after = c300x_json_skip_value(p, end);
-        if (!after || !add(map, p, after)) return 0;
+        if (!after) return 0;
+        add(map, p, after);
         p = space(after);
         if (*p == ',') p = space(p + 1);
     }
@@ -101,15 +94,10 @@ static int parse(struct directory *map, const char *json)
 static struct directory load(void)
 {
     struct directory map = {0};
-    if (!c300x_device_uses_view_modules()) {
+    if (c300x_device_model() != C300X_DEVICE_MODEL_C100X || !module_mode()) {
         map.numeric = 1;
         return map;
     }
-    char version[C300X_MAX_VERSION_LEN];
-    resolve_device_firmware(NULL, version, sizeof(version));
-    if (c300x_device_profile().model_check != C300X_MODEL_CHECK_OK
-        || !(c300x_device_firmware_features(version) & C300X_STATION_MODULE_VIEWS)
-        || !module_mode()) return map;
     char *json = c300x_camera_file_text(C300X_VIEW_MODULES_PATH);
     if (json) {
         map.entries = calloc(MAX_ENDPOINTS, sizeof(*map.entries));
@@ -122,17 +110,15 @@ static struct directory load(void)
 static const char *lookup(const struct directory *map, const char *where)
 {
     if (map->numeric) return where;
-    const struct endpoint *match = NULL;
     for (size_t i = 0; i < map->count; ++i) {
-        if (!strcmp(where, map->entries[i].where)) {
-            if (match) return NULL;
-            match = &map->entries[i];
-        }
+        if (strcmp(where, map->entries[i].where)) continue;
+        /* An ID that also names another address could open the wrong entrance. */
+        size_t other = 0;
+        while (other < map->count && (strcmp(map->entries[other].id, map->entries[i].id)
+                                      || !strcmp(map->entries[other].where, where))) ++other;
+        if (other == map->count) return map->entries[i].id;
     }
-    if (!match) return NULL;
-    for (size_t i = 0; i < map->count; ++i)
-        if (&map->entries[i] != match && !strcmp(map->entries[i].id, match->id)) return NULL;
-    return match->id;
+    return NULL;
 }
 
 int c300x_media_dial_address(const char *where, char out[C300X_MEDIA_DIAL_LEN])

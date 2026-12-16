@@ -13,7 +13,7 @@ void c300x_unit_state_path(const struct c300x_config *config, const char *name, 
 #define C300X_UNIT_PATH_LEN 256
 
 /* One outdoor unit. where is the caller frame's address (20#2), also the
- * DEVADDR of its on-demand video, action_where the plain address its lock
+ * bus target of its on-demand video, action_where the plain address its lock
  * is found by (20), id the where with '_' for '#'. Strings, never numbers. */
 struct c300x_outdoor_unit {
     char id[C300X_UNIT_WHERE_LEN];
@@ -62,8 +62,8 @@ void c300x_outdoor_units_load_seen(struct c300x_outdoor_units *units, const char
 const struct c300x_outdoor_unit *c300x_outdoor_units_default(const struct c300x_outdoor_units *units);
 /* Worst case: every unit with a name of escaped characters and a door. */
 #define C300X_OUTDOOR_UNITS_JSON_SIZE (C300X_MAX_OUTDOOR_UNITS * 720 + 128)
-/* doors may be NULL: no unit has a door contact. */
+/* doors may be NULL. The view masks have one bit per unit. */
 int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const struct c300x_door_contacts *doors,
-                             long long now, int video_enabled, int default_stream_allowed, char *out, size_t out_len);
+                             long long now, unsigned station, unsigned fixed, char *out, size_t out_len);
 
 #endif

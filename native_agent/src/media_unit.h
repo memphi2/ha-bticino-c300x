@@ -11,10 +11,8 @@
 int c300x_media_target_decode(const char *key, char *where, size_t len);
 int c300x_media_camera_selected(void);
 
-/* The outdoor unit an on-demand view shows: the station's
- * bt_answering_machine reads the INVITE's a=DEVADDR and sends
- * *8*4#1<own>*<DEVADDR>## for it. The request stays until the next one; a
- * session takes it when it starts and keeps it until it stops. */
+/* A view keeps its bus address even when SIP uses a module ID.
+ * The session takes the requested unit at start and keeps it until stop. */
 
 /* Pure: a DEVADDR the station sends a view for: a unit address 2N or
  * 2N#M whose number before '#' is below 96. */

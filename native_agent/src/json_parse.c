@@ -1,4 +1,4 @@
-#include "json_util.h"
+#include "json_parse.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -246,9 +246,10 @@ int c300x_json_object_valid(const char *body)
     return after != NULL && skip_space(after, end) == end;
 }
 
-int c300x_json_find_member(const char *p, const char *end,
-    const char *key, const char **value)
+static int find_member(const char *p, const char *end,
+    const char *key, const char **value, int unique)
 {
+    int found = 0;
     p = skip_space(p, end);
     if (p >= end || *p++ != '{') {
         return 0;
@@ -267,17 +268,28 @@ int c300x_json_find_member(const char *p, const char *end,
         }
         p = skip_space(p, end);
         if (matches) {
+            if (found) return -1;
             *value = p;
-            return 1;
+            if (!unique) return 1;
+            found = 1;
         }
         p = skip_value(p, end, 0);
         if (p == NULL) {
             return 0;
         }
         p = skip_space(p, end);
-        if (p >= end || *p++ != ',') {
-            return 0;
-        }
+        if (p < end && *p == '}') return found;
+        if (p >= end || *p++ != ',') return 0;
     }
     return 0;
+}
+
+int c300x_json_find_member(const char *p, const char *end, const char *key, const char **value)
+{
+    return find_member(p, end, key, value, 0);
+}
+
+int c300x_json_unique_member(const char *p, const char *end, const char *key, const char **value)
+{
+    return find_member(p, end, key, value, 1);
 }

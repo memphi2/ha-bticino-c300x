@@ -100,7 +100,7 @@ def ring_register_timing() -> tuple[int, int]:
     return int(reply[0]), int(retry[0])
 
 
-def build_replay(directory: Path, sanitize: bool) -> Path:
+def build_replay(directory: Path, sanitize: bool, *, local_profile: bool = False) -> Path:
     """Build the replay binary and the station files its cases read into directory."""
     reply_seconds, retry_seconds = ring_register_timing()
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
@@ -114,6 +114,10 @@ def build_replay(directory: Path, sanitize: bool) -> Path:
                        '<!-- <obj cid="10061" dev="2"><ist where="9"/></obj> --></archive>')
     identity = binary.parent / "identity.xml"
     identity.write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>1.7.19</ver_webserver></root>")
+    if local_profile:
+        identity = Path("identity.xml")
+        flags.extend(['-DC300X_C100X_DISPLAY_MARKER="adapter"', '-DC300X_QT5_DISPLAY_MARKER="qt5"',
+                      '-DC300X_VIEW_MODULES_PATH="modules.json"'])
     build = subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g",
@@ -126,7 +130,7 @@ def build_replay(directory: Path, sanitize: bool) -> Path:
             *(f"-Wl,--wrap={name}" for name in WRAPPED), *flags,
             str(NATIVE / "test/ring_replay_test.c"),
             *sources_naming("C300X_CAMERA_ARCHIVE_PATH", "C300X_DEVICE_INFO_XML", "C300X_ARCHIVE_XML_PATH",
-                            "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
+                            "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", "C300X_VIEW_MODULES_PATH", exclude=("http",)),
             str(agent_archive(sanitize=sanitize, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],

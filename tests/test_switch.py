@@ -976,7 +976,10 @@ def test_homeassistant_media_user_setup_applies_and_restores_with_hass_bound(
 ) -> None:
     entry = _FakeEntry()
     entity = C300XHomeAssistantMediaUserSetupSwitch(entry)  # type: ignore[arg-type]
-    entity.hass = SimpleNamespace(config=SimpleNamespace(location_name="Test"))
+    entity.hass = SimpleNamespace(
+        config=SimpleNamespace(location_name="Test"),
+        config_entries=SimpleNamespace(async_update_entry=lambda target, *, options: setattr(target, "options", options)),
+    )
     repair_calls: list[str] = []
     repair_issues = types.ModuleType("custom_components.bticino_c300x.repair_issues")
     repair_issues.async_sync_entry_repair_issues = (
@@ -1003,6 +1006,7 @@ def test_homeassistant_media_user_setup_applies_and_restores_with_hass_bound(
     ]
     assert entity.is_on is True
     assert entity.extra_state_attributes["media_identity_available"] is True
+    assert entry.options["create_homeassistant_user"] is True
 
     asyncio.run(entity.async_turn_off())
     assert entry.runtime_data.api.device_user_actions == [
@@ -1011,6 +1015,7 @@ def test_homeassistant_media_user_setup_applies_and_restores_with_hass_bound(
     ]
     assert entity.is_on is False
     assert entity.extra_state_attributes["media_identity_available"] is False
+    assert entry.options["create_homeassistant_user"] is False
     assert repair_calls == ["repair", "diagnostics", "repair", "diagnostics"]
 
 

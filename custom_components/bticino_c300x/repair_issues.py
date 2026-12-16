@@ -28,7 +28,11 @@ from .const import (
     CONF_VIDEO_ENABLED,
     DOMAIN,
 )
-from .device_user import device_user_repair_reason, device_user_route_refusal
+from .device_user import (
+    device_user_repair_reason,
+    device_user_route_refusal,
+    routing_reboot_required,
+)
 from .display_activation import (
     display_activation_confirmed,
     display_restart_pending,
@@ -86,6 +90,7 @@ DEVICE_DISPLAY_UNSUPPORTED_ISSUE = "device_display_unsupported"
 DASHBOARD_TOUCH_REPAIR = "dashboard_touch_repair_required"
 DEVICE_QML_TRANSACTION_STUCK_ISSUE = "device_qml_transaction_stuck"
 DEVICE_USER_REQUIRED_ISSUE = "device_user_required"
+STATION_REBOOT_REQUIRED_ISSUE = "station_reboot_required"
 MEDIA_SETUP_REPAIR_REQUIRED_ISSUE = "media_setup_repair_required"
 MEDIA_WATCHDOG_TIMEOUT_ISSUE = "media_watchdog_timeout"
 # The agent refuses the active SIP route: another tool replaced route.conf
@@ -118,6 +123,7 @@ ALL_REPAIR_ISSUES = frozenset(
         DEVICE_DISPLAY_UNSUPPORTED_ISSUE,
         DEVICE_QML_TRANSACTION_STUCK_ISSUE,
         DEVICE_USER_REQUIRED_ISSUE,
+        STATION_REBOOT_REQUIRED_ISSUE,
         MEDIA_SETUP_REPAIR_REQUIRED_ISSUE,
         MEDIA_WATCHDOG_TIMEOUT_ISSUE,
         FOREIGN_ACTIVE_ROUTE_ISSUE,
@@ -159,6 +165,12 @@ def async_sync_entry_repair_issues(
     _sync_device_core_qml_hook_issue(hass, entry)
     _sync_device_qml_transaction_issue(hass, entry)
     _sync_unsupported_active_route_issue(hass, entry)
+    if routing_reboot_required(getattr(entry.runtime_data, "device_user_status", None)):
+        _create_issue(hass, entry, STATION_REBOOT_REQUIRED_ISSUE, severity=ir.IssueSeverity.WARNING)
+        async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
+        async_delete_repair_issue(hass, entry.entry_id, MEDIA_SETUP_REPAIR_REQUIRED_ISSUE)
+        return
+    async_delete_repair_issue(hass, entry.entry_id, STATION_REBOOT_REQUIRED_ISSUE)
     _sync_device_user_issue(hass, entry)
     _sync_media_setup_repair_issue(hass, entry)
 

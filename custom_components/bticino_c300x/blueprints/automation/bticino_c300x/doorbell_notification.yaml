@@ -4,15 +4,25 @@ blueprint:
   domain: automation
   source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/doorbell_notification.yaml
   input:
-    doorbell_event:
-      name: Doorbell
-      description: The doorbell event of the outdoor unit to react to. For the fastest reaction pick the station's ring event instead; it fires at once, without the outdoor unit's name.
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
       selector:
-        entity:
+        device:
           filter:
             - integration: bticino_c300x
-              domain: event
-              device_class: doorbell
+              model: Classe 300X
+            - integration: bticino_c300x
+              model: Classe 100X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
     dashboard_path:
       name: Dashboard path
       description: Dashboard path to open from the notification action.
@@ -28,16 +38,21 @@ blueprint:
 mode: restart
 
 trigger:
-  - platform: state
-    entity_id: !input doorbell_event
-    not_from:
-      - unavailable
-    not_to:
-      - unavailable
-      - unknown
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
 
 variables:
-  doorbell_event: !input doorbell_event
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
   call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
   entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
   camera_entity: "{{ state_attr(doorbell_event, 'camera_entity_id') or '' }}"
@@ -48,6 +63,12 @@ condition:
   - condition: template
     value_template: >-
       {{ entry_id not in ['', none] and call_id not in ['', none] }}
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
 
 action:
   - choose:

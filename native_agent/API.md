@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.5.0`
+- Current agent version: `3.7.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -2074,6 +2074,12 @@ of another source runs (also for a refused DESCRIBE); `scoped_sip_register_403` 
 before the deadline; `scoped_generation_revoked` means the view lost ownership
 during admission or setup. The reason describes the last rejection, not a history.
 
+After SIP setup fails or the answer has no usable media, the same fixed
+RTSP path refuses DESCRIBE for five seconds with `503`, `Retry-After` in
+seconds and the diagnostic reason `scoped_retry_wait`. Retries do not extend
+the pause. Other paths are not put on hold. The original start error remains
+in `last_start_failure.fixed` until the next fixed start result.
+
 ### `POST /api/v1/video/doorbell/actions/stop`
 
 Authentication: normal API token.
@@ -2813,7 +2819,15 @@ restore answer `"root_writable": true` when the routing write succeeded but `/`
 could not be made read-only again (the replaced binary is still running); a
 reboot makes it read-only. The agent remembers that root as its own, also
 across an agent restart, and its next device write or agent update tries the
-read-only remount again.
+read-only remount again. The device-user status read also reports
+`root_writable` until the agent's write window has been closed. A system
+already writable before the agent's work does not set this flag.
+
+`device_routing_applied` describes the saved file. `device_routing_current`
+is true if the running program matches the installed path, false if the
+previous program is still running after replacement, or null if no instance
+could be identified. A false value or `root_writable: true` calls for a
+station reboot, not a second setup request.
 
 The label is then written by `qml_patch.sh media-user-label-apply` (not on a
 Qt 5 display), as a QML write job: the request stays open, other maintenance
@@ -3100,7 +3114,12 @@ Schedules a device reboot.
 {"confirm": "remove_agent"}
 ```
 
-Schedules native-agent removal while keeping the configured safety behavior.
+Before scheduling removal or starting SSH, the agent checks call routing.
+If the running station still has patched routing installed, it returns
+`409 routing_restore_required`: turn off **Home Assistant media user** first.
+If the previous program is still running or the agent left the system writable,
+it returns `409 station_reboot_required`. Reboot the station before retrying.
+Neither refusal schedules removal or a reboot.
 
 `POST /api/v1/maintenance/agent/actions/restart`
 

@@ -1,4 +1,7 @@
 #include "../src/http_service_commands.h"
+#include "../src/http_service_dispatch.h"
+#include "../src/device_routing.h"
+#include "../src/http_request.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -6,6 +9,14 @@
 #include <time.h>
 
 static int replies, destroys, schedules, closes, expect_ok;
+static struct c300x_device_routing_status routing;
+static const char *expected_error;
+
+int c300x_device_routing_read_status(struct c300x_device_routing_status *status)
+{
+    *status = routing;
+    return 1;
+}
 
 /* The GUI reload job limit asks for the display; these routes never reload. */
 int c300x_device_display_is_qt5(void) { return 0; }
@@ -19,8 +30,9 @@ long long c300x_monotonic_ms(void)
 
 void c300x_http_send_json(int fd, int status, const char *reason, const char *body)
 {
-    (void)fd; (void)status; (void)reason; (void)body;
-    assert(0 && "custom reboot completion must not send a service error");
+    (void)reason;
+    assert(fd == 1234 && expected_error && status == 409 && strstr(body, expected_error));
+    replies++;
 }
 
 void close_agent_socket(int fd)
@@ -61,6 +73,20 @@ int main(int argc, char **argv)
     config->maintenance_ssh_start_enabled = async;
     config->maintenance_reboot_delay_ms = 500;
     c300x_http_maintenance_init(&owner, NULL, NULL);
+    if (strncmp(argv[1], "remove-", 7) == 0) {
+        struct request req = {.method = "POST", .path = "/api/v1/maintenance/agent/actions/remove",
+                              .body = "{\"confirm\":\"remove_agent\"}"};
+        config->maintenance_enabled = config->maintenance_agent_remove_enabled = 1;
+        routing.patched = !strcmp(argv[1], "remove-patched");
+        routing.running = !strcmp(argv[1], "remove-stale") ? -1 : 1;
+        routing.root_writable = !strcmp(argv[1], "remove-writable");
+        expected_error = routing.patched ? "routing_restore_required" : "station_reboot_required";
+        assert(c300x_service_dispatch(1, &owner, 1234, config, &req, schedule));
+        assert(replies == 1 && !schedules && !c300x_http_maintenance_busy(&owner));
+        c300x_http_maintenance_close(&owner);
+        free(config);
+        return 0;
+    }
     void *context = malloc(1);
     assert(context != NULL);
     c300x_http_service_reboot(&owner, 1234, config, schedule, reply, context, destroy);

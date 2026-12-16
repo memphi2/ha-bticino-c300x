@@ -164,6 +164,12 @@ class ModelTextOptionsFlow(ModelTextFlow):
     def _text_model(self) -> str:
         return entry_model(getattr(self, "_config_entry", None))
 
+    async def async_step_init_c100x(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return cast(ConfigFlowResult, await self.async_step_init(user_input))  # type: ignore[attr-defined]
+
+    async def async_step_display_c100x(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return cast(ConfigFlowResult, await self.async_step_display(user_input))  # type: ignore[attr-defined]
+
     async def async_step_dashboard_c100x(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return cast(ConfigFlowResult, await self.async_step_dashboard(user_input))  # type: ignore[attr-defined]
 

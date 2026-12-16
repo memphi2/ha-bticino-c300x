@@ -394,6 +394,12 @@ class C300XMaintenanceButton(C300XEntity, ButtonEntity):
         except C300XAgentApiUnsupportedError as err:
             raise HomeAssistantError(description.unsupported) from err
         except C300XAgentApiError as err:
+            if description.key == "remove_agent":
+                reason = getattr(err, "agent_state", None)
+                if reason == "station_reboot_required":
+                    raise home_assistant_error("station_reboot_required", entry=self._entry) from err
+                if reason == "routing_restore_required":
+                    raise home_assistant_error("routing_restore_required", entry=self._entry) from err
             raise HomeAssistantError(description.failed) from err
         if description.refresh_diagnostics:
             await async_refresh_agent_diagnostics(self.hass, self._entry)

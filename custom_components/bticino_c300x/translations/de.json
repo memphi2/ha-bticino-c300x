@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "Die Entfernung hat nicht begonnen. Starte die Station neu, warte auf die Verbindung und versuche es erneut."
+    },
+    "routing_restore_required": {
+      "message": "Die Entfernung hat nicht begonnen. Schalte zuerst auf der Geräteseite „Home Assistant User-Patch“ aus. Aktiviere den Schalter, falls er ausgeblendet ist."
+    },
     "alarm_not_configured": {
       "message": "Es ist keine Alarm-Control-Panel-Entität konfiguriert."
     },
@@ -2257,6 +2263,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: Station neu starten",
+      "description": "Die Station verwendet noch die bisherige Rufweiterleitung oder die Systemdateien sind noch beschreibbar. Sobald kein Gespräch und keine Aufnahme läuft, wähle auf der Geräteseite „Neu starten“. Ein Neustart des Agenten allein reicht nicht."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Touch auf Seite 0 erneut einrichten",
       "description": "Nach der Neuinstallation konnte die Station den verschlüsselten Touch-Zugang nicht bestätigen. Starte den Renderer und speichere in den Einstellungen dieser Station unter Anzeige → Anzeigeseiten die Seite 0 erneut. Für die reine Anzeige leere vorher die Touch-Adresse."
@@ -2519,7 +2529,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle",
-      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
+      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Wähle in jeder Automation (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture) den Monitor. Mit Entrance kannst du sie auf einen Eingang beschränken.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },
   "selector": {

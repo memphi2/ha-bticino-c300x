@@ -1,4 +1,5 @@
 #include "http_service_commands.h"
+#include "device_routing.h"
 #include "http_service_dispatch.h"
 #include "http_util.h"
 #include "json_util.h"
@@ -202,6 +203,19 @@ int c300x_service_dispatch(int display, struct c300x_http_maintenance *owner, in
     if (confirmation != NULL && !confirm_matches(request, confirmation)) {
         c300x_http_send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"maintenance_confirmation_required\"}\n");
         return 1;
+    }
+    if (action == REMOVE) {
+        struct c300x_device_routing_status routing;
+        (void)c300x_device_routing_read_status(&routing);
+        /* Restore first so a single reboot can activate the original file. */
+        if (routing.running && routing.patched) {
+            c300x_http_send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"routing_restore_required\"}\n");
+            return 1;
+        }
+        if (routing.running < 0 || routing.root_writable) {
+            c300x_http_send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"station_reboot_required\"}\n");
+            return 1;
+        }
     }
     if (action == SSH_SET && !c300x_json_bool_field(request->body, "enabled", &enabled)) {
         c300x_http_send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"maintenance_ssh_enabled_required\"}\n");

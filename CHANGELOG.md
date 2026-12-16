@@ -1,5 +1,40 @@
 # Changelog
 
+## v3.7.0b1 - 2026-12-16
+
+- **Ring blueprints: select the monitor again.** The phone alerts for
+  Android and iOS, the doorbell notification and the ring capture now ask
+  for a **Monitor** and, if you want only one entrance, an **Entrance**.
+  Open each automation made from them and select the monitor; until then it
+  does not run.
+
+- On a Classe 100X, the live view now calls the entrance by the station's
+  own ID for it. Before, the station refused the call. An
+  entrance missing from the station's list has no live view; it still shows
+  its picture when someone rings.
+
+- When the station refuses a camera call, the same camera now waits five
+  seconds before accepting another stream request. This prevents rapid
+  retries while the card stays open. Other entrances remain available.
+
+- **Remove device agent** now checks whether you need to restore call
+  routing or reboot the station before removal starts.
+
+- Home Assistant now tells you when changing call routing requires a
+  station reboot. Restarting the device agent alone is not enough.
+
+- Turning off **Home Assistant media user** now keeps it off when Home
+  Assistant reloads the station or restarts. To restore access, turn the
+  switch back on.
+
+- On a Classe 100X, **Configure** opens again. Before, it stopped with an
+  error, so no setting could be changed after the setup.
+
+- The ring-capture blueprint and privacy guide now explain when to turn
+  off audio recording.
+
+- After upgrading, run the agent update Repair to install agent 3.7.0.
+
 ## v3.6.0 - 2026-12-15
 
 - On a shared bus, you can now filter door unlock and stair light events

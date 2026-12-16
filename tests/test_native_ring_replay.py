@@ -38,6 +38,7 @@ CASES = {
     )},
     "scoped_video_timeout": 1, "scoped_generation_revoked": 0, "scoped_busy": 0,
     "scoped_sip_register_403": 0, "scoped_sip_answer_486": 1, "scoped_sip_answer_timeout": 1,
+    "scoped_retry_after_refusal": 3,
     "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
     "scoped_bad_video_key": 1,
     "scoped_neg_first_audio_declined": 1, "scoped_neg_first_audio_accepted": 1,
@@ -99,7 +100,7 @@ def ring_register_timing() -> tuple[int, int]:
     return int(reply[0]), int(retry[0])
 
 
-def build_replay(directory: Path, sanitize: bool) -> Path:
+def build_replay(directory: Path, sanitize: bool, *, local_profile: bool = False) -> Path:
     """Build the replay binary and the station files its cases read into directory."""
     reply_seconds, retry_seconds = ring_register_timing()
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
@@ -113,6 +114,10 @@ def build_replay(directory: Path, sanitize: bool) -> Path:
                        '<!-- <obj cid="10061" dev="2"><ist where="9"/></obj> --></archive>')
     identity = binary.parent / "identity.xml"
     identity.write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>1.7.19</ver_webserver></root>")
+    if local_profile:
+        identity = Path("identity.xml")
+        flags.extend(['-DC300X_C100X_DISPLAY_MARKER="adapter"', '-DC300X_QT5_DISPLAY_MARKER="qt5"',
+                      '-DC300X_VIEW_MODULES_PATH="modules.json"'])
     build = subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g",
@@ -125,7 +130,7 @@ def build_replay(directory: Path, sanitize: bool) -> Path:
             *(f"-Wl,--wrap={name}" for name in WRAPPED), *flags,
             str(NATIVE / "test/ring_replay_test.c"),
             *sources_naming("C300X_CAMERA_ARCHIVE_PATH", "C300X_DEVICE_INFO_XML", "C300X_ARCHIVE_XML_PATH",
-                            "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
+                            "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", "C300X_VIEW_MODULES_PATH", exclude=("http",)),
             str(agent_archive(sanitize=sanitize, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],
@@ -159,7 +164,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
     if case.startswith("scoped_neg_") or case in {
-        "scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor",
+        "scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor", "scoped_retry_after_refusal",
     }:
         # A tester's C300X 1.7.x: three units, "Scala A" at 23 without a camera.
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'

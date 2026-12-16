@@ -171,7 +171,7 @@ def with_phone(tmp_path: Path, scenario: Any) -> None:
 
 def blueprint_for(platform: str, *replies: str, timeout: int = 30) -> dict[str, Any]:
     return rendered(
-        f"doorbell_call_{platform}.yaml", doorbell_event=EVENT, notify_service="notify.phone",
+        f"doorbell_call_{platform}.yaml", station="station", notify_service="notify.phone",
         notification_timeout_seconds=timeout, **dict(zip(REPLY_INPUTS, replies, strict=False)),
     )
 

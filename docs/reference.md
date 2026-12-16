@@ -241,6 +241,13 @@ noAuth maintenance**, **Agent mDNS discovery**, **API firewall patch**,
 
 ## Actions
 
+In **Developer tools → Actions**, choose the action, then under **Targets**
+choose **Device** and select the monitor, for example **Hallway** or
+**Basement**. To answer only calls from the front door, select that outdoor
+unit instead of its monitor. When playing a voice memo, select the monitor
+that holds the memo as the target and the speaker separately as the media player.
+To open a specific door manually, use that outdoor unit's unlock button.
+
 All actions are `bticino_c300x.<name>`. Except for the call-bound
 `unlock_call`, they
 take a target: one station or one outdoor unit, as a device or one of its
@@ -319,6 +326,8 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 ## Recording Clips
 
 `bticino_c300x.capture_doorbell_call` records 1-15 seconds.
+Audio is on by default. Check [recording permissions](../PRIVACY.md#video-and-audio)
+or set `include_audio: false` for video only.
 
 | `capture_mode` | Starts from | Call |
 | --- | --- | --- |
@@ -489,8 +498,8 @@ information). Do not use this attribute to authorize access.
 
 For a notification at the apartment door, select the indoor station's
 **Floor bell** event, not an outdoor unit's **Doorbell ring event**.
-There is no call to answer or video to record for this input, so of the ring
-blueprints only **BTicino Doorbell notification** works with it.
+Use that event in a separate automation. The ring blueprints handle calls
+from outdoor units; the floor bell has no call to answer or video to record.
 
 Set **Stair light on time** under **Configure > Devices and functions > Stair
 light address** to match your installation's

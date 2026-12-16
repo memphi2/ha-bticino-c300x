@@ -27,7 +27,10 @@ def reboot_binary(request, tmp_path_factory):
     return binary
 
 
-@pytest.mark.parametrize("case", ["success", "failure", "immediate-failure", "cancel"])
+@pytest.mark.parametrize("case", [
+    "success", "failure", "immediate-failure", "cancel",
+    "remove-stale", "remove-writable", "remove-patched",
+])
 def test_reboot_completion_ownership(reboot_binary, tmp_path, case):
     script = tmp_path / "ssh.sh"
     script.write_text("#!/bin/sh\n" + ("exec sleep 30\n" if case == "cancel" else "exit 9\n"))

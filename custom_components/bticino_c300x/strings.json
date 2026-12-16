@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "Removal has not started. Reboot the station, wait for it to reconnect, then try again."
+    },
+    "routing_restore_required": {
+      "message": "Removal has not started. Turn off Home Assistant media user on the device page first. Enable the switch if it is hidden."
+    },
     "alarm_not_configured": {
       "message": "No alarm control panel entity is configured."
     },
@@ -2257,6 +2263,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: Reboot the station",
+      "description": "The station is still using the previous call routing or its system files are still writable. When no call or recording is active, press Reboot on the station’s device page. Restarting the agent alone is not enough."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Restore touch on Page 0",
       "description": "After reinstallation the station could not confirm encrypted touch. Start the renderer, then open Display → Display pages in this station’s settings and save Page 0 again. For view-only use, clear the touch address before saving."
@@ -2519,7 +2529,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Ring event and door button on the default outdoor unit",
-      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. For each automation (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture), select Monitor. Optionally select Entrance to limit it to one entrance.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {

@@ -5,6 +5,7 @@
 #include "device_user.h"
 #include "audio_level.h"
 #include "media_unit.h"
+#include "media_dial.h"
 #include "station_view_unit.h"
 #include "view_start_failure.h"
 #include "media_scoped.h"
@@ -2813,6 +2814,14 @@ static bool send_sip_setup(
     /* Default failure reason; the IO and SIP-reject paths below refine it so
      * ondemand_sip_setup_failed carries why (issue #55 diagnosis). */
     snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "setup");
+    char address[C300X_MEDIA_DIAL_LEN];
+    if (!tvcc && !c300x_media_camera_selected()) {
+        if (!c300x_media_dial_address(devaddr, address)) {
+            strcpy(bridge->ondemand_sip_fail, "module_unavailable");
+            return false;
+        }
+        devaddr = address;
+    }
     (void)sip_domain_from_config(bridge->config, domain_hint, sizeof(domain_hint));
     if (
         !media_identity_from_flexisip(

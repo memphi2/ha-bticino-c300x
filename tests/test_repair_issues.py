@@ -1367,6 +1367,22 @@ def test_device_user_with_missing_media_identity_creates_repair_issue() -> None:
     assert issue["translation_placeholders"]["reason"] == "media_identity_missing"
 
 
+@pytest.mark.parametrize("status", [
+    {"device_routing_current": False, "root_writable": False},
+    {"device_routing_current": True, "root_writable": True},
+])
+def test_routing_reboot_supersedes_setup_and_clears_after_restart(status):
+    entry = FakeEntry(runtime_data=FakeRuntimeData(device_user_status=status))
+    issue = repair_issue_id("station_reboot_required", entry.entry_id)
+    async_sync_entry_repair_issues(FakeHass(), entry)
+    assert CREATED_ISSUES[issue]["severity"] == "warning"
+    assert repair_issue_id(DEVICE_USER_REQUIRED_ISSUE, entry.entry_id) in DELETED_ISSUES
+    assert issue not in DELETED_ISSUES
+    status.update(device_routing_current=True, root_writable=False)
+    async_sync_entry_repair_issues(FakeHass(), entry)
+    assert issue in DELETED_ISSUES
+
+
 def test_device_user_with_missing_device_routing_creates_repair_issue() -> None:
     entry = FakeEntry(
         data={CONF_VIDEO_ENABLED: True},

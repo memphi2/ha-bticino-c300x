@@ -82,6 +82,7 @@ from .device_profile import STATION_MODEL, remember_station_model
 from .device_user import (
     device_user_bootstrap_needed,
     device_user_bootstrap_satisfied,
+    routing_reboot_required,
 )
 from .display_patch_sync import async_settle_display_setting, display_setting_pending
 from .display_settings import DISPLAY_SETTING_KEYS, display_settings
@@ -110,6 +111,7 @@ from .smartphone_ring_ha import (
     manages_media_user,
     requested_ring_route,
     ring_route_mismatch,
+    store_device_user_status,
 )
 from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
@@ -133,6 +135,8 @@ BASE_PLATFORMS = (
 CAMERA_PLATFORM = "camera"
 SPEAKER_PLATFORM = "media_player"
 _LOGGER = logging.getLogger(__name__)
+# Pauses between the questions while the station's services still start.
+_PENDING_ROUTING_RETRY_SECONDS = (10, 20, 30, 60, 60, 120)
 _GUI_DEPENDENT_ENTITY_KEYS = (
     ("button", "delete_latest_video_message"),
     ("button", "delete_latest_text_memo"),
@@ -340,6 +344,7 @@ class C300XRuntimeManager:
 
             # A reconnect can follow an agent restart the metrics did not show.
             async_schedule_qml_status_refresh(self.hass, self.entry, restarted=False)
+            _schedule_pending_routing_refresh(self.hass, self.entry, api)
             await self._async_refresh_display_registration(api)
 
         self.on_runtime_registration_created = _async_refresh_runtime_registration
@@ -991,6 +996,50 @@ async def _async_sync_device_ui_patch(entry: BticinoC300XConfigEntry) -> bool:
         diagnostics.mark_failure(error, datetime.now(UTC))
         _LOGGER.warning("C300X Display patch status sync failed: %s", error)
         return False
+
+
+def _schedule_pending_routing_refresh(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, api: C300XAgentApi,
+) -> None:
+    """Recheck a pending reboot beside the registration; unloading ends it."""
+    if routing_reboot_required(getattr(getattr(entry, "runtime_data", None), "device_user_status", None)):
+        entry.async_create_background_task(
+            hass, _async_refresh_pending_routing(hass, entry, api), "bticino_c300x pending routing",
+        )
+
+
+async def _async_refresh_pending_routing(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, api: C300XAgentApi,
+) -> None:
+    """Recheck a pending reboot on reconnect without applying the setup again.
+
+    After a reboot the agent answers before the station's own services run and
+    cannot tell their routing yet, so an open answer is asked for again.
+    """
+    from .repair_issues import async_sync_entry_repair_issues
+
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None or getattr(runtime, "api", None) is not api:
+        return
+    before = getattr(runtime, "device_user_status", None)
+    if not routing_reboot_required(before):
+        return
+    for delay in (*_PENDING_ROUTING_RETRY_SECONDS, None):
+        try:
+            status = await api.async_device_user_status()
+        except C300XAgentApiError:
+            status = {}
+        if (
+            getattr(entry, "runtime_data", None) is not runtime
+            or getattr(runtime, "device_user_status", None) is not before
+        ):
+            return
+        if status.get("root_writable") is not None and status.get("device_routing_current") is not None:
+            store_device_user_status(hass, entry, status)
+            async_sync_entry_repair_issues(hass, entry)
+            return
+        if delay is not None:
+            await asyncio.sleep(delay)
 
 
 async def _async_sync_device_user(

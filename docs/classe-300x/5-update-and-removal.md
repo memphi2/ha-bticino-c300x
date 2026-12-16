@@ -96,7 +96,7 @@ disabled by default; enable them only when you need them.
 | **Agent noAuth**, **Agent noAuth maintenance** | Recovery only. Keep them off. |
 | **Agent mDNS discovery** | Keep it on, so Home Assistant finds the station at a new address. |
 | **API firewall patch**, **IPv6 firewall patch** | Open the station's firewall for the agent. Repairs turns on what is needed. Turn IPv6 on only if Home Assistant reaches the station over IPv6. |
-| **Home Assistant media user** | The station access for video and calls. |
+| **Home Assistant media user** | Sets up or restores call routing for Home Assistant. The switch also saves your choice. Turning it off removes the extra Home Assistant recipient for smartphone forwarding. |
 | **Native MQTT bridge**, **Legacy MQTT bridge** | Local MQTT. **Legacy MQTT bridge** off keeps fquinto's old bridge off. |
 | **Reboot**, **Restart device agent**, **Reload device display** | Restart the station, the agent or the display. |
 | **Remove device agent** | See [below](#remove-the-device-agent). |
@@ -158,8 +158,12 @@ does not uninstall the device agent and does not reset the station.
 same as deleting the entry. Use it only when you want the agent gone.
 
 1. Choose a time with no active call or recording.
-2. Enable the **Remove device agent** button on the device page and press it.
-3. Keep the Home Assistant entry until the removal reports its result.
+2. Turn off **Home Assistant media user**. If the switch is hidden, enable
+   it on the device page first.
+3. If Home Assistant asks for a station reboot, press **Reboot** and wait
+   for the station to reconnect. Restarting just the agent is not enough.
+4. Enable the **Remove device agent** button on the device page and press it.
+5. Keep the Home Assistant entry until the removal reports its result.
 
 What it does:
 

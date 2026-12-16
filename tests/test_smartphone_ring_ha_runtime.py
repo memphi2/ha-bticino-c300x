@@ -58,6 +58,72 @@ def _fixture(preference, responses, *, media=True, user=True, mode="enabled"):
     return hass, entry, session
 
 
+def test_pending_routing_reconnect_rechecks_without_writing(monkeypatch):
+    hass, entry, session = _fixture(True, [
+        _status(True, device_routing_current=False, root_writable=True),
+        _status(True, device_routing_current=True, root_writable=False),
+    ])
+    sync = Mock()
+    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", sync)
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    readiness = media_readiness(entry)
+    assert "station_reboot_required" in readiness["warnings"]
+    assert readiness["recommended_action"] == "reboot_station"
+    assert readiness["media_user_ok"] is False
+    for _ in range(2):
+        asyncio.run(runtime_manager._async_refresh_pending_routing(hass, entry, entry.runtime_data.api))
+    assert [r["args"][0] for r in session.requests] == ["GET", "GET"]
+    assert "station_reboot_required" not in media_readiness(entry)["warnings"]
+    sync.assert_called_once_with(hass, entry)
+
+
+@pytest.mark.parametrize("settled", [True, False])
+def test_pending_routing_is_asked_again_until_the_station_services_run(monkeypatch, settled):
+    pending = _status(True, device_routing_current=False, root_writable=True)
+    starting = _status(True, device_routing_current=None, root_writable=False)
+    running = _status(True, device_routing_current=settled, root_writable=False)
+    hass, entry, session = _fixture(True, [pending, starting, starting, running])
+    tasks, waits, real_sleep = [], [], asyncio.sleep
+    entry.async_create_background_task = lambda _hass, coro, _name: tasks.append(asyncio.ensure_future(coro))
+    sync = Mock()
+    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", sync)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        assert "station_reboot_required" in media_readiness(entry)["warnings"]
+        await real_sleep(0)
+
+    async def reconnect():
+        await runtime_manager._async_sync_device_user(hass, entry)
+        monkeypatch.setattr(runtime_manager.asyncio, "sleep", sleep)
+        runtime_manager._schedule_pending_routing_refresh(hass, entry, entry.runtime_data.api)
+        await asyncio.gather(*tasks)
+
+    asyncio.run(reconnect())
+    assert waits == [10, 20]
+    assert [r["args"][0] for r in session.requests] == ["GET"] * 4
+    assert ("station_reboot_required" in media_readiness(entry)["warnings"]) is not settled
+    sync.assert_called_once_with(hass, entry)
+
+
+def test_pending_routing_recheck_ends_and_yields_to_a_newer_status(monkeypatch):
+    pending = _status(True, device_routing_current=False, root_writable=True)
+    starting = _status(True, device_routing_current=None, root_writable=False)
+    limit = len(runtime_manager._PENDING_ROUTING_RETRY_SECONDS)
+    for newer in (False, True):
+        hass, entry, session = _fixture(True, [starting] * (limit + 1))
+        entry.runtime_data.device_user_status = pending
+
+        async def sleep(_seconds, entry=entry, newer=newer):
+            if newer:
+                entry.runtime_data.device_user_status = _status(True)
+
+        monkeypatch.setattr(runtime_manager.asyncio, "sleep", sleep)
+        asyncio.run(runtime_manager._async_refresh_pending_routing(hass, entry, entry.runtime_data.api))
+        assert len(session.requests) == (2 if newer else limit + 1)
+        assert (entry.runtime_data.device_user_status is pending) is not newer
+
+
 def _writes(session):
     return [r["kwargs"]["json"] for r in session.requests if r["args"][0] == "POST"]
 
@@ -174,6 +240,55 @@ def test_manual_switch_checks_the_requested_route(monkeypatch, applied):
     assert _writes(session)[0][RING] is True
 
 
+@pytest.mark.parametrize("route", [None, False, True])
+@pytest.mark.parametrize("in_data", [False, True])
+def test_media_switch_survives_reload(monkeypatch, route, in_data):
+    restored = _status(False, device_routing_applied=False)
+    hass, entry, session = _fixture(route, [restored, restored, _status(bool(route))])
+    if in_data:
+        entry.data.update(entry.options)
+        entry.options.clear()
+    entry.options["other_setting"] = "untouched"
+    entry.data["homeassistant_media_user_bootstrapped"] = True
+    hass.config_entries.async_update_entry.side_effect = lambda target, *, options: setattr(target, "options", options)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    switch._status = _status(bool(route))
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+
+    asyncio.run(switch.async_turn_off())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert _writes(session) == [{"confirm": "restore_ha_user_setup"}]
+    assert entry.options["create_homeassistant_user"] is False
+    assert entry.options.get(RING, entry.data.get(RING)) is (None if route is None else False)
+    assert entry.options["other_setting"] == "untouched"
+
+
+def test_media_switch_reenables_setup_on_explicit_request(monkeypatch):
+    hass, entry, session = _fixture(False, [_status(False), _status(False), _status(False)], user=False)
+    entry.data["homeassistant_media_user_bootstrapped"] = True
+    hass.config_entries.async_update_entry.side_effect = lambda target, *, options: setattr(target, "options", options)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+
+    asyncio.run(switch.async_turn_on())
+    asyncio.run(runtime_manager._async_sync_device_user(hass, entry))
+    assert entry.options["create_homeassistant_user"] is True
+    assert [r["args"][0] for r in session.requests] == ["GET", "POST", "GET"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_unconfirmed_media_switch_keeps_saved_choice(monkeypatch, enabled):
+    hass, entry, _ = _fixture(None, [_status(False, device_routing_applied=not enabled)], user=not enabled)
+    switch = C300XHomeAssistantMediaUserSetupSwitch(entry)
+    switch.hass = hass
+    monkeypatch.setattr(switch, "_store_status", AsyncMock())
+    with pytest.raises(HomeAssistantError, match="did not confirm"):
+        asyncio.run(switch.async_turn_on() if enabled else switch.async_turn_off())
+    hass.config_entries.async_update_entry.assert_not_called()
+
+
 def test_general_media_repair_carries_the_route_and_never_switches_forwarding_mode(monkeypatch):
     hass, entry, session = _fixture(True, [_status(False), _status(True),
                                            {"ok": True, "checks": {}}, _status(True)])
@@ -193,6 +308,7 @@ def test_restoring_media_user_cannot_silently_leave_its_route(monkeypatch, reply
     monkeypatch.setattr(switch, "_store_status", AsyncMock())
     with pytest.raises(HomeAssistantError):
         asyncio.run(switch.async_turn_off())
+    hass.config_entries.async_update_entry.assert_not_called()
     assert len(_writes(session)) == 1
     assert _writes(session)[0]["confirm"] == "restore_ha_user_setup"
 

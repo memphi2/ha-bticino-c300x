@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "La suppression n’a pas commencé. Redémarrez la station, attendez sa reconnexion et réessayez."
+    },
+    "routing_restore_required": {
+      "message": "La suppression n’a pas commencé. Désactivez d’abord « Patch utilisateur Home Assistant » sur la page de l’appareil. Activez le commutateur s’il est masqué."
+    },
     "alarm_not_configured": {
       "message": "Aucune entité alarm_control_panel n'est configurée."
     },
@@ -2257,6 +2263,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title} : redémarrer la station",
+      "description": "La station utilise encore l’ancien routage des appels ou les fichiers système sont encore accessibles en écriture. En dehors des appels et des enregistrements, appuyez sur « Redémarrer » sur la page de l’appareil. Redémarrer l’agent seul ne suffit pas."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title} : Rétablir le tactile sur la page 0",
       "description": "Après la réinstallation, la station n’a pas pu confirmer le tactile chiffré. Démarrez le moteur de rendu, puis ouvrez les pages de l’écran dans les réglages de cette station et enregistrez à nouveau la page 0. Pour l’affichage seul, effacez d’abord l’adresse tactile."
@@ -2519,7 +2529,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title} : Événement de sonnette et ouverture de porte sur le poste extérieur par défaut",
-      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez chaque automatisation créée depuis un blueprint de sonnette (Doorbell notification, Ring Call Android ou iOS phone alert, Ring capture) et sélectionnez sa nouvelle entrée Doorbell. Sinon, elle ne s’exécute pas.\n2. Vérifiez vos autres automatisations. Le guide de migration 3.1 explique comment remplacer les anciens filtres et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
+      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Dans chaque automatisation (Doorbell notification, Ring Call Android ou iOS phone alert, Ring capture), choisissez Monitor. Pour une seule entrée, sélectionnez aussi Entrance.\n2. Vérifiez vos autres automatisations. Le guide de migration 3.1 explique comment remplacer les anciens filtres et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
     }
   },
   "selector": {

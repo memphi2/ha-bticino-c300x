@@ -13,7 +13,7 @@ from .const import (
     SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT,
     SMARTPHONE_FORWARDING_STATE_UNPROVISIONED,
 )
-from .device_user import device_user_ready
+from .device_user import device_user_ready, routing_reboot_required
 from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .forwarding import forwarding_state_from_value
@@ -92,6 +92,8 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
         getattr(getattr(runtime_data, "event_state", None), "smartphone_forwarding_mode", None)
     )
     device_user_status = getattr(runtime_data, "device_user_status", {})
+    if routing_reboot_required(device_user_status):
+        warnings.append("station_reboot_required")
     ring_route = reported_ring_route(device_user_status) if isinstance(device_user_status, Mapping) else None
     forwarding_homeassistant = forwarding_state == SMARTPHONE_FORWARDING_MODE_HOME_ASSISTANT or (
         forwarding_state == SMARTPHONE_FORWARDING_MODE_ENABLED and ring_route is True
@@ -195,6 +197,8 @@ def media_user_ready(
 ) -> bool | None:
     """Return whether the dedicated media user and route state are ready."""
 
+    if isinstance(device_user_status, Mapping) and device_user_status.get("device_routing_current") is False:
+        return False
     user_check = self_test_check_ok(checks, "homeassistant_user")
     routing_check = self_test_check_ok(checks, "device_routing")
     if user_check is not None or routing_check is not None:

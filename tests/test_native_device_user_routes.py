@@ -41,7 +41,7 @@ def route_binary(request, tmp_path_factory):
 )] + [("restore", "restore-failure"), ("restore", "false"), ("restore", "phone-remove-failure"),
      ("restore", "invalid-json"), ("ensure", "invalid-json"), ("status", "c100x"), ("ensure", "c100x"),
      ("restore", "c100x"),
-     ("ensure", "busy-root"), ("restore", "busy-root"),
+     ("status", "busy-root"), ("ensure", "busy-root"), ("restore", "busy-root"),
      # A label write that hangs: SIGTERM at the write deadline, the script's
      # rollback, then 504; one that ignores the signal is killed after the grace.
      ("ensure", "label-timeout"), ("restore", "label-timeout"),

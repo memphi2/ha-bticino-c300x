@@ -1,7 +1,7 @@
 # Current Legal and Provenance Audit Snapshot
 
-Source review: 2026-11-28. Scope: integration and native agent `3.5.0`, the
-joint package for the Classe 300X and the Classe 100X.
+Source review: 2026-12-16. Scope: integration and native agent `3.7.0`
+at commit `9c69fb4d` for the Classe 300X and the Classe 100X.
 The station settings panel and ring-call controls use the existing Qt runtime
 on the device. The package includes the project's QML, JavaScript, patch script
 and native agent, not the vendor settings page or the vendor GUI executable.
@@ -32,9 +32,14 @@ an original firmware file supplied locally, but no such fixture is checked in.
 Masked target names follow the other binary patches; masking is a naming
 convention, not a security control or legal clearance.
 
-The prior audit dated 2026-11-08 is superseded; its full text remains in
-Git history. Its search results and release-artifact checks are not evidence for
-the current code or a future release.
+The source-policy check passed for 2,061 tracked files. The current public
+history starts with the 3.6.0 snapshot. It does not establish authorship of
+individual contributions made before that snapshot.
+
+Separately, the published [3.6.0 release](https://github.com/memphi2/ha-bticino-c300x/releases/tag/v3.6.0)
+ZIP, build metadata and SPDX document matched their published SHA-256 checksums.
+The ZIP's `LICENSE` and `NOTICE` matched the files in the reviewed source.
+These checks do not cover a 3.7.0 release package.
 
 ## Dependencies and Distribution
 
@@ -78,7 +83,7 @@ for externally reachable deployments. The 2026-11-07 installer follow-up records
 the remaining device-protocol exception as `LEGACY-SSH-001`; changing the client
 does not eliminate the legacy cryptography or host-identity limitation.
 
-`PRIVACY.md` describes the local data flow, bounded RAM-only media cache, Recorder
+`PRIVACY.md` describes recording permissions, local data flow, bounded RAM-only media cache, Recorder
 exclusions for new memo text entries, and the independent retention of old
 history, exports, recordings, and backups.
 
@@ -126,7 +131,7 @@ SVG files and the three stand-ins.
 - No legal clearance for third-party codecs, libraries, or trademarks.
 - No device installation, firmware modification, or live load measurement in
   this review. Earlier device tests do not validate this release candidate.
-- No final release ZIP, release signatures, or remote attestations checked.
+- No 3.7.0 release ZIP, release signatures, or remote attestations checked.
 
 ## Repeatable Checks
 

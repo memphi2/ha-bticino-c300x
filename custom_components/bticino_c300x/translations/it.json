@@ -2009,6 +2009,12 @@
     }
   },
   "exceptions": {
+    "station_reboot_required": {
+      "message": "La rimozione non è iniziata. Riavvia la stazione, attendi la riconnessione e riprova."
+    },
+    "routing_restore_required": {
+      "message": "La rimozione non è iniziata. Disattiva prima «Patch utente Home Assistant» nella pagina del dispositivo. Abilita l’interruttore se è nascosto."
+    },
     "alarm_not_configured": {
       "message": "Nessuna entità pannello di allarme configurata."
     },
@@ -2257,6 +2263,10 @@
     }
   },
   "issues": {
+    "station_reboot_required": {
+      "title": "{entry_title}: riavvia la stazione",
+      "description": "La stazione usa ancora il precedente inoltro delle chiamate o i file di sistema sono ancora scrivibili. Quando non ci sono chiamate o registrazioni in corso, premi «Riavvia» nella pagina del dispositivo. Riavviare solo l’agente non basta."
+    },
     "dashboard_touch_repair_required": {
       "title": "{entry_title}: Ripristina il tocco sulla pagina 0",
       "description": "Dopo la reinstallazione, la stazione non ha potuto confermare il tocco cifrato. Avvia il renderer, apri le pagine del display nelle impostazioni di questa stazione e salva di nuovo la pagina 0. Per la sola visualizzazione, cancella prima l’indirizzo touch."
@@ -2519,7 +2529,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "{entry_title}: Evento campanello e apertura porta sul posto esterno predefinito",
-      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
+      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. In ogni automazione (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture) seleziona Monitor. Per un solo ingresso, seleziona anche Entrance.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
     }
   },
   "selector": {

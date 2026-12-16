@@ -631,11 +631,12 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
 1. Set **Forwarding** to **Home Assistant**.
 2. Open **Settings > Automations & scenes > Blueprints** and create an
    automation from **BTicino Ring capture**.
-3. Select the **Doorbell ring event** of the outdoor unit to record, or the
-   station's **Station ring** event to record every ring at once, and the
-   length (5 seconds by default, 1-15).
+3. Select the **Monitor**. Leave **Entrance** empty to record calls from
+   every entrance on that monitor, or select one outdoor unit. Choose the
+   recording length (5 seconds by default, 1-15).
 4. **Include audio** is on by default and **answers the call** to record
-   sound. Turn it off for video only. A card that shows the ring does not
+   sound. Turn it off for video only. Check [recording permissions](../../PRIVACY.md#video-and-audio)
+   before enabling the automation. A card that shows the ring does not
    prevent the recording.
 
 MP4 files go to `/media/c300x/` and show up in the card's history, with
@@ -750,15 +751,15 @@ Blueprints** at its start. If one is missing, restart Home Assistant once.
 | **BTicino Calendar display reminder** | Shows a notice on the station before a calendar event. |
 | **BTicino Visitor description announcement** | Says the [visitor description](#visitor-description) of a ring on speakers in the house, with a text-to-speech entity you choose; optionally only while your own conditions hold, for example someone is home. |
 
-The ring blueprints start from the **Doorbell ring event** of the outdoor
-unit you select and act on that unit's call. For the fastest reaction select
-the station's **Station ring** event instead: it fires at once with every
-ring, the unit's event as soon as the station names the caller (about 0.3 s,
-at most 1 s). The calendar reminder takes the station device. The strict
+In each ring blueprint, select the indoor **Monitor**. Leave **Entrance**
+empty to react immediately to every Ring Call at that monitor. To react
+only at the front door, select its outdoor unit: the automation then waits
+until the monitor identifies that entrance. Call actions use the triggering
+call; the phone remains a separate notification destination.
+The calendar reminder takes the station device. The strict
 phrase decision takes the station, which opens the door of the unit that
-called, or one outdoor unit. The **Floor bell** event of the indoor station
-works only with the doorbell notification: it starts no call, so the phone
-alerts have nothing to answer and the ring captures nothing to record.
+called, or one outdoor unit. The wired floor bell starts no call; use its
+**Floor bell** event in a separate automation.
 
 The Android and iOS phone alerts need the Home Assistant Companion app and
 an answerable ring call. Use **Forwarding** on **Home Assistant**, or

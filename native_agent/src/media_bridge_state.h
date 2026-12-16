@@ -91,6 +91,10 @@ typedef struct {
     bool stop_in_progress;
     unsigned long media_generation;
     unsigned long scoped_owner;
+    struct {
+        char path[80];
+        long long until_ms;
+    } scoped_retry[16];
     unsigned long scoped_snapshot_generation;
     char scoped_snapshot_path[80];
     struct c300x_scoped_snapshot *scoped_snapshot;

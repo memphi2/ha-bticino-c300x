@@ -3566,6 +3566,37 @@ static void scoped_failed_play(const char *reason) {
     expect_play_failure(reason);
 }
 
+static void scoped_retry_after_refusal(void) {
+    const char *path = "/outdoor-units/20/video";
+    scoped_failed_play("scoped_sip_answer_486");
+    int closed = 1;
+    atomic_store(&station_busy, 0);
+    for (int i = 0; i < 12; i++) {
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", path, "") == 503);
+        assert(strstr(rtsp_response, "Retry-After: "));
+        close(fd);
+        wait_disconnects(++closed);
+    }
+    assert(atomic_load(&ondemand_invites) == 1);
+    char json[C300X_VIEW_START_JSON_SIZE];
+    start_json(json, sizeof(json));
+    assert(strstr(json, "\"fixed\":{\"code\":\"scoped_sip_answer_486\""));
+    int fd = scoped_open("/outdoor-units/21/video");
+    assert(rtsp_request(fd, "PLAY", "/outdoor-units/21/video", "") == 200);
+    close(fd);
+    wait_disconnects(++closed);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 503);
+    close(fd);
+    wait_disconnects(++closed);
+    atomic_store(&clock_offset, 5100);
+    fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    close(fd);
+    wait_disconnects(++closed);
+}
+
 /* A ring takes over a fixed view and gets the microphone, also from a view that talked. */
 static void scoped_ring_talkback(const char *path) {
     atomic_store(&station_busy, 0);
@@ -3874,6 +3905,63 @@ static void expect_view_event(int nth, const char *view) {
     snprintf(want, sizeof(want), "{\"view\":%s}", view);
     if (strcmp(data, want)) fprintf(stderr, "view event %d: %s\n", nth, data);
     assert(!strcmp(data, want));
+}
+
+static void module_view(const char *test) {
+    bool side = !strcmp(test, "scoped_module_side");
+    const char *path = side ? "/outdoor-units/21/video" : "/outdoor-units/20/video";
+    char data[4096];
+    atomic_store(&station_busy, 0);
+    if (!strcmp(test, "scoped_module_inventory")) {
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        assert(!strstr(data, "module-"));
+        const char *front = strstr(data, "\"id\":\"20\""), *other = strstr(data, "\"id\":\"21\"");
+        const char *yes = "\"unit_stream_supported\":true,\"on_demand_supported\":true";
+        const char *no = "\"unit_stream_supported\":false,\"on_demand_supported\":false";
+        assert(front && strstr(front, yes) && strstr(front, yes) < strchr(front, '}'));
+        assert(other && strstr(other, no) && strstr(other, no) < strchr(other, '}'));
+        assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}",
+                         data, sizeof(data)) == 409);
+        assert(strstr(data, "unit_video_unsupported"));
+        return;
+    }
+    if (!strcmp(test, "scoped_module_ring")) {
+        bus("*8*1#1#4#20*11##");
+        station_send("INVITE", 1, station_sdp);
+        wait_ring_code(183, 1);
+        bus("*8*9#1#4*21##");
+        wait_event("call.caller_identified", 1, data, sizeof(data));
+        assert(strstr(data, "\"unit\":\"21\""));
+        station_send("CANCEL", 1, NULL);
+        wait_ring_code(200, 1);
+        wait_event("doorbell.media.closed", 1, NULL, 0);
+        assert(!atomic_load(&ondemand_invites));
+        return;
+    }
+    if (!strcmp(test, "scoped_module_station")) {
+        int fd = rtsp_open();
+        assert(rtsp_play(fd, "/doorbell") == 200);
+        expect_log("Imodule-20");
+        close(fd);
+        return;
+    }
+    int fd = scoped_open(path);
+    if (!strcmp(test, "scoped_module_change")) assert(rename("next.json", "modules.json") == 0);
+    if (!strcmp(test, "scoped_module_refuse") || !strcmp(test, "scoped_module_change")) {
+        assert(rtsp_request(fd, "PLAY", path, "") == 503);
+        expect_play_failure("scoped_sip_module_unavailable");
+        assert(!atomic_load(&ondemand_invites));
+    } else {
+        assert(rtsp_request(fd, "PLAY", path, "") == 200);
+        /* As in scoped_live: the slot is marked played after the 200. */
+        assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+        expect_log(side ? "Imodule-21" : !strcmp(test, "scoped_module_numeric") ? "I20" : "Imodule-20");
+        expect_view(side ? "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}"
+                         : "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
+        send_video(atomic_load(&scoped_port), 98, 0x20);
+        expect_video(fd, 0x20);
+    }
+    close(fd);
 }
 
 static void scoped_live(int named) {
@@ -5065,6 +5153,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_suite") == 0) scoped_reject_answer(BAD_VIDEO_SUITE);
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
+    else if (!strncmp(argv[1], "scoped_module_", 14)) module_view(argv[1]);
     else if (strcmp(argv[1], "generic_unusable_answer") == 0) generic_unusable_answer();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
@@ -5100,6 +5189,7 @@ int main(int argc, char **argv) {
         || strcmp(argv[1], "scoped_sip_register_403") == 0 || strcmp(argv[1], "scoped_sip_answer_486") == 0
         || strcmp(argv[1], "scoped_sip_answer_timeout") == 0 || strcmp(argv[1], "scoped_busy") == 0)
         scoped_failed_play(argv[1]);
+    else if (strcmp(argv[1], "scoped_retry_after_refusal") == 0) scoped_retry_after_refusal();
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
     else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);
     else if (strcmp(argv[1], "scoped_bus_switch") == 0) scoped_live(3);

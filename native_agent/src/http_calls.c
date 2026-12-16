@@ -1,7 +1,7 @@
 #include "http_calls.h"
 #include "call_keepalive.h"
 #include "http_scoped_snapshot.h"
-#include "media_default_route.h"
+#include "media_dial.h"
 #include "media_bridge.h"
 #include "http_cameras.h"
 #include "http_intercom.h"
@@ -877,15 +877,18 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
     }
     /* The ring's media shows its caller whatever unit is asked; a view does
      * not. On demand a named unit is dialed itself: the default unit by the
-     * station's default address, another by its full address, which the
-     * station takes verbatim. Only a start that names no unit takes the
+     * station's default address, another by its full address.
+     * Only a start that names no unit takes the
      * station path's own choice, which may be a fallback. */
     const char *where = hub->units.items[index].where;
-    if (!ring && !c300x_outdoor_unit_viewable(&hub->units, index)) {
+    c300x_station_view_default(hub->config, standard, sizeof(standard));
+    const char *dial = index == hub->units.default_index ? standard : where;
+    char address[C300X_MEDIA_DIAL_LEN];
+    if (!ring && (!c300x_outdoor_unit_viewable(&hub->units, index)
+                  || (scoped && !c300x_media_dial_address(dial, address)))) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"unit_video_unsupported\"}\n");
         return;
     }
-    c300x_station_view_default(hub->config, standard, sizeof(standard));
     c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request,
                                        index != hub->units.default_index ? where : scoped ? standard : NULL);
 }
@@ -923,8 +926,9 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         load_units(hub);
         /* Sized for the worst case: a unit list that does not fit is a bug. */
         int video_enabled = hub->config && hub->config->video_enabled && routes->video != NULL;
-        int default_stream = video_enabled && c300x_unit_stream_dial(hub->config, &hub->units, hub->units.default_index);
-        if (units == NULL || !c300x_outdoor_units_json(&hub->units, &hub->doors, c300x_monotonic_ms(), video_enabled, default_stream, units,
+        unsigned station = 0, fixed = 0;
+        if (video_enabled) c300x_media_dial_views(hub->config, &hub->units, &station, &fixed);
+        if (units == NULL || !c300x_outdoor_units_json(&hub->units, &hub->doors, c300x_monotonic_ms(), station, fixed, units,
                                                        C300X_OUTDOOR_UNITS_JSON_SIZE)) {
             c300x_http_send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"out_of_memory\"}\n");
         } else {

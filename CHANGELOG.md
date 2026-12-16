@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On a Classe 100X, **Configure** opens again. Before, it stopped with an
+  error, so no setting could be changed after the setup.
+
 ## v3.6.0 - 2026-12-15
 
 - On a shared bus, you can now filter door unlock and stair light events

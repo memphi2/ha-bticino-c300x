@@ -1,0 +1,15 @@
+# Python 3.14 on Linux. Install wheels only, without dependency resolution.
+# Includes the dependencies of the SPDX validator. Verify with pip check.
+beartype==0.22.9
+boolean.py==5.0
+click==8.5.0
+license-expression==30.4.4
+packaging==26.3
+ply==3.11
+pyparsing==3.3.2
+PyYAML==6.0.3
+rdflib==7.6.0
+semantic-version==2.10.0
+spdx-tools==0.8.5
+uritools==6.1.3
+xmltodict==1.0.4

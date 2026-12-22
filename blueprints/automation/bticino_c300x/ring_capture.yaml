@@ -1,0 +1,155 @@
+blueprint:
+  name: BTicino Ring capture
+  description: Capture a short MP4/WAV/JPEG set when the doorbell of the door station rings. With a speech-to-text entity chosen under Speech and AI in the settings of the integration, a recording with sound is also transcribed and the text is kept with the capture. Optionally compare that transcript with a phrase. Unlocking is off by default.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/ring_capture.yaml
+  input:
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Classe 300X
+            - integration: bticino_c300x
+              model: Classe 100X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
+    duration_seconds:
+      name: Duration
+      description: Capture duration in seconds.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 15
+          mode: slider
+    include_audio:
+      name: Include audio
+      description: Answers the call to record sound. Only use this if you have permission to record the conversation.
+      default: true
+      selector:
+        boolean:
+    capture_file_dir:
+      name: Capture file directory
+      description: Base directory for the private folder of each recording.
+      default: /media/c300x
+      selector:
+        text:
+    phrase_decision:
+      name: Phrase check
+      collapsed: true
+      input:
+        expected_phrase:
+          name: Expected phrase
+          description: Leave empty to skip the check. Requires audio and speech-to-text. Case, punctuation and extra spaces are ignored, but every word must match.
+          default: ""
+          selector:
+            text:
+        unlock_on_match:
+          name: Unlock on match
+          description: Physically opens the calling entrance on a fresh, unused match. Anyone who knows or replays the phrase could open the door.
+          default: false
+          selector:
+            boolean:
+        decision_path:
+          name: Decision file
+          description: Where to write the result of the comparison.
+          default: /media/c300x/analysis/decision.json
+          selector:
+            text:
+
+# The action returns after the transcript; the next ring is recorded meanwhile.
+mode: parallel
+max: 3
+max_exceeded: silent
+
+trigger:
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
+
+variables:
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
+  # An outdoor unit's device hangs below the station, which has the sensors.
+  doorbell_device: "{{ device_id(doorbell_event) }}"
+  c300x_device: "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
+  c300x_entities: "{{ device_entities(c300x_device) | list }}"
+  call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+  press_seq: "{{ trigger.to_state.attributes.press_seq | default(0, true) if trigger.to_state else 0 }}"
+  media_readiness_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% if entity_id.startswith('sensor.')
+            and state_attr(entity_id, 'agent_reachable') is not none
+            and state_attr(entity_id, 'media_user_ok') is not none
+            and state_attr(entity_id, 'ring_call_supported') is not none %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
+  capture_file_dir: !input capture_file_dir
+  expected_phrase: !input expected_phrase
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ entry_id not in ['', none] and call_id not in ['', none] and press_seq | int(0) > 0 }}
+  - condition: template
+    value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
+
+action:
+  - service: bticino_c300x.capture_doorbell_call
+    target:
+      entity_id: "{{ doorbell_event }}"
+    data:
+      call_id: "{{ call_id }}"
+      press_seq: "{{ press_seq | int(0) }}"
+      duration_seconds: !input duration_seconds
+      include_audio: !input include_audio
+      wav_output_dir: "{{ capture_file_dir }}"
+    response_variable: capture
+  - if:
+      - condition: template
+        value_template: >-
+          {{ expected_phrase | trim != '' and capture is mapping
+             and capture.capture_mode == 'ring' and capture.include_audio is true
+             and capture.entry_id == entry_id and capture.call_id == call_id
+             and capture.press_seq == press_seq
+             and capture.transcript is string and capture.transcript | trim != ''
+             and capture.capture_id is string and capture.capture_id is match('^[a-f0-9]{32}$')
+             and capture.metadata_path is string
+             and capture.metadata_path.endswith('/captures/' ~ capture.capture_id ~ '/latest.capture.json') }}
+    then:
+      - service: bticino_c300x.evaluate_ring_analysis
+        target:
+          entity_id: "{{ doorbell_event }}"
+        data:
+          expected_phrase: !input expected_phrase
+          capture_path: "{{ capture.metadata_path }}"
+          decision_path: !input decision_path
+          unlock_on_match: !input unlock_on_match

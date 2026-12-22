@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses staged lines with a station, door or router name or another
+# forbidden value. Enable once with: git config core.hooksPath scripts/hooks
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_repo.py" --staged

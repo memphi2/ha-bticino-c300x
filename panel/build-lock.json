@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "lvgl": {
+    "url": "https://github.com/lvgl/lvgl",
+    "tag": "v9.6.1",
+    "commit": "a57f5f6880774798fed780267f0c7f7ed28e4973"
+  },
+  "toolchain": {
+    "target": "arm-linux-gnueabihf",
+    "cc": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46"
+  },
+  "inputs_sha256": "6a1f0c9c327cc989d7bb11a5ac2f2477e5153c545f04c219203abd4223634bfa",
+  "binary_sha256": "0515cb8957cc9ca0e578fae38080bb37b7585c08f9820d57a2d5f8da880b4d91",
+  "binary_size": 788436
+}

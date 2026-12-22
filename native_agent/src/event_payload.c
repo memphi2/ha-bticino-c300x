@@ -1,0 +1,237 @@
+#include "event_payload.h"
+
+#include "json_util.h"
+#include "media_view_source.h"
+#include "string_util.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define C300X_EVENT_PATH_JSON_LEN ((C300X_MAX_PATH_LEN * 6) + 1)
+#define C300X_EVENT_JSON_QUOTED_LEN(value_len) (((value_len) * 6) + 3)
+
+int c300x_event_payload_needs_doorbell_state(const char *event_type)
+{
+    return event_type != NULL && (
+        strcmp(event_type, "doorbell.pressed") == 0
+        || strcmp(event_type, "doorbell.view_requested") == 0
+        || strcmp(event_type, "doorbell.media.closed") == 0
+    );
+}
+
+static const char *doorbell_state_for_event(const char *event_type)
+{
+    if (event_type == NULL) {
+        return "idle";
+    }
+    if (strcmp(event_type, "doorbell.pressed") == 0) {
+        return "ringing";
+    }
+    if (strcmp(event_type, "doorbell.view_requested") == 0) {
+        return "view_requested";
+    }
+    return "idle";
+}
+
+static int build_doorbell_event_video_json(
+    const struct c300x_config *config,
+    struct c300x_video *video,
+    const char *event_type,
+    char *out,
+    size_t out_len
+)
+{
+    struct c300x_video_status status;
+    char stream_path[C300X_EVENT_PATH_JSON_LEN];
+    char audio_stream_path[C300X_EVENT_PATH_JSON_LEN];
+    char recorder_stream_path[C300X_EVENT_PATH_JSON_LEN];
+    char media_owner_json[C300X_EVENT_JSON_QUOTED_LEN(32)];
+    char external_owner_json[C300X_EVENT_JSON_QUOTED_LEN(32)];
+    char view_json[256];
+    int available;
+    int window_available;
+    int external_media_active;
+    int ring_event_pending;
+    int ring_owner;
+    int unanswered_ring_call;
+    int written;
+
+    if (config == NULL || video == NULL || out == NULL) {
+        return 0;
+    }
+    c300x_video_status(video, &status);
+    ring_event_pending = (
+        event_type != NULL
+        && strcmp(event_type, "doorbell.pressed") == 0
+        && status.ring_receiver_running
+        && status.ring_registered
+        && !status.home_call_running
+        && !status.home_call_active
+        && !status.external_media_active
+    );
+    ring_owner = status.ring_call_active || status.ring_media_active || ring_event_pending;
+    unanswered_ring_call = ring_owner && !status.ring_answer_requested && !status.ring_answered;
+    available = (
+        !status.home_call_running
+        && !status.home_call_active
+        && (
+            ring_event_pending
+            || status.ring_call_active
+            || status.ring_media_active
+            || status.bridge_media_active
+            || status.call_active
+        )
+    );
+    window_available = config->video_enabled && available;
+    external_media_active = status.external_media_active && !available;
+    c300x_json_escape_string(config->video_rtsp_video_path, stream_path, sizeof(stream_path));
+    c300x_json_escape_string(config->video_rtsp_path, audio_stream_path, sizeof(audio_stream_path));
+    c300x_json_escape_string(config->video_rtsp_recorder_path, recorder_stream_path, sizeof(recorder_stream_path));
+    c300x_json_string(ring_owner ? "ring" : status.media_owner, media_owner_json, sizeof(media_owner_json));
+    c300x_json_string(status.external_owner, external_owner_json, sizeof(external_owner_json));
+    c300x_view_source_json(config, &status, view_json, sizeof(view_json));
+    written = snprintf(
+        out,
+        out_len,
+        "{"
+        "\"available\":%s,"
+        "\"window_available\":%s,"
+        "\"stream_path\":\"%s\","
+        "\"audio_stream_path\":\"%s\","
+        "\"recorder_stream_path\":\"%s\","
+        "\"media_owner\":%s,"
+        "\"external_media_active\":%s,"
+        "\"bridge\":{"
+        "\"media_owner\":%s,"
+        "\"external_media_active\":%s,"
+        "\"external_owner\":%s,"
+        "\"ring_receiver_running\":%s,"
+        "\"ring_registered\":%s,"
+        "\"ring_call_active\":%s,"
+        "\"ring_media_active\":%s,"
+        "\"ring_audio_active\":%s,"
+        "\"ring_answer_requested\":%s,"
+        "\"ring_answered\":%s,"
+        "\"ring_hangup_requested\":%s,"
+        "\"unanswered_ring_call\":%s,"
+        "\"clients\":%d,"
+        "\"max_clients\":%d,"
+        "\"view\":%s,"
+        "\"ring_preview_sharing\":%s"
+        "}"
+        "}",
+        (config->video_enabled && available && !external_media_active) ? "true" : "false",
+        window_available ? "true" : "false",
+        stream_path,
+        audio_stream_path,
+        recorder_stream_path,
+        media_owner_json,
+        external_media_active ? "true" : "false",
+        media_owner_json,
+        external_media_active ? "true" : "false",
+        external_owner_json,
+        status.ring_receiver_running ? "true" : "false",
+        status.ring_registered ? "true" : "false",
+        status.ring_call_active ? "true" : "false",
+        status.ring_media_active ? "true" : "false",
+        status.ring_audio_active ? "true" : "false",
+        status.ring_answer_requested ? "true" : "false",
+        status.ring_answered ? "true" : "false",
+        status.ring_hangup_requested ? "true" : "false",
+        unanswered_ring_call ? "true" : "false",
+        status.clients,
+        status.max_clients > 0 ? status.max_clients : 1,
+        view_json,
+        status.max_clients > 1 ? "true" : "false"
+    );
+    return written >= 0 && (size_t)written < out_len;
+}
+
+int c300x_event_payload_build_doorbell_state(
+    const struct c300x_config *config,
+    struct c300x_video *video,
+    const char *event_type,
+    char *out,
+    size_t out_len
+)
+{
+    char doorbell_state_json[32];
+    char video_json[2048];
+    int has_video;
+    int written;
+
+    if (out == NULL || out_len == 0) {
+        return 0;
+    }
+    c300x_json_string(
+        doorbell_state_for_event(event_type),
+        doorbell_state_json,
+        sizeof(doorbell_state_json)
+    );
+    has_video = video != NULL
+        && build_doorbell_event_video_json(config, video, event_type, video_json, sizeof(video_json));
+    written = has_video
+        ? snprintf(out, out_len, "\"doorbell\":%s,\"video\":%s", doorbell_state_json, video_json)
+        : snprintf(out, out_len, "\"doorbell\":%s", doorbell_state_json);
+    return written >= 0 && (size_t)written < out_len;
+}
+
+/* Include the current view also when the event carries a caller media proof. */
+static void build_view_fields(const struct c300x_config *config, struct c300x_video *video, char *out, size_t out_len)
+{
+    struct c300x_video_status status;
+    char view[256];
+
+    memset(&status, 0, sizeof(status));
+    if (video != NULL) {
+        c300x_video_status(video, &status);
+    }
+    c300x_view_source_json(config, &status, view, sizeof(view));
+    snprintf(out, out_len, "\"view\":%s", view);
+}
+
+void c300x_event_payload_build_data_json(
+    const struct c300x_config *config,
+    struct c300x_video *video,
+    const char *event_type,
+    const char *data_json,
+    char *out,
+    size_t out_len
+) {
+    char fields[2304];
+    const char *source = data_json != NULL ? data_json : "{}";
+    size_t source_len;
+    size_t used = 0;
+
+    if (event_type != NULL && strcmp(event_type, C300X_VIEW_CHANGED_EVENT) == 0) {
+        build_view_fields(config, video, fields, sizeof(fields));
+    } else if (!c300x_event_payload_needs_doorbell_state(event_type)
+        || !c300x_event_payload_build_doorbell_state(
+            config,
+            video,
+            event_type,
+            fields,
+            sizeof(fields)
+        )
+    ) {
+        c300x_copy_string(out, out_len, source);
+        return;
+    }
+    source_len = strlen(source);
+    if (source_len < 2 || source[0] != '{' || source[source_len - 1] != '}') {
+        c300x_copy_string(out, out_len, source);
+        return;
+    }
+    if (!c300x_appendf(
+        out,
+        out_len,
+        &used,
+        "%.*s%s%s}",
+        (int)(source_len - 1),
+        source,
+        source_len == 2 ? "" : ",",
+        fields
+    )) {
+        c300x_copy_string(out, out_len, source);
+    }
+}

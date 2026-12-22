@@ -1,0 +1,212 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "home_call_active": {
+        "default": "mdi:phone-in-talk"
+      }
+    },
+    "button": {
+      "delete_latest_video_message": {
+        "default": "mdi:video-minus"
+      },
+      "delete_latest_text_memo": {
+        "default": "mdi:trash-can-outline"
+      },
+      "activate_display_pages": {
+        "default": "mdi:monitor-arrow-down"
+      },
+      "reboot": {
+        "default": "mdi:restart-alert"
+      },
+      "restore_display_pages": {
+        "default": "mdi:monitor-off"
+      },
+      "reload_gui": {
+        "default": "mdi:refresh"
+      },
+      "stair_light": {
+        "default": "mdi:stairs"
+      },
+      "delete_latest_voice_memo": {
+        "default": "mdi:trash-can-outline"
+      },
+      "door": {
+        "default": "mdi:lock-open-variant"
+      },
+      "assist_listen": {
+        "default": "mdi:microphone-message"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-outgoing"
+      },
+      "intercom_hangup": {
+        "default": "mdi:phone-hangup"
+      },
+      "intercom_general_call": {
+        "default": "mdi:phone-ring"
+      },
+      "intercom_pager_call": {
+        "default": "mdi:bullhorn"
+      },
+      "learn_hum_filter": {
+        "default": "mdi:waveform"
+      }
+    },
+    "camera": {
+      "doorbell_camera": {
+        "default": "mdi:cctv"
+      },
+      "unit_camera": {
+        "default": "mdi:cctv"
+      }
+    },
+    "event": {
+      "call_outcome": {
+        "default": "mdi:phone-log"
+      },
+      "doorbell_event": {
+        "default": "mdi:doorbell-video"
+      },
+      "ring": {
+        "default": "mdi:doorbell-video"
+      },
+      "door": {
+        "default": "mdi:door-open"
+      },
+      "stair_light": {
+        "default": "mdi:stairs"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-in-talk"
+      }
+    },
+    "select": {
+      "smartphone_forwarding_mode": {
+        "default": "mdi:cellphone-arrow-down"
+      },
+      "pipeline": {
+        "default": "mdi:robot-happy-outline"
+      },
+      "vad_sensitivity": {
+        "default": "mdi:account-voice-off"
+      },
+      "mqtt_bridge": {
+        "default": "mdi:transit-connection-variant"
+      }
+    },
+    "sensor": {
+      "device_cpu": {
+        "default": "mdi:cpu-64-bit"
+      },
+      "device_memory": {
+        "default": "mdi:memory"
+      },
+      "device_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "flash_writes": {
+        "default": "mdi:harddisk"
+      },
+      "station_started": {
+        "default": "mdi:restart"
+      },
+      "voicemail_messages": {
+        "default": "mdi:video-box"
+      },
+      "text_memos": {
+        "default": "mdi:text-box-outline"
+      },
+      "voice_memos": {
+        "default": "mdi:microphone-message"
+      },
+      "call": {
+        "default": "mdi:phone-ring",
+        "state": {
+          "idle": "mdi:phone-hangup",
+          "answered": "mdi:phone-in-talk",
+          "viewing": "mdi:cctv"
+        }
+      },
+      "visitor_description": {
+        "default": "mdi:account-eye"
+      },
+      "hum_profile": {
+        "default": "mdi:sine-wave"
+      }
+    },
+    "number": {
+      "ringer_volume": {
+        "default": "mdi:volume-high"
+      }
+    },
+    "switch": {
+      "wifi_power_save": {
+        "default": "mdi:wifi-cog"
+      },
+      "soft_busy_tone": {
+        "default": "mdi:phone-hangup"
+      },
+      "assist_listening_tone": {
+        "default": "mdi:music-note",
+        "state": {
+          "off": "mdi:music-note-off"
+        }
+      },
+      "answering_machine": {
+        "default": "mdi:voicemail"
+      },
+      "ringer_mute": {
+        "default": "mdi:bell-off"
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "default": "mdi:bullhorn-outline",
+        "state": {
+          "playing": "mdi:bullhorn"
+        }
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "default": "mdi:account-voice",
+        "state": {
+          "listening": "mdi:microphone",
+          "processing": "mdi:chat-processing",
+          "responding": "mdi:bullhorn"
+        }
+      }
+    },
+    "notify": {
+      "panel_notice": {
+        "default": "mdi:message-badge"
+      }
+    }
+  },
+  "services": {
+    "send_alert": {
+      "service": "mdi:message-alert"
+    },
+    "play_message": {
+      "service": "mdi:play-box"
+    },
+    "stop_doorbell_video": {
+      "service": "mdi:video-off"
+    },
+    "activate_doorbell_video": {
+      "service": "mdi:video"
+    },
+    "unlock_call": {
+      "service": "mdi:lock-open"
+    },
+    "reply_to_call": {
+      "service": "mdi:account-voice"
+    },
+    "receive_visitor": {
+      "service": "mdi:account-voice-outline"
+    },
+    "panel_message": {
+      "service": "mdi:message-badge"
+    }
+  }
+}

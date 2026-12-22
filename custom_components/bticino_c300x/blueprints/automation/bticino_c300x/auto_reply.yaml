@@ -1,0 +1,130 @@
+blueprint:
+  name: BTicino Automatic reply
+  description: Answer a still ringing call, speak one sentence at the entrance and hang up. Use a Classe 300X with PCMU. Choose a text-to-speech entity in Speech and AI. Do not combine with an answering recording for the same ring.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/auto_reply.yaml
+  input:
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Classe 300X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
+    message:
+      name: Reply
+      description: The sentence the visitor will hear.
+      selector:
+        text:
+    delay_seconds:
+      name: Wait before answering
+      description: Give someone time to answer first. Another press restarts the wait.
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: s
+          mode: slider
+    only_when:
+      name: Only when
+      description: Conditions checked after the wait, for example that nobody is home.
+      default: []
+      selector:
+        condition:
+
+mode: restart
+
+trigger:
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
+
+variables:
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
+  # An outdoor unit's device hangs below the station, which has the sensors.
+  doorbell_device: "{{ device_id(doorbell_event) }}"
+  c300x_device: "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
+  c300x_entities: "{{ device_entities(c300x_device) | list }}"
+  call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+  press_seq: "{{ trigger.to_state.attributes.press_seq | default(0, true) if trigger.to_state else 0 }}"
+  forwarding_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% set options = state_attr(entity_id, 'options') or [] %}
+      {% if entity_id.startswith('select.')
+            and 'homeassistant' in options and 'blocked' in options %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  media_readiness_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% if entity_id.startswith('sensor.')
+            and state_attr(entity_id, 'agent_reachable') is not none
+            and state_attr(entity_id, 'media_user_ok') is not none
+            and state_attr(entity_id, 'ring_call_supported') is not none %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ entry_id not in ['', none] and call_id not in ['', none] and press_seq | int(0) > 0 }}
+  - condition: template
+    value_template: >-
+      {% set mode = state_attr(forwarding_entity, 'state') %}
+      {{ mode == 'homeassistant' or
+         (mode == 'enabled' and state_attr(media_readiness_entity, 'forwarding_state') == mode
+          and state_attr(media_readiness_entity, 'forwarding_homeassistant') is true) }}
+  - condition: template
+    value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
+
+action:
+  - delay:
+      seconds: !input delay_seconds
+  - condition: and
+    conditions: !input only_when
+  - condition: template
+    value_template: >-
+      {{ states(doorbell_event) == trigger.to_state.state
+         and state_attr(doorbell_event, 'call_id') == call_id
+         and state_attr(doorbell_event, 'press_seq') == press_seq
+         and device_id(doorbell_event) == doorbell_device
+         and (not entrance or device_attr(doorbell_device, 'via_device_id') == station) }}
+  - service: bticino_c300x.reply_to_call
+    target:
+      entity_id: "{{ doorbell_event }}"
+    data:
+      call_id: "{{ call_id }}"
+      press_seq: "{{ press_seq | int(0) }}"
+      message: !input message

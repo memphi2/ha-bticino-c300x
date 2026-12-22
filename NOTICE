@@ -1,0 +1,132 @@
+BTicino C300X/C100X Home Assistant Integration
+Copyright 2026 ha-bticino-c300x contributors
+
+This product includes software developed for the BTicino C300X Home Assistant
+Integration project.
+
+This project is an independent community project. It is not affiliated with,
+endorsed by, sponsored by, or certified by BTicino, Legrand, Home Assistant,
+Nabu Casa, HACS, OpenAI, Anthropic, or other referenced projects.
+
+BTicino, Classe 300X, Classe 100X, Legrand, Home Assistant, HACS, Nabu Casa,
+OpenAI, Codex, Anthropic, Claude, Ko-fi and other referenced names are trademarks or names of their respective owners.
+They are used only for compatibility, attribution, and descriptive reference.
+
+The project acknowledges public community research and reference work,
+including SlyOldFox's c300x-controller project, which is licensed under the
+Apache License, Version 2.0. This repository must not vendor or copy that
+controller source tree.
+
+The project thanks SlyOldFox for the public C300X groundwork and original
+community controller work.
+
+This repository must not contain BTicino/Legrand firmware images, extracted
+firmware trees, Android APKs, local device backups, local secrets, or copied
+stock device QML pages.
+
+Optional standalone WLAN filter (wlan_filter/)
+
+Copyright 2026 ha-bticino-c300x contributors. The Linux kernel modules, corresponding source and
+build script are licensed under GPL-2.0-only. The release package carries the
+three modules in wlan_filter/ together with their complete source, the build
+script and the kernel build patch. See wlan_filter/COPYING for the license,
+wlan_filter/README.md for the build and wlan_filter/SHA256SUMS for the module
+checksums. They are separate works: not linked to the integration or included
+in the agent bundle.
+
+Native agent (device_agent/armhf/c300x-agent-native)
+
+The agent is built from the sources in this repository with GCC 15.2.0
+(Ubuntu 15.2.0-16ubuntu1 cross compiler) for armhf, against the C library of
+the station, which is not part of this package. What the executable contains:
+
+- It is linked dynamically to the station's own libpthread.so.0, libdl.so.2,
+  libc.so.6 and ld-linux-armhf.so.3 (GNU C Library, LGPL 2.1 or later). These
+  are neither shipped nor changed; the agent runs on the library the station
+  has, so it is always linked against a library the user can replace.
+- The agent's own program is linked without glibc start-up files
+  (-nostartfiles): its entry point is native_agent/src/arm_start.S of this
+  project, and no glibc code is linked into it statically.
+- The executable carries three small preload libraries of this project as
+  data (built from native_agent/qt5/qrc_overlay.c,
+  native_agent/preload/unchanged_save.c and
+  native_agent/preload/swipe_threshold.c and embedded by the *_blob.S file
+  next to each). They are linked as ordinary shared libraries, so each one
+  contains the start-up stubs crti.o and crtn.o of the cross compiler's GNU C
+  Library (LGPL 2.1 or later, with the exception that allows their compiled
+  form to be linked into any program and distributed without restriction)
+  and GCC's crtbeginS.o and crtendS.o (GPL 3 or later with the
+  GCC Runtime Library Exception 3.1). Like the agent, they are linked
+  dynamically to the station's own libdl.so.2 and libc.so.6.
+- Apart from these start-up stubs, the only code in the executable that is
+  not from this repository is a few routines of GCC's libgcc (integer
+  division and double conversion, for example __udivsi3, __udivmoddi4,
+  __aeabi_i2d). They are under GPL 3 or later with the
+  GCC Runtime Library Exception 3.1, which allows the program to be
+  distributed under its own license. Their source is that of GCC 15.2.0.
+- Libraries the agent loads at runtime when the station has them (libgnutls,
+  libcurl, libsrtp, libspeex, libz, libexpat) belong to the station and are
+  under their own licenses. They are not shipped.
+
+The source of the whole agent is this repository, and
+native_agent/build-lock.json ties it to the shipped executable.
+
+Smart Home panel (device_agent/c300x-panel)
+
+The panel executable is built from panel/ of this repository and LVGL 9.6.1
+(https://github.com/lvgl/lvgl, tag v9.6.1, commit
+a57f5f6880774798fed780267f0c7f7ed28e4973) with GCC 15.2.0 (Ubuntu
+15.2.0-16ubuntu1 cross compiler) for armhf. Apart from this project's own
+code it contains:
+
+- LVGL's core, software renderer and evdev input driver, MIT licence,
+  Copyright (c) 2025 LVGL Kft.
+- LVGL's built-in Montserrat fonts in the sizes 14, 16, 18, 20, 24, 32 and
+  48 px. Their glyphs come from the Montserrat font (Copyright 2011 The
+  Montserrat Project Authors, SIL Open Font License 1.1) and from the
+  Font Awesome 5 Free fonts (Fonticons, Inc., fonts under the SIL Open Font
+  License 1.1).
+- TJpgDec R0.03, the JPEG decoder in LVGL's src/libs/tjpgd, (C) ChaN, 2021,
+  under ChaN's own free licence.
+- The cubic Bezier easing in LVGL's src/misc/lv_math.c, MIT licence,
+  Copyright (c) 2014 Gaëtan Renaudeau.
+- A few integer division routines of GCC's libgcc (__udivsi3, __divsi3,
+  __aeabi_ldivmod, __udivmoddi4). They are under GPL 3 or later with the
+  GCC Runtime Library Exception 3.1, which allows the program to be
+  distributed under its own license. Their source is that of GCC 15.2.0.
+
+The panel is linked dynamically to the station's own libc.so.6, libm.so.6,
+libdl.so.2 and ld-linux-armhf.so.3 (GNU C Library, LGPL 2.1 or later). These are
+neither shipped nor changed. It is linked without start-up files: its entry
+point is panel/arm_start.S of this project. At run time it also loads the
+station's own touch library libts.so.0 (tslib) and shows live video through
+the station's own GStreamer; neither is shipped or changed.
+
+The installation package carries, in device_agent/PANEL_NOTICES next to the
+executable, the complete licence texts of LVGL, the fonts, TJpgDec and the
+easing, taken from the pinned LVGL tree, and the terms under which the libgcc
+routines are used. panel/build-lock.json ties the sources to the shipped
+executable.
+
+Origin of the Smart Home panel
+
+The Smart Home panel (panel/) and the integration modules smart_home,
+panel_access, panel_boards, panel_camera, panel_canvas, panel_card_flow,
+panel_catalog, panel_choices, panel_conditions, panel_controls, panel_design,
+panel_design_canvas,
+panel_design_insert, panel_design_pages, panel_design_search,
+panel_design_validation, panel_design_view, panel_describe, panel_details,
+panel_drawing, panel_energy,
+panel_entry, panel_extras, panel_features, panel_gauge, panel_history, panel_hls,
+panel_jobs, panel_language, panel_map, panel_map_tiles,
+panel_options, panel_packets, panel_page_domains, panel_page_selector, panel_pages, panel_picture_clock, panel_power_stats, panel_render, panel_scripts,
+panel_session, panel_sound, panel_status, panel_talk, panel_tile_import, panel_tiles, panel_todo and
+panel_visitors, config_flow_panel_order, config_flow_panel_tiles, the c300x-pages.js selector,
+and the options steps of config_flow_panel (from its
+panel_flow), together with their tests, are ported from the sister project ha-bticino-c3x2 (Apache
+License, Version 2.0), which has the same author, and adapted for the
+Classe 300X. panel_options takes only its grouping of option sections from
+there. These portions are Copyright 2026 contributors to the
+ha-bticino-c3x2 project.
+The panel_c3x2 adapter connects these cameras to the sister project's
+picture and audio interface.

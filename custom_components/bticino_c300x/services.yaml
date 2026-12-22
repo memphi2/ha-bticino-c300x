@@ -1,0 +1,418 @@
+send_alert:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: notify
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    title:
+      selector:
+        text:
+    display:
+      selector:
+        boolean:
+    led:
+      selector:
+        boolean:
+    tts:
+      selector:
+        boolean:
+    tts_engine:
+      selector:
+        entity:
+          domain: tts
+    language:
+      selector:
+        language:
+    severity:
+      selector:
+        select:
+          options: [info, warning, error]
+    notification_id:
+      selector:
+        text:
+    wake_duration:
+      selector:
+        number:
+          min: 0
+          max: 300
+          mode: box
+          unit_of_measurement: s
+    sound_duration:
+      selector:
+        number:
+          min: 0
+          max: 300
+          mode: box
+          unit_of_measurement: s
+    expires_in:
+      selector:
+        number:
+          min: 1
+          max: 604800
+          mode: box
+          unit_of_measurement: s
+
+show_display_notification:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: notify
+  fields:
+    notification_id:
+      required: true
+      selector:
+        text:
+    title:
+      required: true
+      selector:
+        text:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    icon:
+      default: info
+      selector:
+        select:
+          options: [info, warning, calendar]
+    priority:
+      default: normal
+      selector:
+        select:
+          options: [normal, important, urgent]
+    wake_duration:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 300
+          step: 1
+          mode: box
+          unit_of_measurement: s
+    expires_in:
+      default: 3600
+      selector:
+        number:
+          min: 1
+          max: 604800
+          mode: box
+          unit_of_measurement: s
+    actions:
+      default: []
+      selector:
+        object:
+
+dismiss_display_notification:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: notify
+  fields:
+    notification_id:
+      required: true
+      selector:
+        text:
+
+panel_message:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: notify
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+    wake:
+      default: false
+      selector:
+        boolean:
+
+stop_doorbell_video:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+
+camera_picture:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    control:
+      selector:
+        select:
+          options: [brightness, contrast, saturation]
+    value:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 10
+          unit_of_measurement: "%"
+    reset:
+      required: false
+      selector:
+        boolean:
+
+activate_doorbell_video:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    audio:
+      required: false
+      default: true
+      selector:
+        boolean:
+
+unlock_call:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: bticino_c300x
+              domain: button
+    call_id:
+      required: true
+      selector:
+        text:
+
+answer_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    call_id:
+      required: false
+      selector:
+        text:
+
+hangup_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    call_id:
+      required: false
+      selector:
+        text:
+
+reply_to_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    call_id:
+      required: false
+      selector:
+        text:
+    message:
+      required: true
+      example: Please leave the parcel at the door.
+      selector:
+        text:
+    press_seq:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 2147483647
+          mode: box
+    tts_engine:
+      required: false
+      selector:
+        entity:
+          domain: tts
+    language:
+      required: false
+      selector:
+        language:
+
+receive_visitor:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    call_id:
+      required: true
+      selector:
+        text:
+    press_seq:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 2147483647
+          mode: box
+    pipeline_id:
+      required: true
+      selector:
+        assist_pipeline:
+    greeting:
+      required: true
+      selector:
+        text:
+    phrase:
+      required: true
+      selector:
+        text:
+    reply:
+      required: true
+      selector:
+        text:
+    fallback:
+      required: true
+      selector:
+        text:
+    listen_seconds:
+      default: 8
+      selector:
+        number:
+          min: 2
+          max: 15
+          step: 1
+          unit_of_measurement: s
+
+capture_doorbell_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    call_id:
+      selector:
+        text:
+    press_seq:
+      selector:
+        number:
+          min: 1
+          max: 2147483647
+          mode: box
+    capture_mode:
+      required: false
+      default: ring
+      selector:
+        select:
+          options:
+            - ring
+            - on_demand
+          translation_key: capture_mode
+    output_path:
+      required: false
+      selector:
+        text:
+    duration_seconds:
+      required: false
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 15
+          mode: slider
+    include_audio:
+      required: false
+      default: true
+      selector:
+        boolean:
+    wav_output_dir:
+      required: false
+      selector:
+        text:
+    announcement_path:
+      required: false
+      selector:
+        text:
+
+evaluate_ring_analysis:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    expected_phrase:
+      required: true
+      selector:
+        text:
+    capture_path:
+      required: false
+      selector:
+        text:
+    decision_path:
+      required: false
+      selector:
+        text:
+    unlock_on_match:
+      required: false
+      default: false
+      selector:
+        boolean:
+
+start_home_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+  fields:
+    duration_seconds:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 3600
+          mode: box
+
+stop_home_call:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: camera
+
+play_message:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: sensor
+  fields:
+    message_type:
+      required: true
+      selector:
+        select:
+          translation_key: message_type
+          options: [video_message, voice_memo]
+    media_player_entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+
+write_text_memo:
+  target:
+    entity:
+      integration: bticino_c300x
+      domain: sensor
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    read:
+      required: false
+      default: false
+      selector:
+        boolean:

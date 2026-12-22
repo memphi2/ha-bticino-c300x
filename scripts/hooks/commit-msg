@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit message that names a station, door or router or tells how
+# station programs were analysed. Enable once with: git config core.hooksPath scripts/hooks
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_repo.py" --message "$1"

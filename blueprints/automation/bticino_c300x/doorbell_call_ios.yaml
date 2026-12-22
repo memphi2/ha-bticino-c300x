@@ -1,0 +1,478 @@
+blueprint:
+  name: BTicino Ring Call iOS phone alert
+  description: Ring an iPhone for an answerable Ring Call of the door station. The notification can open the configured dashboard, answer the call, and hang up; with quick replies set, Home Assistant can say a sentence to the visitor instead.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/doorbell_call_ios.yaml
+  input:
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Classe 300X
+            - integration: bticino_c300x
+              model: Classe 100X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
+    notify_service:
+      name: iOS notify service
+      description: Companion App notify service, for example notify.mobile_app_your_iphone.
+      selector:
+        text:
+    dashboard_path:
+      name: Dashboard path
+      description: Dashboard path opened when the notification is tapped.
+      default: /lovelace/c300x
+      selector:
+        text:
+    labels:
+      name: Notification text
+      collapsed: true
+      input:
+        title:
+          name: Title
+          default: Doorbell
+          selector:
+            text:
+        message:
+          name: Message
+          default: Open Home Assistant or answer from this notification.
+          selector:
+            text:
+        answer_title:
+          name: Answer button
+          default: Answer
+          selector:
+            text:
+        hangup_title:
+          name: Hang up button
+          default: Hang up
+          selector:
+            text:
+        open_title:
+          name: Open dashboard button
+          default: Open
+          selector:
+            text:
+    replies:
+      name: Quick replies
+      collapsed: true
+      input:
+        quick_reply_1:
+          name: Quick reply 1
+          description: A sentence Home Assistant says to the visitor at the outdoor unit when you tap its button. It answers the call, says the sentence with text-to-speech and hangs up. Empty for no button. Keep it short; the button shows the sentence.
+          default: ""
+          selector:
+            text:
+        quick_reply_2:
+          name: Quick reply 2
+          description: A second sentence. Empty for no button.
+          default: ""
+          selector:
+            text:
+        quick_reply_3:
+          name: Quick reply 3
+          description: A third sentence. Empty for no button.
+          default: ""
+          selector:
+            text:
+        reply_failed_message:
+          name: Reply failed message
+          description: Text of the alert when Home Assistant could not say the sentence and the visitor still rings, for example because the station is busy. The alert comes back with it, so that you can still answer. It does not come back when the call is over or was answered.
+          default: The reply could not be said. You can still answer.
+          selector:
+            text:
+    alerts:
+      name: Sound and timeouts
+      collapsed: true
+      input:
+        critical_sound:
+          name: Ring sound
+          description: iOS critical notification sound name. Use default unless you configured a custom sound in the Companion App.
+          default: default
+          selector:
+            text:
+        critical_volume:
+          name: Ring volume
+          description: iOS critical notification volume.
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 1
+              step: 0.1
+              mode: slider
+        notification_timeout_seconds:
+          name: Ring notification timeout
+          description: Seconds to keep the answerable notification active.
+          default: 60
+          selector:
+            number:
+              min: 10
+              max: 300
+              step: 5
+              mode: box
+        active_call_timeout_seconds:
+          name: Active-call timeout
+          description: Seconds to keep listening for the Hang Up action after Answer.
+          default: 180
+          selector:
+            number:
+              min: 30
+              max: 900
+              step: 10
+              mode: box
+
+mode: restart
+
+trigger:
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
+
+variables:
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
+  # An outdoor unit's device hangs below the station, which has the sensors.
+  doorbell_device: "{{ device_id(doorbell_event) }}"
+  c300x_device: "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
+  c300x_entities: "{{ device_entities(c300x_device) | list }}"
+  call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+  forwarding_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% set options = state_attr(entity_id, 'options') or [] %}
+      {% if entity_id.startswith('select.')
+            and 'homeassistant' in options and 'blocked' in options %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  media_readiness_entity: >-
+    {% set ns = namespace(entity='') %}
+    {% for entity_id in c300x_entities %}
+      {% if entity_id.startswith('sensor.')
+            and state_attr(entity_id, 'agent_reachable') is not none
+            and state_attr(entity_id, 'media_user_ok') is not none
+            and state_attr(entity_id, 'ring_call_supported') is not none %}
+        {% set ns.entity = entity_id %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entity }}
+  camera_entity: "{{ state_attr(doorbell_event, 'camera_entity_id') or '' }}"
+  entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
+  # The Door events of this station's outdoor units, and their last event
+  # times when the ring came in.
+  door_events: >-
+    {% set ns = namespace(entities=[]) %}
+    {% for entity_id in integration_entities('bticino_c300x') %}
+      {% if entity_id.startswith('event.') and config_entry_id(entity_id) == entry_id
+            and 'opened' in (state_attr(entity_id, 'event_types') or []) %}
+        {% set ns.entities = ns.entities + [entity_id] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.entities }}
+  door_states: "{{ door_events | map('states') | list }}"
+  dashboard_path: !input dashboard_path
+  title: !input title
+  message: !input message
+  answer_title: !input answer_title
+  hangup_title: !input hangup_title
+  open_title: !input open_title
+  quick_reply_1: !input quick_reply_1
+  quick_reply_2: !input quick_reply_2
+  quick_reply_3: !input quick_reply_3
+  reply_failed_message: !input reply_failed_message
+  quick_replies: >-
+    {{ [quick_reply_1, quick_reply_2, quick_reply_3] | map('string') | map('trim') | list }}
+  critical_sound: !input critical_sound
+  critical_volume: !input critical_volume
+  notification_timeout_seconds: !input notification_timeout_seconds
+  active_call_timeout_seconds: !input active_call_timeout_seconds
+  action_scope: "{{ (this.entity_id | default('automation.c300x_ios_ring_call', true)) | replace('.', '_') | upper }}"
+  ring_tag: "{{ 'c300x_ios_ring_call_' ~ action_scope | lower }}"
+  active_tag: "{{ 'c300x_ios_ring_call_active_' ~ action_scope | lower }}"
+  press: "{{ trigger.to_state.attributes.press_seq | default(0, true) | int(0) if trigger.to_state else 0 }}"
+  answer_dashboard_path: >-
+    {% set parts = dashboard_path.split('#', 1) %}
+    {% set base = parts[0] %}
+    {% set fragment = '#' ~ parts[1] if parts | length > 1 else '' %}
+    {% set launch_target = camera_entity ~ ':' ~ doorbell_event ~ ':' ~ call_id ~ ':' ~ press %}
+    {{ base ~ ('&' if '?' in base else '?') ~ 'c300x_ring_answer=' ~ (launch_target | urlencode) ~ fragment
+       if camera_entity and press > 0 else dashboard_path }}
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ entry_id not in ['', none] and call_id not in ['', none] }}
+  - condition: template
+    value_template: >-
+      {% set mode = state_attr(forwarding_entity, 'state') %}
+      {{ mode == 'homeassistant' or
+         (mode == 'enabled' and state_attr(media_readiness_entity, 'forwarding_state') == mode
+          and state_attr(media_readiness_entity, 'forwarding_homeassistant') is true) }}
+  - condition: template
+    value_template: "{{ states(media_readiness_entity) in ['ready', 'warning'] }}"
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
+
+action:
+  # The script context is available here, after automation variables render.
+  - variables:
+      answer_action: "{{ 'C300X_IOS_RING_ANSWER_' ~ action_scope ~ '_' ~ context.id }}"
+      hangup_action: "{{ 'C300X_IOS_RING_HANGUP_' ~ action_scope ~ '_' ~ context.id }}"
+      reply_action: "{{ 'C300X_IOS_RING_REPLY_' ~ action_scope ~ '_' ~ context.id }}"
+      # Answer, Hang up and Open as before; every quick reply adds a button.
+      ring_actions: >-
+        {% set ns = namespace(actions=[
+          {'action': answer_action, 'title': answer_title, 'uri': answer_dashboard_path,
+           'activationMode': 'foreground', 'authenticationRequired': false},
+          {'action': hangup_action, 'title': hangup_title, 'activationMode': 'background',
+           'authenticationRequired': false, 'destructive': true},
+          {'action': 'URI', 'title': open_title, 'uri': dashboard_path},
+        ]) %}
+        {% for text in quick_replies %}
+          {% if text %}
+            {% set ns.actions = ns.actions + [{
+              'action': reply_action ~ '_' ~ loop.index, 'title': text,
+              'activationMode': 'background', 'authenticationRequired': false,
+            }] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.actions }}
+      # The round of the alert in which a quick reply could not be said.
+      reply_failed_round: 0
+  # Restart cancels the previous wait before it can clear its active-call alert.
+  - if:
+      - condition: template
+        value_template: "{{ (this.attributes | default({})).get('current', 0) | int(0) > 0 }}"
+    then:
+      - service: !input notify_service
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: "{{ active_tag }}"
+  - repeat:
+      sequence:
+        - service: !input notify_service
+          data:
+            title: "{{ title }}"
+            message: "{{ message if repeat.first else reply_failed_message }}"
+            data:
+              url: "{{ dashboard_path }}"
+              clickAction: "{{ dashboard_path }}"
+              entity_id: "{{ camera_entity }}"
+              tag: "{{ ring_tag }}"
+              group: c300x
+              push:
+                sound:
+                  name: "{{ critical_sound }}"
+                  critical: 1
+                  volume: "{{ critical_volume | float(1) }}"
+                interruption-level: critical
+                category: camera
+              actions: "{{ ring_actions }}"
+        - wait_for_trigger:
+            - platform: event
+              event_type: mobile_app_notification_action
+              event_data:
+                action: "{{ answer_action }}"
+            - platform: event
+              event_type: mobile_app_notification_action
+              event_data:
+                action: "{{ hangup_action }}"
+            - id: quick_reply_1
+              platform: event
+              event_type: mobile_app_notification_action
+              event_data:
+                action: "{{ reply_action ~ '_1' }}"
+            - id: quick_reply_2
+              platform: event
+              event_type: mobile_app_notification_action
+              event_data:
+                action: "{{ reply_action ~ '_2' }}"
+            - id: quick_reply_3
+              platform: event
+              event_type: mobile_app_notification_action
+              event_data:
+                action: "{{ reply_action ~ '_3' }}"
+            # Someone let the visitor in -- from the phone, the station, the
+            # manufacturer's app or any other lock control: a Door event of this
+            # station fires. A Door entity that comes back after a reload keeps its
+            # time and is no opening.
+            - id: door_unlock
+              platform: template
+              value_template: >-
+                {% set ns = namespace(opened=false) %}
+                {% for entity_id in door_events %}
+                  {% set state = states(entity_id) %}
+                  {% if state not in ['unknown', 'unavailable'] and state != door_states[loop.index0] %}
+                    {% set ns.opened = true %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.opened }}
+          # An opening during notification delivery predates the template trigger.
+          # A zero wait takes the same clear-notification path as a later opening.
+          timeout: >-
+            {% set ns = namespace(seconds=notification_timeout_seconds | int(60)) %}
+            {% for entity_id in door_events %}
+              {% set state = states(entity_id) %}
+              {% if state not in ['unknown', 'unavailable'] and state != door_states[loop.index0] %}
+                {% set ns.seconds = 0 %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.seconds }}
+          continue_on_timeout: true
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: >-
+                    {{ wait.trigger is not none and wait.trigger.event is defined
+                       and wait.trigger.event.data.action == answer_action }}
+              sequence:
+                - service: !input notify_service
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ ring_tag }}"
+                - service: bticino_c300x.answer_call
+                  target:
+                    entity_id: "{{ doorbell_event }}"
+                  data:
+                    call_id: "{{ call_id }}"
+                - service: !input notify_service
+                  data:
+                    title: "{{ title }}"
+                    message: "Call active"
+                    data:
+                      url: "{{ dashboard_path }}"
+                      clickAction: "{{ dashboard_path }}"
+                      tag: "{{ active_tag }}"
+                      group: c300x
+                      push:
+                        sound:
+                          name: none
+                        interruption-level: active
+                      actions:
+                        - action: "{{ hangup_action }}"
+                          title: "{{ hangup_title }}"
+                          activationMode: background
+                          authenticationRequired: false
+                          destructive: true
+                        - action: URI
+                          title: "{{ open_title }}"
+                          uri: "{{ dashboard_path }}"
+                - wait_for_trigger:
+                    - platform: event
+                      event_type: mobile_app_notification_action
+                      event_data:
+                        action: "{{ hangup_action }}"
+                  timeout: "{{ active_call_timeout_seconds | int(180) }}"
+                  continue_on_timeout: true
+                - if:
+                    - condition: template
+                      value_template: >-
+                        {{ wait.trigger is not none and wait.trigger.event is defined
+                           and wait.trigger.event.data.action == hangup_action }}
+                  then:
+                    # The call may have ended meanwhile; nothing is left to hang up then.
+                    - service: bticino_c300x.hangup_call
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ doorbell_event }}"
+                      data:
+                        call_id: "{{ call_id }}"
+                - service: !input notify_service
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ active_tag }}"
+            - conditions:
+                - condition: template
+                  value_template: >-
+                    {{ wait.trigger is not none and wait.trigger.event is defined
+                       and wait.trigger.event.data.action == hangup_action }}
+              sequence:
+                # The call may have ended meanwhile; nothing is left to hang up then.
+                - service: bticino_c300x.hangup_call
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ doorbell_event }}"
+                  data:
+                    call_id: "{{ call_id }}"
+                - service: !input notify_service
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ ring_tag }}"
+            - conditions:
+                - condition: template
+                  value_template: >-
+                    {{ wait.trigger is not none and (wait.trigger.id | default('', true) | string).startswith('quick_reply_') }}
+              sequence:
+                - service: !input notify_service
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ ring_tag }}"
+                - variables:
+                    reply_result: null
+                - service: bticino_c300x.reply_to_call
+                  continue_on_error: true
+                  response_variable: reply_result
+                  target:
+                    entity_id: "{{ doorbell_event }}"
+                  data:
+                    call_id: "{{ call_id }}"
+                    message: "{{ quick_replies[wait.trigger.id | replace('quick_reply_', '') | int - 1] }}"
+                # A refused or failed reply returns nothing. The alert comes back for it
+                # only while the visitor still rings: the station camera names the
+                # current call. The end of a call can arrive a moment after the action
+                # failed; without that camera the call counts as ringing.
+                - wait_template: >-
+                    {{ reply_result is not none
+                       or (camera_entity != ''
+                           and states(camera_entity) not in ['unknown', 'unavailable']
+                           and (state_attr(camera_entity, 'call_id') != call_id
+                                or state_attr(camera_entity, 'call_state') != 'ringing')) }}
+                  timeout: 2
+                  continue_on_timeout: true
+                - variables:
+                    reply_failed_round: "{{ 0 if wait.completed else repeat.index }}"
+          # Ring timeout, or the door was opened before anyone reacted: clear the
+          # alert. On a door unlock the Ring Call itself is deliberately left alone --
+          # opening the door does not decide whether someone still wants to talk to
+          # the visitor.
+          default:
+            - service: !input notify_service
+              data:
+                message: clear_notification
+                data:
+                  tag: "{{ ring_tag }}"
+      # A sentence that could not be said must not end the alert while the
+      # visitor still rings: the alert comes back and its buttons work again.
+      until:
+        - condition: template
+          value_template: "{{ reply_failed_round != repeat.index }}"

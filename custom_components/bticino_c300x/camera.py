@@ -1,0 +1,1563 @@
+"""Camera entity for the C300X doorbell WebRTC stream."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from contextlib import suppress
+from contextvars import ContextVar
+from typing import Any
+
+from homeassistant.components.camera import Camera
+from homeassistant.components.stream import (
+    CONF_RTSP_TRANSPORT,
+    CONF_USE_WALLCLOCK_AS_TIMESTAMPS,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from propcache.api import cached_property
+
+from .agent_diagnostics import publish_agent_media_facts
+from .agent_restart import note_status_reconciled, reconcile_due
+from .call_sync import current_ring_id
+from .camera_media import webrtc_debug as _webrtc_debug
+from .camera_media.background_tasks import CameraBackgroundTasks
+from .camera_media.bridge_attributes import (
+    DOORBELL_UNRECORDED_ATTRIBUTES,
+    doorbell_bridge_attributes,
+)
+from .camera_media.closed_window import (
+    closed_window_bridge_status,
+    event_bridge_status,
+    external_media_outlives_close,
+)
+from .camera_media.ha_compat import (
+    CameraEntityFeature,
+    WebRTCError,
+    WebRTCSendMessage,
+    camera_state_snapshot,
+    native_camera_capabilities,
+)
+from .camera_media.ha_compat import (
+    async_get_supported_webrtc_provider as _async_get_supported_webrtc_provider,
+)
+from .camera_media.home_call import TALKBACK_CODEC, HomeCallCameraMixin
+from .camera_media.home_call_ws import (
+    async_register_home_call_ws as _async_register_home_call_ws,
+)
+from .camera_media.rtsp_orchestrator import (
+    CameraRtspOrchestrator,
+    CameraRtspOrchestratorSettings,
+)
+from .camera_media.rtsp_url import (
+    agent_host_for_socket as _agent_host_for_socket,
+)
+from .camera_media.rtsp_url import (
+    agent_host_for_url as _agent_host_for_url,
+)
+from .camera_media.rtsp_url import (
+    build_rtsp_url as _build_rtsp_url,
+)
+from .camera_media.sdp import offer_can_send_microphone as _offer_can_send_microphone
+from .camera_media.sdp import offer_has_audio as _offer_has_audio
+from .camera_media.sdp import (
+    offer_should_use_audio_stream as _offer_should_use_audio_stream,
+)
+from .camera_media.session_lifecycle import (
+    CameraWebRTCSessions,
+    closed_notice,
+    media_owner_stopping,
+    raise_if_on_demand_capture_active,
+)
+from .camera_media.snapshot_preview import (
+    STILL_IMAGE_BYTES,
+    STILL_IMAGE_CONTENT_TYPE,
+    snapshot_attributes,
+    snapshot_window_changed,
+)
+from .camera_media.start_refusal import noting_refusal, refusal_message
+from .camera_media.state_machine import (
+    MediaState,
+    MediaStateInput,
+    MediaStateOutput,
+    derive_media_state,
+    media_state_input_from_video_status,
+    status_reports_agent_idle,
+)
+from .camera_media.view_changes import async_read_video_status, note_status_written
+from .camera_media.webrtc_debug import WebRTCDebugMixin
+from .camera_media.webrtc_ice_filter import filter_webrtc_message_for_entry
+from .camera_media.webrtc_session import (
+    ProviderWebRTCSession as _ProviderWebRTCSession,
+)
+from .camera_media.webrtc_session import (
+    ProviderWebRTCStreamContext as _ProviderWebRTCStreamContext,
+)
+from .camera_media.webrtc_session import async_close_provider_session
+from .camera_media.webrtc_session import (
+    owner_is_doorbell_media as _owner_is_doorbell_media,
+)
+from .camera_media.webrtc_session import (
+    owner_is_home_call as _owner_is_home_call,
+)
+from .camera_media.webrtc_session import (
+    short_session_id as _short_session_id,
+)
+from .camera_media.webrtc_session import (
+    webrtc_message_is_error as _webrtc_message_is_error,
+)
+from .camera_picture_scope import track_picture_scope
+from .camera_units import StationCallCamera, async_add_unit_cameras
+from .const import (
+    CONF_AGENT_HOST,
+    CONF_NATIVE_TWO_WAY_AUDIO,
+    DEFAULT_VIDEO_PORT,
+    DEFAULT_VIDEO_STREAM_PATH,
+    EVENT_AGENT_EVENT_RECEIVED,
+    SIGNAL_SYSTEM_METRICS_CHANGED,
+)
+from .device_user import media_user_attribute
+from .entity import (
+    C300XEntity,
+    entry_config_value,
+    supports_capability,
+    supports_capability_if_known,
+)
+from .entry_types import BticinoC300XConfigEntry
+from .event_payload import agent_event_key, ring_media_closed
+from .event_types import HA_HOME_CALL_EVENTS
+from .media_status import (
+    rtsp_client_count_from_status as _rtsp_client_count_from_status,
+)
+from .media_watchdog import handle_agent_cpu_metrics_changed
+from .named_camera_entities import track_named_cameras
+from .reply_support import async_prepare_reply_support, reply_supported
+from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
+from .value_parsing import optional_mapping, optional_string
+from .video import (
+    doorbell_camera_unique_id,
+)
+
+PARALLEL_UPDATES = 0
+VIDEO_WINDOW_EVENTS = {"doorbell_pressed", "doorbell_view_requested"}
+VIDEO_WINDOW_CLOSED_EVENTS = {"doorbell_media_closed"}
+RING_CALL_STATES = {
+    MediaState.RING_PENDING,
+    MediaState.RING_PREVIEW_ACTIVE,
+    MediaState.RING_ANSWERING,
+    MediaState.RING_ACTIVE,
+    MediaState.RING_HANGING_UP,
+}
+UNANSWERED_RING_STATES = {
+    MediaState.RING_PENDING,
+    MediaState.RING_PREVIEW_ACTIVE,
+}
+RTSP_READY_CONNECT_TIMEOUT_SECONDS = 1.0
+RTSP_READY_INTERVAL_SECONDS = 0.25
+RTSP_READY_TIMEOUT_SECONDS = 6.0
+RING_CALL_WAIT_INTERVAL_SECONDS = 0.2
+RING_CALL_WAIT_TIMEOUT_SECONDS = 4.0
+WEBRTC_PROVIDER_CLOSE_DRAIN_INTERVAL_SECONDS = 0.05
+WEBRTC_PROVIDER_CLOSE_DRAIN_TIMEOUT_SECONDS = 1.0
+_LOGGER = logging.getLogger(__name__)
+
+_PROVIDER_WEBRTC_STREAM_CONTEXT: ContextVar[_ProviderWebRTCStreamContext | None] = (
+    ContextVar("bticino_c300x_provider_webrtc_stream_context", default=None)
+)
+
+
+def _media_decision_is_ring_call(decision: MediaStateOutput) -> bool:
+    return decision.state in RING_CALL_STATES
+
+
+def _media_decision_is_unanswered_ring(decision: MediaStateOutput) -> bool:
+    return decision.state in UNANSWERED_RING_STATES
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the station and source cameras."""
+
+    if supports_capability(entry, "doorbell_video"):
+        async_add_unit_cameras(
+            hass, entry, async_add_entities, lambda: C300XDoorbellCamera(entry),
+        )
+    track_named_cameras(hass, entry, async_add_entities)
+
+
+class C300XDoorbellCamera(HomeCallCameraMixin, StationCallCamera, WebRTCDebugMixin, C300XEntity, Camera):
+    """Camera that exposes the agent media bridge through native WebRTC."""
+
+    _attr_icon = "mdi:cctv"
+    _attr_should_poll = False
+    _attr_supported_features = CameraEntityFeature.STREAM
+    _attr_translation_key = "doorbell_camera"
+    _unrecorded_attributes = DOORBELL_UNRECORDED_ATTRIBUTES
+
+    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
+        Camera.__init__(self)
+        C300XEntity.__init__(self, entry, "doorbell_camera")
+        self._runtime_data = entry.runtime_data
+        self._attr_unique_id = doorbell_camera_unique_id(entry)
+        self.content_type = STILL_IMAGE_CONTENT_TYPE
+        self._video_window_available = False
+        self._snapshot_capture_key: str | None = None
+        self._open_lifecycle()
+        self._video_stream_path: str | None = None
+        self._audio_stream_path: str | None = None
+        self._bridge_status: dict[str, Any] = {}
+        self._video_owner = "unknown"
+        self._external_media_active = False
+        self._external_owner: str | None = None
+        self._last_video_block_reason: str | None = None
+        self._last_media_state = MediaState.UNKNOWN
+        self._last_media_decision = derive_media_state(
+            MediaStateInput(video_owner="unknown")
+        )
+        self._rtsp_prepare_lock = asyncio.Lock()
+        self._rtsp_ready_lock = asyncio.Lock()
+        self._rtsp_state_event_revision = 0
+        self._rtsp_state_event_waiters: set[asyncio.Future[None]] = set()
+        self._rtsp_orchestrator = CameraRtspOrchestrator(
+            self,
+            settings=CameraRtspOrchestratorSettings(
+                rtsp_ready_connect_timeout_seconds=RTSP_READY_CONNECT_TIMEOUT_SECONDS,
+                rtsp_ready_interval_seconds=RTSP_READY_INTERVAL_SECONDS,
+                rtsp_ready_timeout_seconds=RTSP_READY_TIMEOUT_SECONDS,
+                ring_call_wait_interval_seconds=RING_CALL_WAIT_INTERVAL_SECONDS,
+                ring_call_wait_timeout_seconds=RING_CALL_WAIT_TIMEOUT_SECONDS,
+            ),
+        )
+        self._closing_webrtc_sessions = 0
+        if not hasattr(self, "stream_options"):
+            self.stream_options = {}
+        self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
+        self.stream_options[CONF_USE_WALLCLOCK_AS_TIMESTAMPS] = True
+
+    @property
+    def entity_picture(self) -> str | None:  # type: ignore[override]
+        """Expose HA's camera proxy only when an enabled, retained image exists."""
+
+        manager = get_snapshots(self.hass, self._entry.entry_id) if self.hass else None
+        return super().entity_picture if manager and manager.preview else None
+
+    @cached_property
+    def use_stream_for_stills(self) -> bool:
+        """Keep HA from opening background RTSP/FFmpeg sessions for stills."""
+
+        return False
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose compact user-facing media state without bridge internals."""
+
+        return {
+            **snapshot_attributes(self.hass, self._entry), **self._call_attributes(),
+            "media_state": self._last_media_state.value,
+            "media_primary_action": self._last_media_decision.primary_action.value,
+            "video_window_available": self._video_window_available,
+            "video_owner": self._video_owner,
+            "external_media_active": self._external_media_active,
+            "external_owner": self._external_owner,
+            "last_video_block_reason": self._last_video_block_reason,
+            "talkback_supported": self._talkback_supported(),
+            "quick_reply_supported": reply_supported(self._entry, self._bridge_status),
+            **doorbell_bridge_attributes(self._bridge_status),
+            **media_user_attribute(self._entry),
+        }
+
+    async def async_update(self) -> None:
+        """Refresh doorbell video metadata on explicit HA update requests."""
+
+        try:
+            await self._async_refresh_video_status()
+        except Exception:  # noqa: BLE001 - keep explicit refresh non-fatal
+            self._attr_available = False
+            return
+        self._attr_available = True
+
+    def camera_image(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> bytes:
+        """Return only cached image data, without opening the C300X media path."""
+
+        manager = get_snapshots(self.hass, self._entry.entry_id) if self.hass else None
+        image = manager.preview if manager else None
+        self.content_type = "image/jpeg" if image else STILL_IMAGE_CONTENT_TYPE
+        return image or STILL_IMAGE_BYTES
+
+    async def async_camera_image(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> bytes:
+        """Serve HA and Cloud still requests locally; live video uses WebRTC."""
+
+        return self.camera_image(width, height)
+
+    async def stream_source(self) -> str:
+        """Return the RTSP source HA or its WebRTC provider should consume."""
+
+        provider_context = _PROVIDER_WEBRTC_STREAM_CONTEXT.get()
+        owner = provider_context.owner if provider_context is not None else "doorbell"
+        raise_if_on_demand_capture_active(self._runtime_data.resources)
+        if self._background_tasks.closing or media_owner_stopping(self._runtime_data.resources, owner):
+            raise HomeAssistantError("C300X media is stopping")
+        if provider_context is not None:
+            if provider_context.session_id not in self._webrtc_sessions.active:
+                raise HomeAssistantError("C300X WebRTC session is closed")
+            joined = False
+
+            def _note_join() -> None:
+                nonlocal joined
+                joined = True
+
+            if provider_context.is_home_call:
+                stream_url = await self._async_prepare_home_call_rtsp_stream()
+            else:
+                stream_url = await noting_refusal(
+                    provider_context,
+                    self._async_prepare_rtsp_stream(audio=True, on_join=_note_join),
+                )
+            # One plain URL for talk and listen offers: see unit_platforms' camera.
+            # An offer that joined another viewer's stream did not start it and
+            # must not stop it when it fails or closes.
+            if not joined:
+                provider_context.media_started = True
+            self._log_webrtc_debug(
+                "provider_stream_source",
+                session_id=provider_context.session_id,
+                owner=provider_context.owner,
+                provider=provider_context.provider_domain,
+                status=(
+                    await self._async_refresh_video_status_or_none(apply_status=False)
+                    if _LOGGER.isEnabledFor(logging.DEBUG)
+                    else None
+                ),
+                wants_audio=provider_context.wants_audio,
+                wants_backchannel=provider_context.wants_backchannel,
+                ring_call=provider_context.ring_call,
+                ring_preview=provider_context.ring_preview,
+                resource_id=provider_context.resource_id,
+                rtsp_path=self._debug_rtsp_path(stream_url),
+                media_started=provider_context.media_started,
+            )
+            return stream_url
+        return await self._async_prepare_rtsp_stream(audio=True)
+
+    async def async_handle_async_webrtc_offer(
+        self,
+        offer_sdp: str,
+        session_id: str,
+        send_message: WebRTCSendMessage,
+    ) -> None:
+        """Handle browser WebRTC offers through Home Assistant's WebRTC provider."""
+
+        await self._async_handle_webrtc_offer(
+            offer_sdp,
+            session_id,
+            send_message,
+            owner="doorbell",
+        )
+
+    async def _async_handle_webrtc_offer(
+        self,
+        offer_sdp: str,
+        session_id: str,
+        send_message: WebRTCSendMessage,
+        *,
+        owner: str,
+        duration_seconds: int | None = None,
+    ) -> None:
+        """Handle a WebRTC offer for doorbell video or Home Call audio."""
+
+        if self._background_tasks.closing:
+            send_message(WebRTCError("bticino_webrtc_offer_failed", "Camera is unloading"))
+            return
+        if getattr(self._runtime_data.resources, "on_demand_capture_active", False):
+            send_message(WebRTCError("bticino_webrtc_offer_failed", "On-demand capture is active"))
+            return
+        if media_owner_stopping(self._runtime_data.resources, owner):
+            send_message(WebRTCError("bticino_webrtc_offer_failed", "Media is stopping"))
+            return
+        if session_id in self._webrtc_sessions.offers:
+            send_message(WebRTCError("bticino_webrtc_offer_failed", "Session is already opening"))
+            return
+        with self._webrtc_sessions.opening(session_id, owner, send_message):
+            await self._async_handle_owned_webrtc_offer(
+                offer_sdp, session_id, send_message,
+                owner=owner, duration_seconds=duration_seconds,
+            )
+
+    async def _async_handle_owned_webrtc_offer(
+        self,
+        offer_sdp: str,
+        session_id: str,
+        send_message: WebRTCSendMessage,
+        *,
+        owner: str,
+        duration_seconds: int | None,
+    ) -> None:
+        """Build an offer while entity removal owns its cancellation and cleanup."""
+
+        has_audio_media = _offer_has_audio(offer_sdp)
+        talkback_requested = _offer_can_send_microphone(offer_sdp)
+        wants_audio = has_audio_media and _offer_should_use_audio_stream(offer_sdp)
+        self._record_media_timeline(
+            "webrtc",
+            "offer_received",
+            details={
+                "offer_owner": owner,
+                "has_audio": has_audio_media,
+                "wants_audio": wants_audio,
+                "microphone_requested": talkback_requested,
+                "duration_seconds": duration_seconds,
+            },
+        )
+        if _owner_is_home_call(owner) and not wants_audio:
+            self._record_media_timeline(
+                "webrtc",
+                "offer_rejected",
+                details={"offer_owner": owner, "reason": "home_call_requires_audio"},
+            )
+            send_message(
+                WebRTCError(
+                    "bticino_webrtc_offer_failed",
+                    "Home Call WebRTC offer must accept incoming audio",
+                )
+            )
+            return
+
+        if session_id in self._webrtc_sessions.active:
+            await self._async_close_webrtc_session(session_id)
+
+        stream_context = _ProviderWebRTCStreamContext(
+            owner=owner,
+            session_id=session_id,
+            wants_audio=wants_audio,
+            wants_backchannel=talkback_requested,
+        )
+        try:
+            await self._async_handle_provider_webrtc_offer(
+                offer_sdp,
+                session_id,
+                send_message,
+                owner=owner,
+                wants_audio=wants_audio,
+                talkback_requested=talkback_requested,
+                stream_context=stream_context,
+                duration_seconds=duration_seconds,
+            )
+        except asyncio.CancelledError:
+            self._webrtc_sessions.candidates.pop(session_id, None)
+            current = getattr(self._entry, "runtime_data", None) is self._runtime_data
+            # During unload, leave sessions registered for the final forced close.
+            if not self._background_tasks.closing:
+                if current:
+                    await self._async_cleanup_failed_provider_offer(
+                        session_id, owner=owner, stream_context=stream_context,
+                    )
+                else:
+                    await self._async_close_webrtc_session(session_id, stop_media=False)
+            if (
+                _owner_is_home_call(owner) and current
+                and (not self._background_tasks.closing
+                     or session_id not in self._webrtc_sessions.active)
+            ):
+                # The agent may accept start before its HTTP response is cancelled.
+                with suppress(Exception):
+                    await self._async_stop_unowned_home_call()
+            raise
+        except HomeAssistantError as err:
+            self._log_webrtc_debug(
+                "provider_offer_unavailable",
+                session_id=session_id,
+                owner=owner,
+                wants_audio=wants_audio,
+                wants_backchannel=talkback_requested,
+                media_started=stream_context.media_started,
+                error_type=type(err).__name__,
+                error=str(err),
+            )
+            self._webrtc_sessions.candidates.pop(session_id, None)
+            await self._async_cleanup_failed_provider_offer(
+                session_id,
+                owner=owner,
+                stream_context=stream_context,
+            )
+            if _owner_is_home_call(owner) and stream_context.media_started:
+                with suppress(Exception):
+                    await self._async_stop_unowned_home_call()
+            send_message(WebRTCError(stream_context.refusal or "bticino_webrtc_unavailable", str(err)))
+        except Exception as err:
+            self._log_webrtc_debug(
+                "provider_offer_exception",
+                session_id=session_id,
+                owner=owner,
+                wants_audio=wants_audio,
+                wants_backchannel=talkback_requested,
+                media_started=stream_context.media_started,
+                error_type=type(err).__name__,
+                error=str(err),
+            )
+            self._webrtc_sessions.candidates.pop(session_id, None)
+            await self._async_cleanup_failed_provider_offer(
+                session_id,
+                owner=owner,
+                stream_context=stream_context,
+            )
+            if _owner_is_home_call(owner) and stream_context.media_started:
+                with suppress(Exception):
+                    await self._async_stop_unowned_home_call()
+            send_message(WebRTCError("bticino_webrtc_offer_failed", str(err)))
+
+    async def _async_handle_provider_webrtc_offer(
+        self,
+        offer_sdp: str,
+        session_id: str,
+        send_message: WebRTCSendMessage,
+        *,
+        owner: str,
+        wants_audio: bool,
+        talkback_requested: bool,
+        stream_context: _ProviderWebRTCStreamContext,
+        duration_seconds: int | None = None,
+    ) -> None:
+        """Delegate one browser WebRTC offer to HA/go2rtc."""
+
+        token = _PROVIDER_WEBRTC_STREAM_CONTEXT.set(stream_context)
+        try:
+            decision = await self._async_provider_webrtc_decision_snapshot(owner=owner)
+            support_stream_url = self._provider_webrtc_support_stream_url(
+                owner=owner,
+                decision=decision,
+            )
+            provider = await _async_get_supported_webrtc_provider(
+                self.hass,
+                support_stream_url,
+            )
+            if provider is None:
+                raise HomeAssistantError(
+                    "No Home Assistant WebRTC provider is available for the C300X RTSP stream"
+                )
+            session = _ProviderWebRTCSession(
+                provider=provider,
+                owner=owner,
+                send_message=send_message,
+                wants_audio=wants_audio,
+                wants_backchannel=talkback_requested,
+                resource_id=self._provider_webrtc_resource_id(
+                    owner=owner,
+                    wants_audio=wants_audio,
+                    decision=decision,
+                ),
+                ring_call=_owner_is_doorbell_media(owner) and _media_decision_is_ring_call(
+                    decision
+                ),
+                ring_preview=_owner_is_doorbell_media(owner)
+                and _media_decision_is_unanswered_ring(decision),
+                pending_candidates=self._webrtc_sessions.candidates.pop(
+                    session_id,
+                    [],
+                ),
+            )
+            stream_context.provider_domain = str(
+                getattr(provider, "domain", type(provider).__name__)
+            )
+            stream_context.resource_id = session.resource_id
+            stream_context.ring_call = session.ring_call
+            stream_context.ring_preview = session.ring_preview
+            async with self._rtsp_prepare_lock:
+                raise_if_on_demand_capture_active(self._runtime_data.resources)
+                self._webrtc_sessions.activate(session_id, session)
+                if _owner_is_home_call(owner):
+                    # Keep admission and device start indivisible with respect
+                    # to the final close of a previous Home Call session.
+                    stream_context.media_started = True
+                    await self._runtime_data.api.async_start_home_call(
+                        duration_seconds=duration_seconds
+                    )
+            await self._async_log_go2rtc_debug(
+                provider,
+                "provider_go2rtc_before_offer",
+                session_id=session_id,
+                owner=owner,
+                wants_audio=wants_audio,
+                wants_backchannel=talkback_requested,
+                ring_call=session.ring_call,
+                ring_preview=session.ring_preview,
+                resource_id=session.resource_id,
+                support_rtsp_path=self._debug_rtsp_path(support_stream_url),
+            )
+            _LOGGER.debug(
+                "C300X WebRTC provider session prepared: session=%s owner=%s "
+                "audio=%s talkback=%s ring_call=%s ring_preview=%s provider=%s",
+                _short_session_id(session_id),
+                owner,
+                wants_audio,
+                talkback_requested,
+                session.ring_call,
+                session.ring_preview,
+                getattr(provider, "domain", type(provider).__name__),
+            )
+            self._record_media_timeline(
+                "webrtc",
+                "session_prepared",
+                details={
+                    "session_owner": owner,
+                    "wants_audio": wants_audio,
+                    "microphone_requested": talkback_requested,
+                    "ring_call": session.ring_call,
+                    "ring_preview": session.ring_preview,
+                    "provider": str(getattr(provider, "domain", type(provider).__name__)),
+                },
+            )
+            provider_offer_failed = False
+
+            def _send_provider_message(message: Any) -> None:
+                nonlocal provider_offer_failed
+                if (
+                    not self._webrtc_sessions.accepts_provider_messages(session_id, session)
+                    or media_owner_stopping(self._runtime_data.resources, owner)
+                ):
+                    return
+                if _webrtc_message_is_error(message):
+                    provider_offer_failed = True
+                    self._log_webrtc_debug(
+                        "provider_message_error",
+                        session_id=session_id,
+                        owner=owner,
+                        provider=stream_context.provider_domain,
+                        wants_audio=wants_audio,
+                        wants_backchannel=talkback_requested,
+                        ring_call=session.ring_call,
+                        ring_preview=session.ring_preview,
+                        resource_id=session.resource_id,
+                        error_code=self._webrtc_message_field(message, "code"),
+                        error_message=self._webrtc_message_field(message, "message"),
+                        media_started=stream_context.media_started,
+                    )
+                else:
+                    message = filter_webrtc_message_for_entry(
+                        message, self._entry, logger=_LOGGER, direction="outbound"
+                    )
+                    if message is None:
+                        return
+                send_message(refusal_message(message, stream_context))
+
+            await provider.async_handle_async_webrtc_offer(
+                self,
+                offer_sdp,
+                session_id,
+                _send_provider_message,
+            )
+            await self._async_log_go2rtc_debug(
+                provider,
+                "provider_go2rtc_after_offer",
+                session_id=session_id,
+                owner=owner,
+                wants_audio=wants_audio,
+                wants_backchannel=talkback_requested,
+                ring_call=session.ring_call,
+                ring_preview=session.ring_preview,
+                resource_id=session.resource_id,
+                media_started=stream_context.media_started,
+            )
+            current_session = self._webrtc_sessions.active.get(session_id)
+            if current_session is session:
+                if provider_offer_failed:
+                    self._record_media_timeline(
+                        "webrtc",
+                        "provider_offer_failed",
+                        details={
+                            "session_owner": owner,
+                            "wants_audio": wants_audio,
+                            "microphone_requested": talkback_requested,
+                            "ring_call": session.ring_call,
+                            "ring_preview": session.ring_preview,
+                        },
+                    )
+                    await self._async_close_webrtc_session(
+                        session_id,
+                        stop_media=(
+                            stream_context.media_started or _owner_is_home_call(owner)
+                        ),
+                        notify_client=False,
+                    )
+                    return
+                session.ready = True
+                self._async_write_ha_state_if_ready()
+                self._log_webrtc_debug(
+                    "provider_session_ready",
+                    session_id=session_id,
+                    owner=owner,
+                    provider=stream_context.provider_domain,
+                    wants_audio=wants_audio,
+                    wants_backchannel=talkback_requested,
+                    ring_call=session.ring_call,
+                    ring_preview=session.ring_preview,
+                    resource_id=session.resource_id,
+                    media_started=stream_context.media_started,
+                )
+                self._record_media_timeline(
+                    "webrtc",
+                    "session_ready",
+                    details={
+                        "session_owner": owner,
+                        "wants_audio": wants_audio,
+                        "microphone_requested": talkback_requested,
+                        "ring_call": session.ring_call,
+                        "ring_preview": session.ring_preview,
+                    },
+                )
+                await self._webrtc_sessions.flush_candidates(session_id)
+        finally:
+            _PROVIDER_WEBRTC_STREAM_CONTEXT.reset(token)
+
+    async def _async_provider_webrtc_decision_snapshot(
+        self,
+        *,
+        owner: str,
+    ) -> MediaStateOutput:
+        """Return a fresh media decision without starting native RTSP media."""
+
+        if _owner_is_home_call(owner):
+            return self._last_media_decision
+        status = await self._async_refresh_video_status_or_none(apply_status=False)
+        if status is None:
+            return self._last_media_decision
+        return self._derive_media_decision(status)
+
+    def _provider_webrtc_support_stream_url(
+        self,
+        *,
+        owner: str,
+        decision: MediaStateOutput,
+    ) -> str:
+        """Build a provider-support URL without activating native media."""
+
+        if _owner_is_home_call(owner):
+            return self._build_stream_url(audio=True)
+        return self._build_stream_url(
+            audio=not _media_decision_is_unanswered_ring(decision)
+        )
+
+    def _provider_webrtc_resource_id(
+        self,
+        *,
+        owner: str,
+        wants_audio: bool,
+        decision: MediaStateOutput,
+    ) -> str:
+        """Return a stable local-media resource key for provider sessions."""
+
+        if _owner_is_home_call(owner):
+            return f"home_call:{self._entry.entry_id}"
+        if _media_decision_is_ring_call(decision) or _media_decision_is_unanswered_ring(
+            decision
+        ):
+            return f"ring:{self._entry.entry_id}"
+        # Video-only offers also consume /doorbell. A failed offer must not
+        # stop the shared native source while another offer still owns it.
+        return f"doorbell:{self._entry.entry_id}"
+
+    async def _async_cleanup_failed_provider_offer(
+        self,
+        session_id: str,
+        *,
+        owner: str,
+        stream_context: _ProviderWebRTCStreamContext,
+    ) -> None:
+        """Close a failed provider offer without stopping unrelated media."""
+
+        had_provider_session = session_id in self._webrtc_sessions.active
+        self._log_webrtc_debug(
+            "provider_offer_cleanup",
+            session_id=session_id,
+            owner=owner,
+            wants_audio=stream_context.wants_audio,
+            wants_backchannel=stream_context.wants_backchannel,
+            media_started=stream_context.media_started,
+            had_provider_session=had_provider_session,
+            provider=stream_context.provider_domain,
+            resource_id=stream_context.resource_id,
+        )
+        await self._async_close_webrtc_session(
+            session_id,
+            stop_media=_owner_is_doorbell_media(owner) and stream_context.media_started,
+            notify_client=False,
+        )
+        if (
+            not had_provider_session
+            and self._provider_offer_failure_should_stop_doorbell_media(
+                owner,
+                stream_context,
+            )
+        ):
+            with suppress(Exception):
+                await self._runtime_data.api.async_stop_doorbell_video()
+
+    def _provider_offer_failure_should_stop_doorbell_media(
+        self,
+        owner: str,
+        stream_context: _ProviderWebRTCStreamContext,
+    ) -> bool:
+        """Return true when a failed offer owns a started on-demand media path."""
+
+        if _owner_is_home_call(owner) or not stream_context.media_started:
+            return False
+        decision = self._last_media_decision
+        return not (
+            stream_context.ring_call
+            or stream_context.ring_preview
+            or _media_decision_is_ring_call(decision)
+            or _media_decision_is_unanswered_ring(decision)
+        )
+
+    async def async_on_webrtc_candidate(self, session_id: str, candidate: Any) -> None:
+        """Forward browser ICE candidates to the active WebRTC provider session."""
+        await self._webrtc_sessions.on_candidate(session_id, candidate)
+
+    @callback
+    def close_webrtc_session(self, session_id: str) -> None:
+        """Close an active WebRTC provider session."""
+
+        # A closing subscription (tab closed, network drop, HA unsubscribe) is
+        # the only stop signal a Home Call gets: unlike on-demand doorbell RTSP
+        # it is not torn down by an RTSP disconnect, so the device call would
+        # otherwise linger until its duration timeout. Stop the device media for
+        # Home Call here; doorbell sessions keep stop_media=False and rely on the
+        # RTSP drain backstop.
+        session = self._webrtc_sessions.active.get(session_id)
+        stop_media = session is not None and session.requires_explicit_stop
+        offer = self._webrtc_sessions.cancel_offer(session_id)
+        self._background_tasks.create(self.hass,
+            self._webrtc_sessions.close_after_offer(
+                offer, lambda: self._async_close_webrtc_session(
+                    session_id, stop_media=stop_media, reason="webrtc_session_closed",
+                ),
+            ),
+            key=f"close:{session_id}",
+        )
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Release HA and station media."""
+
+        self._set_video_window_available(False)
+        await self._close_ha_workers(self._background_tasks)
+        self._webrtc_sessions.candidates.clear()
+        self._runtime_data.resources.prepare_doorbell_video_stop = None
+        self._runtime_data.resources.stop_doorbell_ha_stream = None
+        self._runtime_data.resources.prepare_home_call_stop = None
+        current = getattr(self._entry, "runtime_data", None) is self._runtime_data
+        for session_id in self._webrtc_session_ids():
+            await self._async_close_webrtc_session(session_id, stop_media=current, force_stop_media=current)
+        if current:
+            with suppress(Exception):
+                await self._runtime_data.api.async_stop_doorbell_video()
+        self._runtime_data.resources.media_session_count = None
+        self._runtime_data.resources.media_talk_session_count = None
+
+    async def async_prepare_doorbell_video_stop(self, reason: str = "doorbell_video_stopped") -> None:
+        """Close HA-owned doorbell media before an explicit agent stop."""
+        await self._webrtc_sessions.stop_owner(
+            self._runtime_data.resources, "doorbell", reason,
+            self._async_close_webrtc_session,
+            drain=self._async_wait_for_provider_rtsp_clients_to_drain,
+        )
+        # The cached counts may be from a start the agent gave up since.
+        await self._async_refresh_video_status_or_none()
+        self._async_write_ha_state_if_ready()
+
+    async def _async_wait_for_provider_rtsp_clients_to_drain(self) -> None:
+        """Wait until the provider has dropped native RTSP clients after close."""
+
+        deadline = asyncio.get_running_loop().time() + (
+            WEBRTC_PROVIDER_CLOSE_DRAIN_TIMEOUT_SECONDS
+        )
+        last_logged_clients: int | None = None
+        while True:
+            status = await self._async_refresh_video_status_or_none(apply_status=False)
+            clients = _rtsp_client_count_from_status(status)
+            if clients != last_logged_clients:
+                self._log_webrtc_debug(
+                    "provider_rtsp_drain",
+                    status=status,
+                    clients=clients,
+                )
+                last_logged_clients = clients
+            if clients is None or clients <= 0:
+                return
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                self._log_webrtc_debug(
+                    "provider_rtsp_drain_timeout",
+                    status=status,
+                    clients=clients,
+                )
+                return
+            await asyncio.sleep(
+                min(WEBRTC_PROVIDER_CLOSE_DRAIN_INTERVAL_SECONDS, remaining)
+            )
+
+    async def _async_close_webrtc_session(
+        self,
+        session_id: str,
+        *,
+        stop_media: bool = True,
+        force_stop_media: bool = False,
+        notify_client: bool = False,
+        reason: str = "closed",
+    ) -> None:
+        session = self._webrtc_sessions.active.get(session_id)
+        self._closing_webrtc_sessions += 1
+        try:
+            await self._async_close_webrtc_session_impl(
+                session_id, stop_media=stop_media, force_stop_media=force_stop_media,
+                notify_client=notify_client, reason=reason,
+            )
+        except asyncio.CancelledError:
+            # Unload must be able to finish a close interrupted after its pop.
+            if session is not None:
+                self._webrtc_sessions.active.setdefault(session_id, session)
+            raise
+        finally:
+            self._closing_webrtc_sessions -= 1
+
+    async def _async_close_webrtc_session_impl(
+        self,
+        session_id: str,
+        *,
+        stop_media: bool = True,
+        force_stop_media: bool = False,
+        notify_client: bool = False,
+        reason: str = "closed",
+    ) -> None:
+        provider_session = self._webrtc_sessions.active.pop(session_id, None)
+        if provider_session is not None:
+            self._log_webrtc_debug(
+                "provider_session_closing",
+                session_id=session_id,
+                owner=provider_session.owner,
+                provider=getattr(
+                    provider_session.provider,
+                    "domain",
+                    type(provider_session.provider).__name__,
+                ),
+                wants_audio=provider_session.wants_audio,
+                wants_backchannel=provider_session.wants_backchannel,
+                ring_call=provider_session.ring_call,
+                ring_preview=provider_session.ring_preview,
+                ready=provider_session.ready,
+                resource_id=provider_session.resource_id,
+                stop_media=stop_media,
+                force_stop_media=force_stop_media,
+                notify_client=notify_client,
+                reason=reason,
+            )
+            self._record_media_timeline(
+                "webrtc",
+                "session_closed",
+                details={
+                    "session_owner": provider_session.owner,
+                    "ready": provider_session.ready,
+                    "stop_media": stop_media,
+                    "force_stop_media": force_stop_media,
+                    "notify_client": notify_client,
+                    "reason": reason,
+                    "ring_call": provider_session.ring_call,
+                    "ring_preview": provider_session.ring_preview,
+                    "wants_audio": provider_session.wants_audio,
+                    "wants_backchannel": provider_session.wants_backchannel,
+                },
+            )
+            self._webrtc_sessions.candidates.pop(session_id, None)
+            if notify_client:
+                with suppress(Exception):
+                    provider_session.send_message(closed_notice(reason))
+            await self._async_log_go2rtc_debug(
+                provider_session.provider,
+                "provider_go2rtc_before_close",
+                session_id=session_id,
+                owner=provider_session.owner,
+                wants_audio=provider_session.wants_audio,
+                wants_backchannel=provider_session.wants_backchannel,
+                ring_call=provider_session.ring_call,
+                ring_preview=provider_session.ring_preview,
+                ready=provider_session.ready,
+                resource_id=provider_session.resource_id,
+                stop_media=stop_media,
+                reason=reason,
+            )
+            provider_close_path = await async_close_provider_session(
+                provider_session.provider,
+                session_id,
+                self._log_webrtc_debug,
+            )
+            await self._async_log_go2rtc_debug(
+                provider_session.provider,
+                "provider_go2rtc_after_close",
+                session_id=session_id,
+                owner=provider_session.owner,
+                wants_audio=provider_session.wants_audio,
+                wants_backchannel=provider_session.wants_backchannel,
+                ring_call=provider_session.ring_call,
+                ring_preview=provider_session.ring_preview,
+                ready=provider_session.ready,
+                resource_id=provider_session.resource_id,
+                stop_media=stop_media,
+                reason=reason,
+                provider_close_path=provider_close_path,
+            )
+            last_resource_session = not self._webrtc_sessions.has_resource(
+                provider_session.resource_id
+            )
+            if provider_session.ring_preview:
+                with suppress(Exception):
+                    provider_session.ring_preview = _media_decision_is_unanswered_ring(
+                        self._derive_media_decision(
+                            await self._async_refresh_video_status(apply_status=False)
+                        )
+                    )
+            should_stop_media = (
+                last_resource_session
+                and stop_media
+                and (
+                    force_stop_media
+                    or (
+                        not provider_session.ring_preview
+                        and not provider_session.ring_call
+                    )
+                )
+            )
+            if should_stop_media:
+                self._log_webrtc_debug(
+                    "provider_session_stop_media",
+                    session_id=session_id,
+                    owner=provider_session.owner,
+                    wants_audio=provider_session.wants_audio,
+                    wants_backchannel=provider_session.wants_backchannel,
+                    ring_call=provider_session.ring_call,
+                    ring_preview=provider_session.ring_preview,
+                    resource_id=provider_session.resource_id,
+                    reason=reason,
+                )
+                # Serialize against CameraRtspOrchestrator's activation methods
+                # (which take the same lock) so a concurrent new offer cannot
+                # activate media while this stop is still tearing it down.
+                async with self._rtsp_prepare_lock:
+                    if self._webrtc_sessions.has_resource(provider_session.resource_id):
+                        return
+                    await self._async_wait_for_provider_rtsp_clients_to_drain()
+                    await self._async_log_video_status_debug(
+                        "provider_agent_stop_before_request",
+                        session_id=session_id,
+                        owner=provider_session.owner,
+                        wants_audio=provider_session.wants_audio,
+                        wants_backchannel=provider_session.wants_backchannel,
+                        ring_call=provider_session.ring_call,
+                        ring_preview=provider_session.ring_preview,
+                        resource_id=provider_session.resource_id,
+                        reason=reason,
+                    )
+                    if self._webrtc_sessions.has_resource(provider_session.resource_id):
+                        return
+                    if provider_session.is_home_call:
+                        with suppress(Exception):
+                            await self._runtime_data.api.async_stop_home_call()
+                    elif provider_session.ring_call:
+                        with suppress(Exception):
+                            await self._runtime_data.api.async_hangup_doorbell_call()
+                        with suppress(Exception):
+                            await self._runtime_data.api.async_stop_doorbell_video()
+                    else:
+                        with suppress(Exception):
+                            await self._runtime_data.api.async_stop_doorbell_video()
+                    await self._async_log_video_status_debug(
+                        "provider_agent_stop_after_request",
+                        session_id=session_id,
+                        owner=provider_session.owner,
+                        wants_audio=provider_session.wants_audio,
+                        wants_backchannel=provider_session.wants_backchannel,
+                        ring_call=provider_session.ring_call,
+                        ring_preview=provider_session.ring_preview,
+                        resource_id=provider_session.resource_id,
+                        reason=reason,
+                    )
+            return
+
+        self._webrtc_sessions.candidates.pop(session_id, None)
+
+    async def _async_prepare_rtsp_stream(
+        self, *, audio: bool = False, on_join: Callable[[], None] | None = None
+    ) -> str:
+        """Activate video and return a URL only after RTSP answers."""
+
+        await self._async_close_finished_home_call_sessions()
+        return await self._rtsp_orchestrator.async_prepare_rtsp_stream(
+            audio=audio, on_join=on_join
+        )
+
+    async def _async_refresh_video_status(
+        self,
+        *,
+        apply_status: bool = True,
+    ) -> dict[str, Any]:
+        return await async_read_video_status(self, apply_status=apply_status)
+
+    async def _async_refresh_video_status_or_none(
+        self,
+        *,
+        apply_status: bool = True,
+    ) -> dict[str, Any] | None:
+        with suppress(Exception):
+            return await self._async_refresh_video_status(apply_status=apply_status)
+        return None
+
+    def _rtsp_event_revision(self) -> int:
+        """Return the current RTSP-relevant agent-event revision."""
+
+        return self._rtsp_state_event_revision
+
+    async def _async_wait_for_rtsp_event(
+        self,
+        *,
+        revision: int,
+        wait_seconds: float,
+    ) -> None:
+        """Wait for an RTSP-relevant agent event or a bounded fallback timeout."""
+
+        if wait_seconds <= 0 or self._rtsp_state_event_revision != revision:
+            return
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[None] = loop.create_future()
+        self._rtsp_state_event_waiters.add(future)
+        try:
+            if self._rtsp_state_event_revision != revision:
+                return
+            with suppress(TimeoutError):
+                await asyncio.wait_for(future, timeout=wait_seconds)
+        finally:
+            self._rtsp_state_event_waiters.discard(future)
+
+    def _wake_rtsp_event_waiters(self) -> None:
+        """Wake RTSP readiness waiters after authoritative native media events."""
+
+        self._rtsp_state_event_revision += 1
+        waiters = tuple(self._rtsp_state_event_waiters)
+        self._rtsp_state_event_waiters.clear()
+        for waiter in waiters:
+            if not waiter.done():
+                waiter.set_result(None)
+
+
+    def _webrtc_session_ids(self) -> list[str]:
+        """Return all HA-side WebRTC provider session IDs."""
+
+        return self._webrtc_sessions.active_ids()
+
+    def _ring_preview_webrtc_session_ids(self) -> list[str]:
+        """Return passive Ring preview session ids."""
+
+        return [
+            session_id
+            for session_id, session in self._webrtc_sessions.active.items()
+            if session.owner == "doorbell" and session.ring_preview
+        ]
+
+    def _talkback_supported(self) -> bool:
+        """Return true when the bridge can accept WebRTC microphone audio."""
+
+        if "talkback_supported" in self._bridge_status:
+            return bool(self._bridge_status["talkback_supported"])
+        return bool(
+            self._audio_stream_path
+            or self._bridge_status.get("audio_stream_path")
+            or self._bridge_status.get("audio_codec") == TALKBACK_CODEC
+        )
+
+    def _agent_host(self) -> str:
+        """Return the configured agent host without surrounding whitespace."""
+
+        return str(entry_config_value(self._entry, CONF_AGENT_HOST, "")).strip()
+
+    def _agent_host_for_socket(self) -> str:
+        """Return the agent host in a form accepted by socket APIs."""
+
+        return _agent_host_for_socket(self._agent_host())
+
+    def _agent_host_for_url(self) -> str:
+        """Return the agent host in a form accepted in RTSP URLs."""
+
+        return _agent_host_for_url(self._agent_host())
+
+    def _build_stream_url(self, *, audio: bool = False) -> str:
+        if audio:
+            path = self._audio_stream_path or self._bridge_status.get("audio_stream_path")
+            path = str(path or "/doorbell")
+        else:
+            path = str(self._video_stream_path or DEFAULT_VIDEO_STREAM_PATH)
+        return _build_rtsp_url(
+            host=self._agent_host(),
+            port=DEFAULT_VIDEO_PORT,
+            path=path,
+            default_path=DEFAULT_VIDEO_STREAM_PATH,
+        )
+
+    def _set_video_window_available(self, available: bool) -> None:
+        """Notify archive acquisition only at actual video-window boundaries."""
+
+        was_available = self._video_window_available
+        self._video_window_available = available
+        self._attr_is_streaming = available
+        snapshot_window_changed(self, was_available)
+
+    def _apply_status(self, status: Mapping[str, Any]) -> None:
+        self._bridge_status = optional_mapping(status.get("bridge"))
+        self._set_video_window_available(bool(status.get("window_available")))
+        self._video_owner = str(status.get("media_owner") or "unknown")
+        self._external_media_active = bool(status.get("external_media_active"))
+        self._external_owner = optional_string(status.get("external_owner"))
+        self._last_video_block_reason = optional_string(status.get("last_block_reason"))
+        if status.get("stream_path"):
+            self._video_stream_path = str(status["stream_path"])
+        self._audio_stream_path = optional_string(status.get("audio_stream_path"))
+        capabilities = native_camera_capabilities(
+            enabled=entry_config_value(self._entry, CONF_NATIVE_TWO_WAY_AUDIO, False) is True,
+            supported=self._bridge_status.get("talkback_supported") is True,
+            audio_path=bool(self._audio_stream_path),
+        )
+        if capabilities is not None:
+            self._attr_camera_entity_capabilities = capabilities
+        self._refresh_derived_media_state()
+
+    def _open_lifecycle(self) -> None:
+        """Give the camera fresh task and session owners, as on its first add.
+
+        Removal closes them for good so late work stays rejected; HA adds the
+        same object again after an entity_id change, and that add opens new ones.
+        """
+        self._background_tasks = CameraBackgroundTasks()
+        self._webrtc_sessions = CameraWebRTCSessions(self._background_tasks)
+        # A reconcile the removal cancelled before its first step never
+        # cleared this mark. The close count needs no reset: each close
+        # counts and uncounts itself in one try/finally.
+        self._reconcile_in_flight = False
+        self._last_state_snapshot: tuple[Any, Any, Any] | None = None
+        self._picture_scope_state: MediaState | None = None
+        # A status during removal may have opened the window without a capture.
+        self._set_video_window_available(False)
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to runtime event-state updates."""
+
+        if self._background_tasks.closing:
+            self._open_lifecycle()
+        await super().async_added_to_hass()
+        await async_prepare_reply_support()
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, SIGNAL_SNAPSHOT_CHANGED, self._handle_snapshot_changed
+        ))
+        self._runtime_data.resources.prepare_doorbell_video_stop = (
+            self.async_prepare_doorbell_video_stop
+        )
+        self._runtime_data.resources.stop_doorbell_ha_stream = self._stop_stream
+        self._runtime_data.resources.prepare_home_call_stop = (
+            self.async_prepare_home_call_stop
+        )
+        self._runtime_data.resources.media_session_count = self._capture_media_session_count
+        self._runtime_data.resources.media_talk_session_count = self._capture_talk_session_count
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_AGENT_EVENT_RECEIVED,
+                self._handle_agent_event,
+            )
+        )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_SYSTEM_METRICS_CHANGED,
+                self._handle_system_metrics_changed,
+            )
+        )
+        await self.async_update()
+        self._async_write_ha_state_if_ready()
+
+    @callback
+    def _handle_snapshot_changed(self, entry_id: str) -> None:
+        if entry_id == self._entry.entry_id and not self._background_tasks.closing:
+            self._async_write_ha_state_if_ready()
+
+    @callback
+    def _handle_system_metrics_changed(self, entry_id: str) -> None:
+        """React to the periodic agent metrics heartbeat: run the CPU watchdog
+        and self-heal a stale busy latch (the camera has no poll of its own)."""
+
+        if self._background_tasks.closing:
+            return
+        handle_agent_cpu_metrics_changed(self, entry_id)
+        if reconcile_due(self, entry_id):
+            self._reconcile_in_flight = True
+            self._background_tasks.create(self.hass, self._async_reconcile_local_sessions(), key="reconcile")
+
+    def _capture_media_session_count(self) -> int:
+        """Count sessions and opening offers, including parked provider clients."""
+
+        return (
+            len(self._webrtc_sessions.active.keys() | self._webrtc_sessions.offers.keys())
+            + self._closing_webrtc_sessions
+            + int(self._rtsp_prepare_lock.locked() or self._background_tasks.closing)
+        )
+
+    def _capture_talk_session_count(self) -> int:
+        """The same count without the ring previews that only watch."""
+
+        return self._capture_media_session_count() - self._webrtc_sessions.watching_ring_previews()
+
+    async def _async_reconcile_local_sessions(self) -> None:
+        """Close stale ready doorbell/on-demand sessions an idle agent orphaned
+        (no media-stop) so they stop latching and churning the heartbeat. Home
+        Call is reconciled via its own status path; not-ready sessions are left."""
+
+        self._reconcile_in_flight = True
+        try:
+            # Provider work continues after stream_source releases this lock.
+            # Judge only sessions which had finished opening before this status
+            # request, never an offer which becomes ready while it is in flight.
+            async with self._rtsp_prepare_lock:
+                sessions = [
+                    (sid, session)
+                    for sid, session in self._webrtc_sessions.active.items()
+                    if session.ready
+                    and sid not in self._webrtc_sessions.offers
+                    and _owner_is_doorbell_media(session.owner)
+                ]
+                status = await self._async_refresh_video_status_or_none()
+                if status is not None and status_reports_agent_idle(
+                    status,
+                    cached_video_owner=self._video_owner,
+                    cached_video_window_available=self._video_window_available,
+                    cached_external_media_active=self._external_media_active,
+                ):
+                    for session_id, session in sessions:
+                        if self._webrtc_sessions.active.get(session_id) is not session:
+                            continue
+                        await self._async_close_webrtc_session(
+                            session_id,
+                            stop_media=False,
+                            notify_client=True,
+                            reason="agent_idle_reconcile",
+                        )
+            # Home Call has its own status path; a missed end event must not
+            # leave a session or the cached call state behind.
+            await self._async_close_finished_home_call_sessions()
+            note_status_reconciled(self, status)
+            self._async_write_ha_state_if_ready()
+        finally:
+            self._reconcile_in_flight = False
+
+    @callback
+    def _handle_agent_event(self, event: Any) -> None:
+        if self._background_tasks.closing or event.data.get("entry_id") != self._entry.entry_id:
+            return
+        event_type = agent_event_key(event.data)
+        if event_type in HA_HOME_CALL_EVENTS:
+            self._handle_home_call_event(event_type, event.data)
+            self._record_media_timeline(
+                "agent_event",
+                event_type,
+                details=_webrtc_debug.agent_event_timeline_details(event.data),
+            )
+            self._wake_rtsp_event_waiters()
+            self._async_write_ha_state_if_ready()
+            return
+        if event_type not in VIDEO_WINDOW_EVENTS | VIDEO_WINDOW_CLOSED_EVENTS:
+            return
+        if event_type in VIDEO_WINDOW_CLOSED_EVENTS:
+            ring_id = current_ring_id(self._entry)
+            ring = ring_id or self._bridge_status.get("ring_call_active") or self._bridge_status.get("media_owner") == "ring"
+            if ring and not ring_media_closed(event.data, ring_id):
+                return
+            self._clear_video_window()
+            if external_media_outlives_close(event.data):
+                self._apply_event_media_facts(event.data)
+                self._refresh_derived_media_state()
+            self._close_webrtc_sessions_from_event("doorbell", "doorbell_media_closed")
+            self._record_media_timeline(
+                "agent_event",
+                event_type,
+                details=_webrtc_debug.agent_event_timeline_details(event.data),
+            )
+            self._wake_rtsp_event_waiters()
+            self._async_write_ha_state_if_ready()
+            return
+        self._set_video_window_available(bool(
+            event.data.get("video_window_available", False)
+        ))
+        self._video_stream_path = event.data.get("stream_path")
+        self._audio_stream_path = optional_string(event.data.get("audio_stream_path"))
+        self._apply_event_media_facts(event.data)
+        self._refresh_derived_media_state()
+        self._record_media_timeline(
+            "agent_event",
+            event_type,
+            details=_webrtc_debug.agent_event_timeline_details(event.data),
+        )
+        self._wake_rtsp_event_waiters()
+        self._async_write_ha_state_if_ready()
+
+    def _close_webrtc_sessions_from_event(self, owner: str, reason: str) -> None:
+        """Close local sessions after an authoritative agent media-end event."""
+
+        session_ids = self._webrtc_sessions.ids_by_owner(owner)
+        if not session_ids or getattr(self, "hass", None) is None:
+            return
+        for session_id in session_ids:
+            self._webrtc_sessions.cancel_offer(session_id, reason=reason)
+
+        async def _close_sessions() -> None:
+            await self._webrtc_sessions.stop_owner(
+                self._runtime_data.resources, owner, reason,
+                self._async_close_webrtc_session, session_ids=session_ids,
+            )
+            self._refresh_derived_media_state()
+            self._async_write_ha_state_if_ready()
+
+        self._background_tasks.create(self.hass, _close_sessions())
+
+    def _clear_video_window(self) -> None:
+        note_status_written(self)
+        self._set_video_window_available(False)
+        self._video_stream_path = None
+        self._audio_stream_path = None
+        self._video_owner = "idle"
+        self._external_media_active = False
+        self._external_owner = None
+        self._last_video_block_reason = None
+        self._bridge_status = closed_window_bridge_status(self._bridge_status)
+        self._refresh_derived_media_state()
+
+    def _async_write_ha_state_if_ready(self) -> None:
+        if self._background_tasks.closing or not hasattr(self, "async_write_ha_state"):
+            return
+        snapshot = camera_state_snapshot(self)
+        if snapshot == self._last_state_snapshot:
+            return
+        self._last_state_snapshot = snapshot
+        self.async_write_ha_state()
+
+    def _record_media_timeline(
+        self,
+        kind: str,
+        event: str,
+        *,
+        details: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Record a safe media transition using already-known runtime state."""
+
+        runtime = self._runtime_data
+        timeline = getattr(runtime, "media_timeline", None)
+        record = getattr(timeline, "record", None)
+        if not callable(record):
+            return
+        ready_sessions = sum(
+            1 for session in self._webrtc_sessions.active.values() if session.ready
+        )
+        record(
+            kind=kind,
+            event=event,
+            media_state=self._last_media_state.value,
+            owner=self._video_owner,
+            session_count=len(self._webrtc_sessions.active),
+            ring_preview_sessions=len(self._ring_preview_webrtc_session_ids()),
+            ready_sessions=ready_sessions,
+            details=details,
+        )
+
+    def _refresh_derived_media_state(self) -> None:
+        self._last_media_decision = self._derive_media_decision()
+        self._last_media_state = self._last_media_decision.state
+        if self._background_tasks.closing:
+            return
+        track_picture_scope(self)
+        publish_agent_media_facts(self._entry, self._bridge_status)
+
+    def _derive_media_decision(
+        self,
+        status: dict[str, Any] | None = None,
+    ) -> MediaStateOutput:
+        facts = self._media_state_input_from_status(status)
+        return derive_media_state(facts)
+
+    def _media_state_input_from_status(
+        self,
+        status: dict[str, Any] | None = None,
+    ) -> MediaStateInput:
+        source_status = status if status is not None else {"bridge": self._bridge_status}
+        return media_state_input_from_video_status(
+            source_status,
+            cached_video_owner=self._video_owner,
+            cached_video_window_available=self._video_window_available,
+            cached_external_media_active=self._external_media_active,
+            cached_external_owner=self._external_owner,
+            local_sessions=self._active_local_media_sessions(source_status),
+            capability_doorbell_video=supports_capability_if_known(
+                self._entry,
+                "doorbell_video",
+            ),
+        )
+
+    def _apply_event_media_facts(self, data: Mapping[str, Any]) -> None:
+        note_status_written(self)
+        bridge = optional_mapping(data.get("bridge"))
+        if bridge:
+            self._bridge_status = event_bridge_status(self._bridge_status, bridge)
+        for data_key, attr_name in (
+            ("media_owner", "_video_owner"),
+            ("video_owner", "_video_owner"),
+        ):
+            value = optional_string(data.get(data_key))
+            if value is not None:
+                setattr(self, attr_name, value)
+        if "external_media_active" in data:
+            self._external_media_active = bool(data["external_media_active"])
+        if "external_owner" in data:
+            self._external_owner = optional_string(data.get("external_owner"))
+        if "last_block_reason" in data:
+            self._last_video_block_reason = optional_string(
+                data.get("last_block_reason")
+            )
+
+    def _active_local_media_sessions(
+        self, status: Mapping[str, Any] | None = None
+    ) -> int:
+        # Agent is source of truth: when it reports idle, a still-tracked ready
+        # session is stale -- discount it so it cannot latch media_state busy.
+        if status_reports_agent_idle(
+            status if status is not None else {"bridge": self._bridge_status},
+            cached_video_owner=self._video_owner,
+            cached_video_window_available=self._video_window_available,
+            cached_external_media_active=self._external_media_active,
+        ):
+            return 0
+        provider_resources = {
+            session.resource_id
+            for session in self._webrtc_sessions.active.values()
+            if session.ready
+        }
+        return len(provider_resources)
+
+
+@callback
+def async_register_home_call_ws(hass: HomeAssistant) -> None:
+    """Register Home Call audio WebRTC websocket commands."""
+
+    _async_register_home_call_ws(hass, C300XDoorbellCamera)

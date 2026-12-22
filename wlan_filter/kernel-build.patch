@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build fixes for linux-imx c27010d9 with GCC 15; apply with git apply.
+diff --git a/arch/arm/mm/proc-v7.S b/arch/arm/mm/proc-v7.S
+index d00d52c9..71006f0d 100644
+--- a/arch/arm/mm/proc-v7.S
++++ b/arch/arm/mm/proc-v7.S
+@@ -557,7 +557,7 @@ __v7_setup_stack:
+ 	string	cpu_elf_name, "v7"
+ 	.align
+ 
+-	.section ".proc.info.init", #alloc
++	.section ".proc.info.init", "a"
+ 
+ 	/*
+ 	 * Standard v7 proc info content
+diff --git a/drivers/media/platform/mxc/subdev/Kconfig b/drivers/media/platform/mxc/subdev/Kconfig
+index b8e0ebb1..a515afe9 100644
+--- a/drivers/media/platform/mxc/subdev/Kconfig
++++ b/drivers/media/platform/mxc/subdev/Kconfig
+@@ -1,6 +1,7 @@
+ if VIDEO_MXC_CAPTURE
+ 
+ config VIDEO_MXC_CSI_CAMERA
++	select VIDEOBUF2_DMA_CONTIG
+ 	tristate "CSI camera support"
+ 	depends on VIDEO_MXC_CAPTURE && VIDEO_V4L2
+ 	---help---
+diff --git a/drivers/mxc/gpu-viv/Kbuild b/drivers/mxc/gpu-viv/Kbuild
+index 06e0b254..5de13ea4 100644
+--- a/drivers/mxc/gpu-viv/Kbuild
++++ b/drivers/mxc/gpu-viv/Kbuild
+@@ -79,7 +79,7 @@ MODULE_NAME ?= galcore
+ CUSTOMER_ALLOCATOR_OBJS    ?=
+ ALLOCATOR_ARRAY_H_LOCATION ?= $(OS_KERNEL_DIR)/allocator/default/
+ 
+-EXTRA_CFLAGS += -Werror
++EXTRA_CFLAGS += -Wno-error
+ 
+ OBJS := $(OS_KERNEL_DIR)/gc_hal_kernel_device.o \
+         $(OS_KERNEL_DIR)/gc_hal_kernel_linux.o \

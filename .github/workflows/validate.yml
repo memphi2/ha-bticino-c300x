@@ -1,0 +1,146 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running validation. Pushes to
+# main never cancel each other: a release verifies the validate run
+# of its exact commit, so every pushed commit keeps its own run.
+concurrency:
+  group: validate-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: min-ha
+            python-version: "3.14"
+            requirements-ha: requirements/ha-min/requirements.txt
+            requirements-lock: requirements-dev-min-ha.txt
+          - name: current-ha
+            python-version: "3.14"
+            requirements-ha: requirements/ha-current/requirements.txt
+            requirements-lock: requirements-dev.txt
+    name: validate (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Full history with tags: the managed-blueprint digest table is
+          # verified against real release content, and the native-agent version
+          # gate compares against the previous release tag. On the default
+          # shallow checkout both silently degrade -- the gate finds no tag and
+          # passes without checking anything.
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            ${{ matrix.requirements-ha }}
+            ${{ matrix.requirements-lock }}
+      - name: Resolve Home Assistant version
+        id: ha-version
+        run: python scripts/resolve_ha_version.py "${{ matrix.name }}"
+      - name: Install Python validation tools
+        env:
+          HA_VERSION: ${{ steps.ha-version.outputs.version }}
+        run: |
+          python -m pip install "homeassistant==$HA_VERSION" -r "${{ matrix.requirements-ha }}" -r "${{ matrix.requirements-lock }}"
+          python -m pip check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Install native agent toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libcurl4-openssl-dev pkg-config
+      - name: Fetch the pinned LVGL release for the panel
+        # The panel host tests build against it; the lock must match panel/.
+        run: |
+          make -C panel lvgl
+          python scripts/panel_build_lock.py --check-inputs
+          make -C panel -j2 dev
+      - name: Install FFmpeg for the capture tests
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+            install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+      - name: Install Qt runtime libraries and the display font for the layout tests
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+            install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 \
+            libglib2.0-0t64 libdbus-1-3 libgssapi-krb5-2 fonts-ubuntu
+      - name: Set up pinned TurboJPEG 3
+        run: python scripts/setup_turbojpeg.py --github-env
+      - name: Validation gates
+        run: python scripts/check_validate.py
+      - name: Home Assistant container runtime
+        timeout-minutes: 10
+        env:
+          HA_VERSION: ${{ steps.ha-version.outputs.version }}
+        run: |
+          IMAGE="ghcr.io/home-assistant/home-assistant:$HA_VERSION"
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE" --format '{{json .RepoDigests}}'
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,size=128m \
+            --volume "$GITHUB_WORKSPACE:/workspace:ro" --workdir /workspace \
+            --env PYTHONDONTWRITEBYTECODE=1 --entrypoint python "$IMAGE" \
+            scripts/check_ha_container_runtime.py --expect-ha "$HA_VERSION"
+      - name: Record validated HA version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          HA_VERSION: ${{ steps.ha-version.outputs.version }}
+        run: |
+          python scripts/validation_evidence.py "${{ matrix.name }}" \
+            --version "$HA_VERSION" --output .artifacts/validation-evidence.json
+      - name: Upload validated HA evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ha-validation-${{ matrix.name }}-${{ github.run_attempt }}
+          path: .artifacts/validation-evidence.json
+          if-no-files-found: error
+          retention-days: 7
+
+  dependabot:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Dependabot configuration
+        run: |
+          python -m pip install -c requirements-dev.txt packaging PyYAML
+          python scripts/check_dependency_updates.py
+
+  hacs:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: HACS validation
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main
+        with:
+          category: integration
+          # The integration uses zip_release; these checks need the release asset,
+          # so branch/PR validation covers the remaining HACS repository gates.
+          ignore: hacsjson integration_manifest
+
+  hassfest:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Hassfest
+        uses: home-assistant/actions/hassfest@86d4564712fa02543c808e3a693dd04f9d3f8361 # master

@@ -1,0 +1,114 @@
+blueprint:
+  name: BTicino Doorbell notification
+  description: Send a notification or run another action when a visitor rings at an outdoor unit. The variables call_id, unit_name and camera_entity are available to the action. With no entrance selected, the notification waits up to one second for the entrance name. If the entrance is unknown, unit_name is empty. This blueprint does not answer a call.
+  domain: automation
+  source_url: https://github.com/memphi2/ha-bticino-c300x/blob/main/blueprints/automation/bticino_c300x/doorbell_notification.yaml
+  input:
+    station:
+      name: Monitor
+      description: Choose the indoor monitor whose calls to handle.
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Classe 300X
+            - integration: bticino_c300x
+              model: Classe 100X
+    entrance:
+      name: Entrance
+      description: Leave empty for every entrance of the monitor, or select one of its outdoor units.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: bticino_c300x
+              model: Outdoor unit
+    dashboard_path:
+      name: Dashboard path
+      description: Dashboard path to open from the notification action.
+      default: /lovelace/c300x
+      selector:
+        text:
+    notify_action:
+      name: Notification action
+      description: Action to run when the doorbell rings. Use this for notify.mobile_app_* or another notification script.
+      selector:
+        action:
+
+mode: restart
+
+trigger:
+  - trigger: event.received
+    target:
+      device_id: !input station
+    options:
+      event_type: ring
+  - trigger: event.received
+    target:
+      device_id: !input entrance
+    options:
+      event_type: ring
+
+variables:
+  station: !input station
+  entrance: !input entrance
+  doorbell_event: "{{ trigger.to_state.entity_id }}"
+  call_id: "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+  entry_id: "{{ config_entry_id(doorbell_event) or '' }}"
+  camera_entity: "{{ state_attr(doorbell_event, 'camera_entity_id') or '' }}"
+  unit_name: "{{ trigger.to_state.attributes.unit_name | default('', true) if trigger.to_state else '' }}"
+  dashboard_path: !input dashboard_path
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ entry_id not in ['', none] and call_id not in ['', none] }}
+
+  - condition: template
+    value_template: >-
+      {% set source = device_id(doorbell_event) %}
+      {{ (not entrance and source == station) or
+         (entrance and source == entrance and device_attr(source, 'via_device_id') == station) }}
+
+action:
+  - variables:
+      press: "{{ trigger.to_state.attributes.press_seq | default(0) | int(0) }}"
+      entrances: >-
+        {% set ns = namespace(ids=[]) %}
+        {% if not entrance and not unit_name and press > 0 %}
+          {% for entity in integration_entities('bticino_c300x') %}
+            {% if entity.startswith('event.') and entity != doorbell_event
+                  and config_entry_id(entity) == entry_id
+                  and 'ring' in (state_attr(entity, 'event_types') or []) %}
+              {% set ns.ids = ns.ids + [entity] %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+        {{ ns.ids }}
+  - wait_template: >-
+      {{ not entrances or expand(entrances)
+         | selectattr('attributes.attribution', 'defined')
+         | selectattr('attributes.press_seq', 'defined')
+         | selectattr('attributes.event_type', 'eq', 'ring')
+         | selectattr('attributes.call_id', 'eq', call_id)
+         | selectattr('attributes.press_seq', 'eq', press)
+         | selectattr('attributes.attribution', 'eq', 'caller_frame')
+         | list | count > 0 }}
+    timeout: 1
+    continue_on_timeout: true
+  - variables:
+      unit_name: >-
+        {% set matched = expand(entrances)
+           | selectattr('attributes.attribution', 'defined')
+           | selectattr('attributes.press_seq', 'defined')
+           | selectattr('attributes.event_type', 'eq', 'ring')
+           | selectattr('attributes.call_id', 'eq', call_id)
+           | selectattr('attributes.press_seq', 'eq', press)
+           | selectattr('attributes.attribution', 'eq', 'caller_frame')
+           | map(attribute='attributes.unit_name', default='') | first %}
+        {{ unit_name or matched | default('', true) }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "true"
+        sequence: !input notify_action

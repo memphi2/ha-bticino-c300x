@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="88" viewBox="0 0 520 88">
+  <title>Support development on Ko-fi</title>
+  <rect x="1" y="1" width="518" height="86" rx="14" fill="#102d3a" stroke="#286078" stroke-width="2"/>
+  <g fill="none" stroke="#29738e" stroke-width="2" stroke-linecap="round">
+    <path d="M2 24h16l10 10M2 64h16l10-10M518 24h-16l-10 10M518 64h-16l-10-10"/>
+    <circle cx="30" cy="36" r="3"/><circle cx="30" cy="52" r="3"/>
+    <circle cx="490" cy="36" r="3"/><circle cx="490" cy="52" r="3"/>
+  </g>
+  <path d="M82 32h6a11 11 0 0 1 0 22h-7" fill="none" stroke="#fff" stroke-width="6"/>
+  <path fill="#fff" d="M44 29h41v20q0 15-15 15H59q-15 0-15-15Z"/>
+  <path fill="#ff5766" d="M64.5 55 54 45c-6-7 4-15 10.5-8C71 30 81 38 75 45Z"/>
+  <path d="M56 22q-5-4 0-8m10 8q-5-4 0-8" stroke="#7edfff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <text x="121" y="52" fill="#fff" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="bold">Support development</text>
+  <rect x="392" y="25" width="82" height="38" rx="19" fill="#7edfff"/>
+  <text x="433" y="51" text-anchor="middle" fill="#102d3a" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="bold">Ko-fi</text>
+</svg>

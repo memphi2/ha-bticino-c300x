@@ -87,7 +87,8 @@ def test_switching_app_and_qml_marks_both_changes_and_keeps_layouts():
 
 
 def test_empty_app_layout_requires_a_page_before_switching():
-    entry = _monitor(display_mode="qml", smart_home_visitors=False)
+    # No QML entities either, so the app starts without a page.
+    entry = _monitor(display_mode="qml", smart_home_visitors=False, dashboard_entities=[])
     flow = _options_flow(entry)
     flow.hass.states = SimpleNamespace(get=lambda _: None)
     form = _step(flow, "display_mode", {"display_mode": "app"})
@@ -101,7 +102,8 @@ def test_empty_app_layout_requires_a_page_before_switching():
 
 
 def test_leaving_unfinished_app_setup_keeps_qml_and_discards_the_draft():
-    entry = _monitor(display_mode="qml", smart_home_visitors=False)
+    # No QML entities either, so the app starts without a page.
+    entry = _monitor(display_mode="qml", smart_home_visitors=False, dashboard_entities=[])
     flow = _options_flow(entry)
     before = dict(entry.options)
     assert _step(flow, "display_mode", {"display_mode": "app"})["step_id"] == "panel_pages"
@@ -440,3 +442,15 @@ def test_wall_edit_help_names_what_its_protection_leaves_out():
         assert word in text["options"]["step"]["panel_pages"]["data_description"]["smart_home_wall_edit"], language
     strings = json.loads((root / "strings.json").read_text(encoding="utf-8"))
     assert "garage doors" in strings["options"]["step"]["panel_pages"]["data_description"]["smart_home_wall_edit"]
+
+
+def test_switching_to_the_app_brings_the_qml_pages_past_the_empty_4_0_0_page():
+    entry = _monitor(
+        display_mode="qml",
+        device_ui_enabled=True,
+        smart_home_rooms=[{"name": "Smart Home", "entities": []}],
+    )
+    flow = _options_flow(entry)
+    result = _step(flow, "display_mode", {"display_mode": "app"})
+    assert "panel_pages" in result["menu_options"]
+    assert entry.options["smart_home_rooms"] == [{"name": "Hall", "entities": ["light.hall"]}]

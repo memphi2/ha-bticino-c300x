@@ -946,8 +946,12 @@ class Design(Canvas, PageControls, EntityPicker):
         self.closed = True
 
     def finish_section(self):
-        self.view, self.offset = self.stack[0]
-        self.stack.clear()
+        if self.view == self.suggestions_view and self.selected:
+            # Done keeps the chosen entities, as Add to page does.
+            self.apply_selection("tiles")
+        if self.stack:
+            self.view, self.offset = self.stack[0]
+            self.stack.clear()
 
     def render(self):
         self.hits = None

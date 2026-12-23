@@ -950,7 +950,7 @@ static bool fullscreen_test(unsigned char *pixels, bool clip)
     video.width = clip ? 672 : 800;
     video.height = clip ? 400 : 480;
     video.ratio = 16667;
-    size_t bytes = video.width * video.height * 4;
+    size_t bytes = (size_t)video.width * video.height * 4;
     video.frame = malloc(bytes);
     uint32_t *screen = malloc(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
     if (!video.frame || !screen) return false;

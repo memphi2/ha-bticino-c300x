@@ -575,3 +575,12 @@ def test_b2_cannot_reuse_a_successful_previous_commit(api, filename):
     api.runs[filename][0]["head_sha"] = "b" * 40
     with pytest.raises(ValueError, match="canonical branch push"):
         verifier.verify(api, REPO, "v2.9.0b2", SHA)
+
+
+def test_validate_checks_a_pull_request_at_its_own_commit():
+    # The merge commit GitHub makes for a pull request carries the account
+    # address, which the commit identity gate rightly refuses.
+    workflow = yaml.safe_load((ROOT / ".github/workflows/validate.yml").read_text())
+    checkout = next(step for step in workflow["jobs"]["validate"]["steps"] if "actions/checkout" in step.get("uses", ""))
+    assert checkout["with"]["ref"] == "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert checkout["with"]["fetch-depth"] == 0

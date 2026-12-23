@@ -1928,3 +1928,15 @@ def test_gauge_page_editor_preserves_labeled_bands(editor):
         "segments": [{"from": 20, "color": "#ffa600", "label": "Mittel"}],
     }
     assert editor.draft["tiles"] == []
+
+
+def test_done_on_card_suggestions_keeps_the_chosen_entity(editor):
+    d = editor
+    d.hass.states.async_all.return_value.append(State("switch.alpha", "off"))
+    press(d, 25, 6, "6:alpha", 7)
+    assert d.view == d.suggestions_view and d.ids == ["light.lamp", "sensor.temp"]
+    press(d, 1)
+    assert d.ids == ["light.lamp", "sensor.temp", "switch.alpha"]
+    assert press(d, 3, 7) == b"DESIGN SAVED\n"
+    opts = d.hass.config_entries.async_update_entry.call_args.kwargs["options"]
+    assert opts[OPTION]["favorites"] == ["light.lamp", "sensor.temp", "switch.alpha"]

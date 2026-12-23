@@ -12,6 +12,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -253,8 +254,12 @@ static int link_tree(const char *source, const char *original, const char *dest)
         }
     }
     closedir(directory);
-    return ok && (chown(dest, st.st_uid, st.st_gid) == 0 || errno == EPERM)
-        && chmod(dest, st.st_mode & 07777) == 0;
+    if (!ok) return 0;
+    int fd = open(dest, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ok = (fchown(fd, st.st_uid, st.st_gid) == 0 || errno == EPERM)
+        && fchmod(fd, st.st_mode & 07777) == 0;
+    return close(fd) == 0 && ok;
 }
 
 static int remove_any(const char *path)

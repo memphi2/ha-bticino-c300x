@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `4.0.0`
+- Current agent version: `4.0.1`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -1540,7 +1540,8 @@ Use GET with `?call_volumes=1` for the monitor's speaker levels.
 `outdoor_call_volume` (door calls) and `indoor_call_volume` (intercom)
 are independent integers from 0 to 10. Only confirmed levels are included.
 POST one field at a time, for example `{"indoor_call_volume":5}`.
-A mismatched readback returns 502 `call_volume_not_applied`.
+A mismatched readback returns 502 `call_volume_not_applied`. A reply that
+does not fit its buffer returns 500 `ringer_response_too_long`.
 
 `muted` first asks the core QML hook to enable/disable `AudioState.RingtoneMute`,
 just like the device button. The API response waits for the matching GUI

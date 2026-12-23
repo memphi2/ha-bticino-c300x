@@ -4,6 +4,7 @@
 #include "../src/firewall_routes.h"
 #include "../src/overlay.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,7 +90,7 @@ static void start_tests(struct c300x_config *config)
     put(tool, script);
     config->maintenance_firewall_enabled = 1;
     c300x_firewall_start(config);
-    assert(access(log, F_OK) != 0);
+    assert(unlink(log) == -1 && errno == ENOENT);
     assert(c300x_firewall_apply(&c300x_firewall_ipv4, config, &exists, &changed, state, sizeof(state)));
     for (int round = 0; round < 2; round++) {
         assert(unlink(log) == 0);
@@ -100,7 +101,7 @@ static void start_tests(struct c300x_config *config)
     assert(unlink(log) == 0);
     config->maintenance_firewall_enabled = 0;
     c300x_firewall_start(config);
-    assert(access(log, F_OK) != 0);
+    assert(unlink(log) == -1 && errno == ENOENT);
 }
 
 int main(int argc, char **argv)

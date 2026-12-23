@@ -420,7 +420,7 @@ def _client_answers(functions, roots, resolved=None, ignore=None):
     of ``functions`` is followed with its arguments bound to that function's parameters. Any other call
     that gets the socket answers the client, unless ``_NO_ANSWER`` or ``ignore`` names it with a reason.
     The body of an answer, its last argument followed back through the callers, must be a string literal
-    (or a ``?:`` of two), a buffer that an ``snprintf`` of the function owning it fills, or a call to a
+    (or a ``?:`` of two), a buffer that an ``snprintf`` or ``c300x_appendf`` of the function owning it fills, or a call to a
     ``resolved`` helper whose codes the caller reads in another way. A code is the
     ``\\"error\\":\\"<code>\\"`` member of that body, or the literal given for the member's ``%s``; its
     status is the HTTP status among the other arguments. Anything else fails, so no answer goes unread.
@@ -441,7 +441,12 @@ def _client_answers(functions, roots, resolved=None, ignore=None):
         literals = _c_literals(expression)
         if literals is not None:
             return codes_of([code for literal in literals for code in _ERROR_MEMBER.findall(literal)], where)
-        fills = [args for callee, args in _c_calls(functions[frame[0]]) if callee == "snprintf" and args[0] == expression]
+        # c300x_appendf(buffer, size, &length, format, ...) fills like snprintf(buffer, size, format, ...).
+        fills = [
+            args if callee == "snprintf" else [*args[:2], *args[3:]]
+            for callee, args in _c_calls(functions[frame[0]])
+            if callee in ("snprintf", "c300x_appendf") and args[0] == expression
+        ]
         callee = re.match(r"(\w+)\s*\(", expression)
         if callee and callee[1] in resolved:
             helpers.add(callee[1])
@@ -618,6 +623,7 @@ def test_the_api_lists_every_error_the_picture_route_answers_with():
     assert not helpers
     ringer_only = {
         "call_volume_not_applied": "call_reply requires a matching call_id and a pending call volume command",
+        "ringer_response_too_long": "only call_reply, the call volume answer, builds a body that can overflow",
         "ringer_gui_busy": "gui_request answers it to a ringer command; a picture command gets picture_gui_busy",
         "ringer_not_applied": "the ringer branch of c300x_ringer_control_expire",
         "ringer_gui_timeout": "the ringer branch of c300x_ringer_control_expire",

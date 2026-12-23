@@ -11,7 +11,7 @@
 
 ## Supported Release Line
 
-- `4.0.x`: current stable (4.0.0). See [what changes in 4.0.0](CHANGELOG.md).
+- `4.0.x`: current stable (4.0.1). See [what changes in 4.0.0](CHANGELOG.md).
 - Earlier versions, including `3.7.x`: upgrade to 4.0.x for maintenance fixes.
 - `2.6.0`: withdrawn because the energy page did not load on the display
 - `2.2.0`: withdrawn because its display update can cause repeated device restarts

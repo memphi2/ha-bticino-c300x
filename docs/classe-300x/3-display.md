@@ -29,6 +29,10 @@ More about the panel: [Smart Home panel guide](smart-home-panel.md) (step by ste
 On supported monitors, updating switches active QML pages to the Smart Home
 panel once. Your QML layout stays saved. Select **Display pages (QML, Legacy)**
 to use it again. The renderer and disabled displays are not switched.
+The first switch to a panel without pages of its own brings the QML pages
+along: entities of the status page and entities without a page become the
+favourites, every other QML page becomes a panel page. The panel has up to
+five such pages; further QML pages join the last one.
 
 | Mode | Home Assistant | Alarm |
 |---|---|---|
@@ -39,7 +43,8 @@ to use it again. The renderer and disabled displays are not switched.
 In App mode, start with **Display > Smart Home**. Pick a few favorites and
 add rooms or custom tiles later. App and QML share the visitor filter, energy
 page visibility and weather entity. A temperature sensor chosen instead of a
-weather entity stays specific to the Smart Home panel. Page layouts and permissions stay separate.
+weather entity stays specific to the Smart Home panel. After the first switch,
+page layouts and permissions stay separate.
 The Smart Home panel's own texts are in German when Home Assistant uses
 German and in English otherwise; its settings in Home Assistant are available
 in all five languages. Home Assistant only sends the panel to the station and

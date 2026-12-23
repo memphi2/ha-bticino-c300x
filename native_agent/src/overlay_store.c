@@ -4,11 +4,17 @@
 #include "file_io.h"
 #include "overlay_mount.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/file.h>
 #include <unistd.h>
+
+int c300x_overlay_store_remove(const char *path)
+{
+    return unlink(path) == 0 ? c300x_device_file_sync_parents(path) : errno == ENOENT;
+}
 
 static const char *agent_dir(void)
 {

@@ -250,6 +250,79 @@ def test_upgrade_shows_the_panel_visitor_page_unless_visits_were_switched_off(mo
         assert entry.options[VISITORS] is expected
 
 
+def test_upgrade_brings_the_qml_pages_into_the_app():
+    from custom_components.bticino_c300x.const import CONF_PANEL_UPGRADE_PENDING
+    from custom_components.bticino_c300x.panel_pages import ROOMS
+    from custom_components.bticino_c300x.panel_upgrade import migrate_panel_options
+
+    entry = _entry(options={
+        CONF_DEVICE_UI_ENABLED: True,
+        "dashboard_entities": ["light.hall", "sensor.porch", "switch.pump", "light.desk", "media_player.radio"],
+        "dashboard_pages": [{"name": "C300X"}, {"name": "Garden"}, {"name": "Study"}],
+        "dashboard_entity_display_overrides": {
+            "switch.pump": {"page": "Garden"},
+            "light.desk": {"page": "Study"},
+            "media_player.radio": {"page": "Study"},
+        },
+    })
+    entry.data = {CONF_PANEL_UPGRADE_PENDING: True}
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_update_entry=lambda e, **kw: vars(e).update(kw)))
+    migrate_panel_options(hass, entry)
+    assert entry.options["display_mode"] == "app"
+    assert entry.options[OPTION] == {"favorites": ["light.hall", "sensor.porch"]}
+    assert entry.options[ROOMS] == [
+        {"name": "Garden", "entities": ["switch.pump"]},
+        {"name": "Study", "entities": ["light.desk", "media_player.radio"]},
+    ]
+
+
+def test_an_app_left_empty_by_4_0_0_gets_the_qml_pages_once():
+    from custom_components.bticino_c300x.panel_pages import ROOMS
+    from custom_components.bticino_c300x.panel_upgrade import bring_qml_pages
+
+    entry = _entry(options={
+        CONF_DEVICE_UI_ENABLED: True,
+        "display_mode": "app",
+        ROOMS: [{"name": "Smart Home", "position": 6, "icon": "sofa", "entities": []}],
+        "dashboard_entities": ["light.hall", "switch.pump"],
+        "dashboard_pages": [{"name": "Garden"}],
+        "dashboard_entity_display_overrides": {"switch.pump": {"page": "Garden"}},
+    })
+    updates = []
+
+    def update(e, **kw):
+        updates.append(kw)
+        vars(e).update(kw)
+
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_update_entry=update))
+    bring_qml_pages(hass, entry)
+    assert entry.options[OPTION] == {"favorites": ["light.hall"]}
+    assert entry.options[ROOMS] == [{"name": "Garden", "entities": ["switch.pump"]}]
+    # Pages of its own are never replaced.
+    bring_qml_pages(hass, entry)
+    assert len(updates) == 1
+
+
+def test_qml_pages_beyond_the_app_limit_join_the_last_page():
+    from custom_components.bticino_c300x.config_flow_display_mode import _qml_pages
+    from custom_components.bticino_c300x.panel_pages import LIMIT, ROOMS, layout
+
+    names = ["Ground floor living room", *(f"Room {i}" for i in range(2, 7))]
+    entities = [f"light.lamp_{i}" for i in range(len(names))] + ["sensor.porch"]
+    entry = _entry(options={
+        "dashboard_entities": entities,
+        "dashboard_pages": [{"name": n} for n in names],
+        "dashboard_entity_display_overrides": {e: {"page": n} for e, n in zip(entities, names, strict=False)},
+    })
+    pages = _qml_pages(entry)
+    rooms = pages[ROOMS]
+    assert len(rooms) == LIMIT
+    assert rooms[0]["name"] == "Ground floor living ro"
+    assert rooms[-1]["entities"] == ["light.lamp_4", "light.lamp_5"]
+    assert pages[OPTION] == {"favorites": ["sensor.porch"]}
+    layout({ROOMS: rooms})
+
+
 def test_upgrade_keeps_display_pages_chosen_before_the_app_arrived(monkeypatch):
     from custom_components.bticino_c300x import async_migrate_entry
     from custom_components.bticino_c300x.const import (

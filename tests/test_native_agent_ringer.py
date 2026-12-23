@@ -193,6 +193,11 @@ def test_call_volumes_require_distinct_live_gui_readbacks(lab):
     gui = listen(f"{outdoor}=4&{indoor}=10", "&call_id=" + read["id"])
     result = response(get)
     assert result[outdoor] == 4 and result[indoor] == 10 and result["volume"] == 3
+    get = lab.request(lab.api_port, PATH, headers={"Authorization": "Bearer " + TOKEN})
+    read = response(gui)
+    gui = listen(f"{outdoor}=10&{indoor}=10", "&call_id=" + read["id"])
+    result = response(get)
+    assert result[outdoor] == result[indoor] == 10 and result["volume"] == 3
     for key, value, status in ((outdoor, 0, 200), (indoor, 8, 502)):
         post = lab.post({key: value})
         command = response(gui)

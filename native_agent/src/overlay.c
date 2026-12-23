@@ -80,7 +80,7 @@ static int drop_locked(const char *target, char *error, size_t error_len)
         set_error(error, error_len, "overlay_path_invalid");
         return 0;
     }
-    if (access(path, F_OK) == 0 && (unlink(path) != 0 || !c300x_device_file_sync_parents(path))) {
+    if (!c300x_overlay_store_remove(path)) {
         set_error(error, error_len, "overlay_store_failed");
         return 0;
     }

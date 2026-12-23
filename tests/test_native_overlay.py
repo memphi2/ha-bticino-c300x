@@ -105,6 +105,24 @@ def test_taking_a_patch_off_brings_the_original_back(station: Station, back: str
     station.ok("drop", station.hook)
 
 
+def test_drop_removes_a_dangling_store_link(station: Station) -> None:
+    assert station.put(station.hook, "patched\n").returncode == 0
+    saved, = station.store.glob("*.overlay")
+    saved.unlink()
+    saved.symlink_to("missing")
+    station.ok("drop", station.hook)
+    assert not saved.is_symlink()
+    assert station.hook.read_text() == "stock\n"
+
+
+def test_tree_preserves_nested_directory_modes(station: Station) -> None:
+    station.gui.chmod(0o751)
+    (station.gui / "icons").chmod(0o750)
+    assert station.put_tree({"Home.qml": "patched\n"}).returncode == 0
+    assert station.gui.stat().st_mode & 0o777 == 0o751
+    assert (station.gui / "icons").stat().st_mode & 0o777 == 0o750
+
+
 def test_the_boot_step_lays_every_patch_over_again(station: Station) -> None:
     station.put(station.hook, "patched\n")
     assert station.put_tree({"Home.qml": "new home\n", "pages/Added.qml": "added\n"}).returncode == 0

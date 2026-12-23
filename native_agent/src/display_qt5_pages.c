@@ -108,8 +108,7 @@ static const char *keep(const char *vendor, const char *tree, const char *out, c
         return "write_failed";
     }
     if (count == 0) {
-        return gone(out) && (access(path, F_OK) != 0 || (unlink(path) == 0 && c300x_device_file_sync_parents(path)))
-            ? NULL : "write_failed";
+        return gone(out) && c300x_overlay_store_remove(path) ? NULL : "write_failed";
     }
     c300x_overlay_image_init(&image, PAGES_TARGET, 1);
     image.originals = vendor;

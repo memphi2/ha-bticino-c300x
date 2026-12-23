@@ -45,7 +45,7 @@ from .panel_details import WEATHER, header
 from .panel_extras import POWER, Agenda, TileForecasts
 from .panel_history import Charts
 from .panel_options import ALARM_ACTION, PANEL_KEYS, wanted
-from .panel_upgrade import migrate_panel_options
+from .panel_upgrade import bring_qml_pages, migrate_panel_options
 from .panel_visitors import Visitors
 from .panel_voice import PanelVoice
 from .smart_home import (
@@ -167,6 +167,7 @@ async def async_setup_panel(hass: Any, entry: Any) -> PanelSession | None:
     if not await hass.async_add_executor_job(binary_present):
         return None
     migrate_panel_options(hass, entry)
+    bring_qml_pages(hass, entry)
     panel = runtime.smart_home = PanelSession(hass, entry)
     entry.async_on_unload(panel.stop)
     panel.sync()

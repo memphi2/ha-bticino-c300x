@@ -1,6 +1,7 @@
 """Panel text and the actions a state allows; a leaf module for the tiles."""
 
 import unicodedata
+from typing import Any
 
 from . import panel_choices, panel_entry
 from .panel_details import (
@@ -14,7 +15,7 @@ from .panel_details import (
 )
 
 
-def _text(value, limit=48):
+def _text(value: Any, limit: int = 48) -> str:
     """Keep German letters, which the panel fonts carry, within a byte limit."""
     text = str(value).replace("°", " deg ")
     if not text.isascii():

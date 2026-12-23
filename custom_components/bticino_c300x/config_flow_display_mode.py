@@ -9,6 +9,7 @@ from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
 from .action import ActionValidationError, parse_actions_json
 from .config_flow_dashboard import dashboard_dynamic_homepage, display_controls
+from .config_flow_dashboard_pages import dashboard_page_layout
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_forms import actions_json
 from .config_flow_panel import panel_offered, panel_options
@@ -16,6 +17,9 @@ from .const import (
     CONF_ACTIONS,
     CONF_ACTIONS_JSON,
     CONF_DASHBOARD_DYNAMIC_HOMEPAGE,
+    CONF_DASHBOARD_ENTITIES,
+    CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES,
+    CONF_DASHBOARD_PAGES,
     CONF_DASHBOARD_VISITORS,
     CONF_DEVICE_UI_ENABLED,
     CONF_DISPLAY_SETTING_PENDING,
@@ -25,19 +29,69 @@ from .const import (
 )
 from .dashboard_config import configured_actions
 from .dashboard_energy import energy_views
+from .dashboard_entities import DASHBOARD_STATUS_PAGE
 from .display_mode import display_mode
 from .display_support import entry_display_supported, entry_is_c100x
 from .entry_config import entry_config_value
 from .ha_dashboard_page import ENABLED_KEY, TOUCH_URL_KEY, normalize_ha_dashboard_page
 from .live_camera_address import entry_live_camera_supported
+from .panel_describe import _text
 from .panel_details import WEATHER
 from .panel_extras import POWER
 from .panel_options import panel_has_page
+from .panel_page_domains import PAGES
+from .panel_pages import LIMIT, ROOMS
 from .qml_patch import entry_dynamic_homepage
 from .schema_compat import vol
-from .smart_home import LISTEN, VISITORS
+from .smart_home import LISTEN, OPTION, PAGE_SIZE, VISITORS
 
 MODE = "display_mode"
+
+
+def _qml_pages(entry: Any) -> dict[str, Any]:
+    """The QML pages as app pages: the status page and page-less entities as favourites, every other page as a page."""
+    layout = dashboard_page_layout({
+        CONF_DASHBOARD_ENTITIES: entry_config_value(entry, CONF_DASHBOARD_ENTITIES, []),
+        CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES: entry_config_value(entry, CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES, {}),
+        CONF_DASHBOARD_PAGES: entry_config_value(entry, CONF_DASHBOARD_PAGES, []),
+    })
+    shown: dict[str, Any] = {}
+    rooms: list[dict[str, Any]] = []
+    for page in layout:
+        ids = list(dict.fromkeys(e for e in page["entities"] if e.partition(".")[0] in PAGES["favorites"]))
+        if not ids:
+            continue
+        if page["name"] in (DASHBOARD_STATUS_PAGE, ""):
+            # Entities without a page join the favourites: an app page needs a name.
+            favourites = shown.setdefault(OPTION, {}).setdefault("favorites", [])
+            favourites.extend(e for e in ids if e not in favourites)
+            del favourites[PAGE_SIZE:]
+            continue
+        name = page["name"].strip()
+        while len(_text(name).encode()) > 22:
+            name = name[:-1].rstrip()
+        if len(rooms) == LIMIT or not name or _text(name) == "-" or any(
+            _text(room["name"]).casefold() == _text(name).casefold() for room in rooms
+        ):
+            # The app has fewer pages: the rest joins the last one.
+            if rooms:
+                last = rooms[-1]["entities"]
+                last.extend(e for e in ids if e not in last)
+                del last[PAGE_SIZE:]
+            continue
+        rooms.append({"name": name, "entities": ids[:PAGE_SIZE]})
+    if rooms:
+        shown[ROOMS] = rooms
+    return shown
+
+
+def no_app_pages(options: Any) -> bool:
+    """No app page of its own yet: nothing, or only the empty page that 4.0.0 added when switching."""
+    rooms = options.get(ROOMS) or []
+    placeholder = len(rooms) == 1 and rooms[0].get("name") == "Smart Home" and not (
+        rooms[0].get("entities") or rooms[0].get("area") or rooms[0].get("card")
+    )
+    return not options.get(OPTION) and (not rooms or placeholder)
 
 
 def _shared_pages(entry: Any, mode: str) -> dict[str, Any]:
@@ -52,6 +106,9 @@ def _shared_pages(entry: Any, mode: str) -> dict[str, Any]:
     if current == "qml":
         if not entry_config_value(entry, CONF_DEVICE_UI_ENABLED):
             return options
+        if mode == "app" and no_app_pages(options):
+            # A first switch to the app brings the QML pages along.
+            options.update(_qml_pages(entry))
         if isinstance(energy, dict) and "enabled" in energy:
             options[POWER] = energy["enabled"] is True and bool(energy_views(energy.get("views")))
         if not source.startswith("sensor."):

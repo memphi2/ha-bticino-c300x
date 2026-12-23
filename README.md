@@ -2,7 +2,7 @@
 
 [![Validate](https://img.shields.io/badge/checks-local%20%2B%20CI-2ea44f?style=flat-square)](.github/workflows/validate.yml)
 [![Quality](https://img.shields.io/badge/HA%20Quality%20Scale-Self%20assessment-0366d6?style=flat-square)](docs/compliance/quality-scale.md)
-[![Development](https://img.shields.io/badge/development-v4.0.0-0366d6?style=flat-square)](CHANGELOG.md)
+[![Development](https://img.shields.io/badge/development-v4.0.1-0366d6?style=flat-square)](CHANGELOG.md)
 [![Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5?style=flat-square)](https://contributors.home-assistant.io/marketplace/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
@@ -161,5 +161,5 @@ You can also support development on Ko-fi. Contributions are optional.
 All features and support remain free.
 
 <p align="center">
-  <a href="https://ko-fi.com/oliver7557"><img src="docs/images/readme/support-ko-fi.svg" alt="Support development on Ko-fi" width="460"></a>
+  <a href="https://ko-fi.com/oliver7557"><img src="docs/images/readme/support-ko-fi.svg" alt="Support development on Ko-fi" width="260"></a>
 </p>

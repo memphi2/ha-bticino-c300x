@@ -10,6 +10,7 @@
 #define C300X_OVERLAY_SUFFIX ".overlay"
 
 int c300x_overlay_store_path(const char *name, char *out, size_t out_len);
+int c300x_overlay_store_remove(const char *path);
 /* The agent's own file of a name, in the folder the display script reads its
  * pages from: a patch adds no other file to a folder than these (overlay_image.h). */
 int c300x_overlay_own_path(const char *name, char *out, size_t out_len);

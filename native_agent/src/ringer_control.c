@@ -2,6 +2,7 @@
 
 #include "http_util.h"
 #include "json_util.h"
+#include "string_util.h"
 #include "time_util.h"
 
 #include <stdio.h>
@@ -164,18 +165,23 @@ static int call_level(const char *query, const char *field)
 static void call_reply(struct c300x_ringer_control *control, const char *query)
 {
     char body[2200];
-    size_t len = (size_t)snprintf(body, sizeof(body), "%s", control->call_base);
+    size_t len = 0;
+    if (!c300x_appendf(body, sizeof(body), &len, "%s", control->call_base)) goto too_long;
     for (int i = 0; i < 2; ++i) {
         int level = call_level(query, call_fields[i]);
         if (control->call_field == call_fields[i] && level != control->call_value) {
             fail(control->client_fd, 502, "call_volume_not_applied");
             return;
         }
-        if (level >= 0)
-            len += (size_t)snprintf(body + len, sizeof(body) - len, ",\"%s\":%d", call_fields[i], level);
+        if (level >= 0 && !c300x_appendf(body, sizeof(body), &len, ",\"%s\":%d", call_fields[i], level))
+            goto too_long;
     }
-    strcpy(body + len, "}\n");
+    if (!c300x_appendf(body, sizeof(body), &len, "}\n")) goto too_long;
     c300x_http_send_json(control->client_fd, 200, "OK", body);
+    return;
+
+too_long:
+    fail(control->client_fd, 500, "ringer_response_too_long");
 }
 
 int c300x_ringer_control_next(

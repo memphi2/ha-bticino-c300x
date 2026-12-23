@@ -10,7 +10,7 @@
     "cc": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
     "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46"
   },
-  "inputs_sha256": "6a1f0c9c327cc989d7bb11a5ac2f2477e5153c545f04c219203abd4223634bfa",
+  "inputs_sha256": "31a12a27dacdad05570d0501797dd746e01a4c2de1f3cf1c8ad96900f2fd2c6c",
   "binary_sha256": "0515cb8957cc9ca0e578fae38080bb37b7585c08f9820d57a2d5f8da880b4d91",
   "binary_size": 788436
 }

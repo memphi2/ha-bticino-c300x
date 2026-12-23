@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.0.1 - 2026-12-23
+
+- Update the integration, restart Home Assistant and run the **agent update**
+  Repair for each monitor.
+- Switching from the display pages (QML) to the Smart Home panel, by the
+  update or under **Display mode**, now brings the pages along. Entities of
+  the first display page become the favourites and every other display page
+  becomes a panel page. Before, the panel started with one empty page. A
+  panel that 4.0.0 left with only that empty page gets the QML pages once
+  after this update.
+- In the editor on the monitor, **Done** on the card suggestions now adds the
+  chosen entities to the page, as **Add to page** does. Before, the field
+  stayed empty.
+- The agent removes saved overlays and sets folder permissions more safely,
+  and the call volume response can no longer be cut off.
+
 ## v4.0.0 - 2026-12-22
 
 ### Upgrade from 3.7.0

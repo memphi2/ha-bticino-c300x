@@ -37,3 +37,13 @@ def migrate_panel_options(hass: Any, entry: Any) -> None:
         options[ROOMS] = [{"name": "Smart Home", "entities": []}]
     data[CONF_DISPLAY_SETTING_PENDING] = True
     hass.config_entries.async_update_entry(entry, data=data, options=options)
+
+
+def bring_qml_pages(hass: Any, entry: Any) -> None:
+    """Give an app that 4.0.0 left without pages the display pages (QML) once."""
+    from .config_flow_display_mode import _qml_pages, no_app_pages
+
+    if display_mode(entry) != "app" or not no_app_pages(entry.options):
+        return
+    if pages := _qml_pages(entry):
+        hass.config_entries.async_update_entry(entry, options={**entry.options, **pages})

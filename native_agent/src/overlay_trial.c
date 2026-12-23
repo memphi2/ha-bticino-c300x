@@ -67,15 +67,10 @@ static int write_trial(const struct trial *trial)
         trial->previous) < (int)sizeof(text) && write_store("trial", text);
 }
 
-static int remove_file(const char *path)
-{
-    return unlink(path) == 0 ? c300x_device_file_sync_parents(path) : errno == ENOENT;
-}
-
 static int remove_store(const char *name)
 {
     char path[C300X_OVERLAY_PATH];
-    return c300x_overlay_store_path(name, path, sizeof(path)) && remove_file(path);
+    return c300x_overlay_store_path(name, path, sizeof(path)) && c300x_overlay_store_remove(path);
 }
 
 /* The trial file goes last when the patch changes, so a step cut off here is
@@ -95,7 +90,7 @@ static int withdraw(const struct trial *trial, const char *result)
     }
     /* Already moved by a step that was cut off: the patch is the one from before. */
     if (!trial->previous) {
-        return remove_file(path) && finish(result);
+        return c300x_overlay_store_remove(path) && finish(result);
     }
     return (rename(previous, path) == 0 || errno == ENOENT) && c300x_device_file_sync_parents(path) && finish(result);
 }
@@ -174,7 +169,7 @@ int c300x_overlay_trial_cli(int argc, char **argv, char *error, size_t error_len
         char path[C300X_OVERLAY_PATH];
         /* Without the patch from before, a step cut off here leads to the original too. */
         ok = remove_store("trial.previous") && c300x_overlay_image_path(argv[1], path, sizeof(path))
-            && remove_file(path) && finish("restored");
+            && c300x_overlay_store_remove(path) && finish("restored");
     }
     close(lock);
     return ok ? 1 : fail(error, error_len, pending ? "overlay_trial_failed" : "overlay_trial_none");
